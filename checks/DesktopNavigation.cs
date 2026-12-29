@@ -155,6 +155,69 @@ internal static partial class Program
         Need(advanced.Everyday && advanced.ChangeView.Content as string=="高级工具" &&
             advanced.Title=="APFS Reader  ·  我的硬盘","advanced launch can return home");
         advanced.Close();
+        foreach(string lang in new[]{"en","zh"})
+        {
+            UiLanguage.Start(["--lang",lang],System.Globalization.CultureInfo.CurrentUICulture);
+            int forbidden=0,created=0;
+            Exception Unexpected()
+            {
+                Interlocked.Increment(ref forbidden);
+                return new InvalidOperationException("A preview cannot use a device, mount or Explorer.");
+            }
+            var blocked=new DriveHomeOperations(_=>throw Unexpected(),(_,_,_,_)=>throw Unexpected(),
+                (_,_)=>throw Unexpected(),_=>throw Unexpected());
+            var home=Hidden(new DriveCenter(list:_=>Task.FromResult<IReadOnlyList<DriveStatus>>([]),
+                letters:()=>[]){HomeOps=blocked});
+            MainWindow? sample=null;
+            var examples=new DesktopWindows(app,()=>home,()=>
+            {
+                created++;
+                return sample=Hidden(new MainWindow{InspectDevices=_=>throw Unexpected()});
+            });
+            examples.Start([]);
+            await Ready(home);
+            Need(home.PreviewSample.IsVisible && home.PreviewSample.IsEnabled && home.PreviewSample.Focusable &&
+                home.OpenSample.Content as string==DriveText.TryDemo && home.PreviewSample.Content as string==DriveText.PreviewSample &&
+                AutomationProperties.GetHelpText(home.PreviewSample)==DriveText.PreviewHint &&
+                AutomationProperties.GetHelpText(home.OpenSample)==DriveText.DemoHint && created==0,
+                "two distinct accessible demo options with no free letters");
+            home.Width=710;
+            home.Height=490;
+            await CenterSnap(home,"demo-"+lang+"-small");
+            Need(home.Scroll.ScrollableWidth==0 && home.OpenSample.ActualWidth>40 && home.PreviewSample.ActualWidth>40,
+                "two visible sample options at compact width");
+            home.RecoveryContrast(true);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Need(home.PreviewSample.Style==home.FindDisks.Style,"high contrast preview");
+            home.RecoveryContrast(false);
+            Click(home.PreviewSample);
+            await Until(()=>sample?.Current!=null && home.PreviewSample.IsEnabled,"read the actual built-in sample");
+            var seen=sample!;
+            await seen.PendingListing;
+            Need(seen.Reader is {Device:null,Mount:null} && seen.Reader.Location==Session.DemoPath &&
+                !seen.WatchingDevices && seen.BrowserPage.IsVisible && seen.Current!.Root.Children.Count>0 &&
+                home.Cards.Items.Count==0 && forbidden==0,"preview has files without a volume attachment");
+            var same=seen.Reader;
+            await home.TryPreviewSample();
+            Need(ReferenceEquals(same,seen.Reader) && created==1 && forbidden==0,"reuse one viewer and one session");
+            var hold=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pending=seen.ChangeSource(()=>hold.Task);
+            try
+            {
+                await home.TryPreviewSample();
+                Need(home.Notice.Text==DriveText.PreviewBusy && created==1 && forbidden==0,
+                    "no replacement during a source transition");
+            }
+            finally{hold.SetResult();}
+            await pending;
+            Need(ReferenceEquals(same,seen.Reader) && forbidden==0,"no queued retry");
+            home.Close();
+            await Until(()=>!home.IsVisible && seen.IsVisible && app.MainWindow==seen,"independent sample lifetime");
+            seen.Close();
+            await Until(()=>!seen.IsVisible,"close sample");
+            Need(forbidden==0,"unused sample drive actions");
+        }
+        Console.WriteLine("PASS  offline demo preview with no free letters, both languages and no device or mount calls");
         await LocalFileStartup();
         Need(app.Windows.Count==0,"all navigation windows closed");
         Console.WriteLine("PASS  drive-first startup, offline browser, one manager, receipts, pending work and both close orders");

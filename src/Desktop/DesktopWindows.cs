@@ -51,6 +51,17 @@ internal sealed class DesktopWindows(Application app,Func<DriveCenter> manager,F
         Present(viewer);
     }
 
+    async Task<bool> PreviewSample()
+    {
+        // Reuse an empty offline browser or the existing sample. Do not
+        // replace an open source, interrupt a dialog or enqueue a retry.
+        if(viewer is {AcceptsSample:false})return false;
+        OpenBrowser();
+        if(viewer is not {AcceptsSample:true} target)return false;
+        if(target.Reader==null)await target.OpenImageAsync(Session.DemoPath);
+        return true;
+    }
+
     internal void OpenManager(DriveChoice? choice,char? prefer,bool resources)=>OpenManager(choice,prefer,resources,false);
 
     void OpenManager(DriveChoice? choice,char? prefer,bool resources,bool home,string? chosen=null)
@@ -58,7 +69,7 @@ internal sealed class DesktopWindows(Application app,Func<DriveCenter> manager,F
         if(center==null)
         {
             var next=manager();
-            next.EnableBrowser(OpenBrowser,sessions);
+            next.EnableBrowser(OpenBrowser,sessions,PreviewSample);
             next.ShowHome(home);
             if(chosen!=null)next.StartingLocalFile=chosen;
             next.Closed+=(_,_)=>
@@ -80,6 +91,10 @@ internal sealed class DesktopWindows(Application app,Func<DriveCenter> manager,F
 public partial class MainWindow
 {
     internal Action<DriveChoice?,char?,bool>? ManagedDrives {get;set;}
+    internal bool AcceptsSample=>IsVisible && IsEnabled && !closed && !closing && !refreshing && !changingSource &&
+        !OverlayOpen && !Offline.IsVisible && !WatchingDevices && selectedDevice==null &&
+        (Reader==null?inventoryDeferred && HomePage.IsVisible:
+            Reader is {Device:null,Mount:null} && Reader.Location==Session.DemoPath && BrowserPage.IsVisible);
     internal void DriveSelectionDeferred()=>
         Toast(DriveText.ManagerBusy);
 }
@@ -87,10 +102,12 @@ public partial class MainWindow
 public partial class DriveCenter
 {
     Action? browse;
+    Func<Task<bool>>? previewDemo;
+    bool previewingDemo;
     DriveChoice? previousChoice;
     char? unavailableLetter;
 
-    internal void EnableBrowser(Action open,HomeSessionState? state=null)
+    internal void EnableBrowser(Action open,HomeSessionState? state=null,Func<Task<bool>>? preview=null)
     {
         if(state!=null)
         {
@@ -99,7 +116,28 @@ public partial class DriveCenter
             homeState=state;
         }
         browse=open;
+        previewDemo=preview;
+        PreviewSample.Visibility=preview==null?Visibility.Collapsed:Visibility.Visible;
         ExploreFiles.Visibility=ChangeView.Visibility=Visibility.Visible;
+    }
+
+    async void PreviewSampleClick(object sender,RoutedEventArgs e)=>await TryPreviewSample();
+
+    internal async Task TryPreviewSample()
+    {
+        if(!Everyday || !IsEnabled || running!=null || closing || previewingDemo || previewDemo==null)return;
+        previewingDemo=true;
+        PreviewSample.IsEnabled=false;
+        try
+        {
+            if(!await previewDemo() && !closing)Say(DriveText.PreviewBusy,true);
+        }
+        catch(Exception error){if(!closing)Say(Display.Error(error),true);}
+        finally
+        {
+            previewingDemo=false;
+            if(!closing)PreviewSample.IsEnabled=true;
+        }
     }
 
     void OpenBrowserClick(object sender,RoutedEventArgs e)

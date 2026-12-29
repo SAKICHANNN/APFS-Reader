@@ -55,7 +55,10 @@ $cli = ".\src\Cli\bin\Release\net10.0-windows\apfs.exe"
 .\src\Desktop\bin\Release\net10.0-windows\APFSReader.exe --demo
 ```
 
-To use a drive letter, start the same app without `--demo`. Use `APFSReader.exe --lang en` for the English manager or `--lang zh` for Chinese. The home screen's **Try demo** (试用示例) opens a read-only drive in Explorer. Close your files and unmount it in APFS Reader when finished. Closing the manager window alone leaves the drive available.
+Start the app without arguments to open Home. Use `APFSReader.exe --lang en` for English or `--lang zh` for Chinese.
+
+- **Preview demo** (预览示例) opens the sample in the app. No drive letter or device scan is needed.
+- **Mount demo** (挂载示例盘) assigns a free letter and opens the read-only sample in Explorer. Close your files and unmount it in APFS Reader when finished. Closing the manager alone leaves the drive available.
 
 ### Build a portable preview
 

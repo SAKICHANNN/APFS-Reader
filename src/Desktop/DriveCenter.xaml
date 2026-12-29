@@ -61,10 +61,16 @@
                   <Button Style="{DynamicResource DriveButton}" x:Name="HomeImage" Content="{x:Static word:DriveText.OpenImage}" Click="HomeImageClick" Tag="&#xE8E5;"
                           AutomationProperties.AutomationId="HomeImage" Padding="12,6" Margin="0,0,6,4" MinHeight="38"
                           ToolTip="{x:Static word:DriveText.OpenImageHint}"/>
-                  <Button x:Name="OpenSample" Content="{x:Static word:DriveText.TryDemo}" Click="SampleClick" MinHeight="38"
-                          Style="{DynamicResource DriveFlat}" Foreground="{DynamicResource DriveAccent}"
-                          AutomationProperties.AutomationId="OpenSample" Padding="14,7" Margin="0,0,0,4"
-                          ToolTip="{x:Static word:DriveText.DemoHint}"/>
+                  <StackPanel Orientation="Horizontal">
+                    <Button x:Name="PreviewSample" Content="{x:Static word:DriveText.PreviewSample}" Click="PreviewSampleClick"
+                            Style="{DynamicResource DriveFlat}" Foreground="{DynamicResource DriveAccent}" MinHeight="38"
+                            Visibility="Collapsed" AutomationProperties.AutomationId="PreviewSample" Padding="10,7" Margin="0,0,0,4"
+                            AutomationProperties.HelpText="{x:Static word:DriveText.PreviewHint}" ToolTip="{x:Static word:DriveText.PreviewHint}"/>
+                    <Button x:Name="OpenSample" Content="{x:Static word:DriveText.TryDemo}" Click="SampleClick" MinHeight="38"
+                            Style="{DynamicResource DriveFlat}" Foreground="{DynamicResource DriveAccent}"
+                            AutomationProperties.AutomationId="OpenSample" Padding="10,7" Margin="0,0,0,4"
+                            AutomationProperties.HelpText="{x:Static word:DriveText.DemoHint}" ToolTip="{x:Static word:DriveText.DemoHint}"/>
+                  </StackPanel>
                 </WrapPanel>
               </StackPanel>
               <Image Grid.Column="1" x:Name="HomeArt" Source="{StaticResource DriveIllustration}" Width="148" Height="116"

@@ -38,8 +38,12 @@ This starts the browser directly without scanning for devices. Use Scan again
 (重新检测) when you want to check for connected disks. A local image opened
 from the command line also starts without a device scan.
 
-To try File Explorer, open APFSReader.exe without arguments. Try demo
-(试用示例) on the home screen assigns a free drive letter and opens Explorer.
+On Home, Preview demo (预览示例) opens the sample in the app without
+a drive letter or device scan. If the browser is already in use, finish
+there first. Your open work stays in place.
+
+To try File Explorer, open APFSReader.exe without arguments. Mount demo
+(挂载示例盘) on the home screen assigns a free drive letter and opens Explorer.
 The demo is read-only. Close files and choose Disconnect safely when finished.
 Closing the manager alone leaves the drive running in the background.
 If the browser stays open, returning to the manager keeps its verified

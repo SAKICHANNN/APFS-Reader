@@ -30,11 +30,17 @@ public static partial class DriveText
         UiLanguage.English ?
             "Open a disk image read-only or drop a local drive’s .apfswork file here to choose how to open it." :
             "只读打开磁盘镜像，或把本地盘的 .apfswork 文件拖到这里选择打开方式。";
-    public static string TryDemo => UiLanguage.English ? "Try demo" : "试用示例";
+    public static string PreviewSample => UiLanguage.English ? "Preview demo" : "预览示例";
+    public static string PreviewHint => UiLanguage.English ?
+        "Browse the built-in sample without a drive letter or device scan" : "在应用内查看示例，不分配盘符，也不扫描硬盘";
+    internal static string PreviewBusy => UiLanguage.English ?
+        "The browser is in use. Finish your work there and close it before previewing the demo." :
+        "浏览窗口正在使用中。请先在该窗口完成操作并关闭它，再预览示例。";
+    public static string TryDemo => UiLanguage.English ? "Mount demo" : "挂载示例盘";
     public static string DemoHint =>
         UiLanguage.English ?
-            "Open a read-only sample drive in Explorer without connecting a disk" :
-            "在资源管理器打开只读示例，无需连接硬盘";
+            "Assign a free drive letter and open the read-only sample in Explorer" :
+            "分配可用盘符，在资源管理器中打开只读示例盘";
     public static string EditLocally => UiLanguage.English ? "Edit locally" : "在本机编辑";
     public static string EditLocallyHint =>
         UiLanguage.English ?
