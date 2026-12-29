@@ -103,18 +103,19 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
         return value.ToString();
     }
 
-    enum Mode { Parent,Destination,Probe,Create,Existing,Partial,Examine,NewCheckFolder }
+    enum Mode { Parent,Destination,Probe,Create,Existing,Partial,Examine,NewCheckFolder,MountParent }
 
     static SafeFileHandle Relative(SafeFileHandle parent,string name,Mode mode)
     {
         const uint Sync=0x100000,ReadAttributes=0x80,ListAndTraverse=0x21,GenericReadWrite=0xc0000000;
         const uint Directory=1,NonDirectory=0x40,Synchronous=0x20,NoRecall=0x400000,OpenReparse=0x200000;
         const uint FileOpen=1,FileCreate=2; // NT 对应 OPEN_EXISTING、CREATE_NEW，无覆盖分支。
-        bool directory=mode is Mode.Parent or Mode.Destination or Mode.NewCheckFolder;
+        bool directory=mode is Mode.Parent or Mode.Destination or Mode.NewCheckFolder or Mode.MountParent;
         bool create=mode is Mode.Create or Mode.Partial or Mode.NewCheckFolder;
         bool write=mode is Mode.Create or Mode.Partial or Mode.Existing;
         uint access=Sync|(write?GenericReadWrite:mode==Mode.Examine?0x80000000U:ReadAttributes|(directory?ListAndTraverse:0));
         if(mode==Mode.Destination)access|=2; // FILE_ADD_FILE on the held directory only.
+        if(mode==Mode.MountParent)access|=4; // FILE_ADD_SUBDIRECTORY on the existing folder.
         if(mode==Mode.Partial)access|=0x10000; // DELETE 仅用于同目录新建的 .partial 按句柄改名。
         uint options=Synchronous|OpenReparse|(directory?Directory:NonDirectory|NoRecall);
         var chars=GCHandle.Alloc(name,GCHandleType.Pinned);
@@ -135,6 +136,7 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
                 if(result!=0)throw Error(mode switch
                 {
                     Mode.Create=>"不能新建工作区，已有文件不会被覆盖。",
+                    Mode.MountParent=>"The local folder cannot accept a temporary mount.",
                     Mode.Destination=>"无法确认目标目录允许新建文件，请另选位置。",
                     Mode.Partial=>"不能新建镜像临时文件，已有文件不会被覆盖。",
                     _=>$"不能安全打开本地路径（{result:X8}）。"

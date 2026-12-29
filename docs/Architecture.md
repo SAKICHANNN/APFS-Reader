@@ -57,6 +57,23 @@ bytes. Creating it requires at least 20,404,035,584 free bytes on the host.
 A size estimate cannot reserve space or validate names and file attributes.
 The host preflight and the per-operation admission checks still apply.
 
+### Temporary folder placement
+
+The placement check derives a single unused, randomly named child of
+the user's local application data folder. It pins the parent chain on
+a fixed NTFS volume, checks exact names and requests
+[permission to add a subdirectory](https://learn.microsoft.com/en-us/windows/win32/fileio/file-access-rights-constants)
+on the held parent. No test file or directory is created. The check
+rejects redirected parents, placeholders, case-sensitive destinations
+and a conflicting child, including an empty directory.
+
+The placement object can only release its own parent handles. Creation
+and removal of the child belong to
+[WinFsp's directory mount implementation](https://github.com/winfsp/winfsp/blob/ada6de157df4fa99f5a866b6ac7af66918d6d838/src/dll/mount.c#L439-L537).
+There is no cleanup operation by pathname. Run `folder-location` in the
+test executable to check placement and late name conflicts without
+starting WinFsp.
+
 ### Starting a local drive
 
 `LocalDrives.Create` takes a new workspace path such as
