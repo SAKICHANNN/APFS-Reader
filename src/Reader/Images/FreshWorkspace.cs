@@ -37,8 +37,9 @@ internal static class FreshWorkspace
         new($"{Shown(node.Name)}的工作区数据块校验失败。{Keep}",ex);
 
     internal static FreshImage Export(Session session,WorkspaceTree tree,int? mib=null,CancellationToken cancel=default,
-        WorkspaceReceipt? publication=null)
+        WorkspaceReceipt? publication=null,bool fit=false)
     {
+        if(fit && mib!=null)throw new ArgumentException("Choose a fixed size or automatic sizing.");
         var catalog=tree.Catalog;
         var log=tree.CommittedLog;
         long generation=tree.Generation,length=tree.StoredBytes;
@@ -127,12 +128,8 @@ internal static class FreshWorkspace
         }
 
         ulong stamp=Nanoseconds(WorkspaceTree.Now,null);
-        var result=new FreshImage(mib??original,Guid.NewGuid(),Guid.NewGuid(),catalog.Volume.Name,
-            stamp,items,Read)
-        {
-            WorkspaceVerification=Finish,
-            ValidateTree=(c,token)=>CheckContents(c,tree,items,files,stamp,token)
-        };
+        var result=FreshImage.PlanExport(fit?null:mib??original,catalog.Volume.Name,stamp,items,Read,
+            Finish,(c,token)=>CheckContents(c,tree,items,files,stamp,token),cancel);
         try
         {
             CheckOutput(result,tree,items,files,stamp,cancel);

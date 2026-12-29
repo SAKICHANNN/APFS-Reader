@@ -126,11 +126,20 @@ public static class NativeImages
         string? expectedWorkspace=null,CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
         SaveCore(image,workspace,destination,sizeMiB,expectedWorkspace,null,cancel,progress,true);
 
+    /// <summary>
+    /// Save a closed workspace in the smallest supported standalone image
+    /// that holds the complete layout and its required free space.
+    /// </summary>
+    public static ImageResult SaveFitted(string image,string workspace,string destination,bool sparse=false,
+        string? expectedWorkspace=null,CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
+        SaveCore(image,workspace,destination,null,expectedWorkspace,null,cancel,progress,sparse,fit:true);
+
     static ImageResult SaveCore(string image,string workspace,string destination,int? sizeMiB,
         string? expectedWorkspace,DriveStatus? handoff,CancellationToken cancel,IProgress<ScanProgress>? progress,
-        bool sparse=false)
+        bool sparse=false,bool fit=false)
     {
         cancel.ThrowIfCancellationRequested();
+        if(fit && (handoff!=null || sizeMiB!=null))throw new InvalidOperationException();
         WorkspaceFileGuard.CheckImagePath(image);
         WorkspaceFileGuard.CheckPath(workspace);
         WorkspaceFileGuard.CheckImagePath(destination);
@@ -174,7 +183,7 @@ public static class NativeImages
         // The caller's expected log digest binds the full source image and
         // selected volume through WorkspaceIdentity. A fresh export copies
         // only the current namespace and does not reuse any allocation history.
-        using var output=FreshWorkspace.Export(session,tree,sizeMiB,cancel,xid>1?receipt:null);
+        using var output=FreshWorkspace.Export(session,tree,sizeMiB,cancel,xid>1?receipt:null,fit);
         void FinalCheck()
         {
             Report(progress,cancel,"再次核对输入镜像及工作区");

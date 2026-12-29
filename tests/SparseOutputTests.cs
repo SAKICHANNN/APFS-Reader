@@ -126,6 +126,35 @@ internal static partial class Suite
         Require(competing && File.ReadAllBytes(other).AsSpan().SequenceEqual("independent copy"u8),
             "concurrent file survived unchanged");
         Require(Digest(source)==original.Sha256 && Digest(changes)==expected,"originals unchanged");
+        // Sizing must run inside the existing receipt and publication
+        // checks. A smaller profile should create one output, even after
+        // refusing the same data at an explicitly requested 4 MiB.
+        string small=Image("automatic");
+        int files=Directory.GetFiles(folder.Folder).Length;
+        Reject<InvalidDataException>(()=>NativeImages.Save(source,changes,small,4,expected),"fixed size too small");
+        Reject<InvalidDataException>(()=>NativeImages.SaveFitted(source,changes,small,true,new string('0',64)),
+            "automatic sizing requires the same receipt checks");
+        Reject<OperationCanceledException>(()=>NativeImages.SaveFitted(source,changes,small,cancel:new(true)),
+            "cancel before sizing");
+        Require(Directory.GetFiles(folder.Folder).Length==files,"no probing files for failed planning");
+        var compact=NativeImages.SaveFitted(source,changes,small,true,expected);
+        Require(Directory.GetFiles(folder.Folder).Length==files+1 && compact.Bytes==16L*mib &&
+            compact.Sha256==Digest(small) && compact.WorkspaceSha256==expected && compact.DataBytes==body.Length &&
+            File.GetAttributes(small).HasFlag(FileAttributes.SparseFile),"smallest sparse profile and trusted inputs");
+        using(var session=Session.Image(small))
+        {
+            var tree=OpenImage(session);
+            var actual=new byte[body.Length];
+            tree.Read(tree.Root.Children.Single().Children.Single(),0,actual);
+            Require(actual.AsSpan().SequenceEqual(body),"automatic sparse export payload");
+        }
+        Reject<IOException>(()=>NativeImages.SaveFitted(source,changes,small),"cannot replace an earlier export");
+        string dense=Image("automatic-dense");
+        var ordinary=NativeImages.SaveFitted(source,changes,dense,expectedWorkspace:expected);
+        Require(ordinary.Bytes==compact.Bytes && ordinary.Sha256==Digest(dense) &&
+            !File.GetAttributes(dense).HasFlag(FileAttributes.SparseFile),"same profile for dense export");
+        Require(Digest(source)==original.Sha256 && Digest(changes)==expected &&
+            Digest(small)==compact.Sha256,"fitted exports leave all inputs intact");
         Console.WriteLine($"SPARSE  logical={output.Bytes} data={body.Length} allocated={allocated}");
         Console.WriteLine($"PASS  {count-before} sparse output checks");
     }

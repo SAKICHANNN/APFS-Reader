@@ -58,7 +58,12 @@ internal sealed partial class FreshImage:ISource
     };
     internal FreshImage(int mib,Guid container,Guid volume,string label,ulong created,
         IEnumerable<FreshItem> entries,FreshRead read)
+        :this(mib,container,volume,label,created,entries,read,false){}
+
+    FreshImage(int mib,Guid container,Guid volume,string label,ulong created,
+        IEnumerable<FreshItem> entries,FreshRead read,bool tryLarger)
     {
+        this.tryLarger=tryLarger;
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(entries);
         geometry=Profile(mib);
@@ -114,6 +119,7 @@ internal sealed partial class FreshImage:ISource
     }
     void RequireRoom(bool valid)
     {
+        if(!valid && tryLarger)throw new NeedsSpace();
         if(!valid)throw new InvalidDataException($"新镜像容量不足（{Length>>20} MiB）。文件、目录和预留空间需要更多容量。"+
             "请选择更大的镜像容量。若已达到上限，请保留原镜像和工作区，分批复制文件。");
     }

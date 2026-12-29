@@ -57,6 +57,22 @@ bytes. Creating it requires at least 20,404,035,584 free bytes on the host.
 A size estimate cannot reserve space or validate names and file attributes.
 The host preflight and the per-operation admission checks still apply.
 
+### Fitting a workspace into a standalone image
+
+`NativeImages.SaveFitted` selects the smallest supported image for a
+closed workspace. It uses the flat image planner, which needs one current
+version. Its capacity differs from a new editable drive. The planner counts
+file allocations, directory and extent trees, object maps and an unused
+reserve of at least 16 pages or 1% of the image rounded down to a page,
+whichever is larger. It tries a larger profile only when the layout runs
+out of space. A validation failure stops the export.
+
+Sizing creates no trial files. Dense and sparse exports select the same
+logical size. Both still need the original source and workspace, available
+local disk space, and the usual input and output verification. An explicit
+size is never increased. Omitting a size in `Save` or `SaveSparse` keeps
+the source size as before.
+
 ### Sparse images on NTFS
 
 A new, empty starter file can leave its unused tail unallocated. The
