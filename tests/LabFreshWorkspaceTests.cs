@@ -131,7 +131,7 @@ internal static partial class Suite
             {
                 var tree=Tree(s,log);
                 var n=tree.Create(@"\flags",false,0);
-                foreach(var (flag,attribute) in new (uint,string)[]{(1,"只读"),(2,"隐藏"),(4,"系统"),(0x100,"临时"),(0x2000,"不索引内容")})
+                foreach(var (flag,attribute) in new (uint,string)[]{(1,"只读"),(2|4,"隐藏"),(4,"系统"),(0x100,"临时"),(0x2000,"不索引内容")})
                 {
                     tree.Basic(n,flag,0,0,0,0);
                     RejectFresh(()=>FreshWorkspace.Export(s,tree),"lossy DOS attribute "+flag,"flags",attribute,"调整属性");
@@ -144,6 +144,50 @@ internal static partial class Suite
                 tree.Rename(n,@"\large",false);
                 tree.Resize(n,4L<<20);
                 RejectFresh(()=>FreshWorkspace.Export(s,tree),"no capacity","4 MiB","新镜像容量不足","更大");
+            }
+            using(var log=Log(id,"hidden-source"))
+            {
+                var tree=Tree(s,log);
+                var folderItem=tree.Create(@"\Private",true,2);
+                var child=tree.Create(@"\Private\document",false,2);
+                tree.Write(child,0,[17,12,9]);
+                tree.Create(@"\Visible",false,0);
+                tree.Basic(tree.Root,2,0,0,0,0);
+                RejectFresh(()=>FreshWorkspace.Export(s,tree),"hidden root","根目录","隐藏");
+                tree.Basic(tree.Root,0,0,0,0,0);
+                using var image=FreshWorkspace.Export(s,tree);
+                var copy=InspectFresh(image);
+                var hidden=copy.Find("Private")!;
+                Require(hidden.Inode!.BsdFlags==0x8000 && hidden.Children.Single().Inode!.BsdFlags==0x8000 &&
+                    copy.Find("Visible")!.Inode!.BsdFlags==0 && copy.Root.Inode!.BsdFlags==0 &&
+                    folderItem.Info.Attributes==0x12 && child.Info.Attributes==0x22,"hidden directory and edited file");
+                Reject<InvalidDataException>(()=>FreshWorkspace.Describe(hidden),"transaction source still strict");
+                Store(image,"hidden.apfs");
+            }
+            using(var changed=Session.Image(Local("hidden.apfs")))
+            using(var log=Log(OpenVolume(changed),"hidden-edit"))
+            {
+                var c=changed.Catalog!;
+                var recovery=new WorkspaceTree(c,log,()=>1L<<30);
+                Require(recovery.Find(@"\Private")!.Info.Attributes==0x10 &&
+                    recovery.Find(@"\Private\document")!.Info.Attributes==0x20,"recovery still exposes every item");
+                Reject<InvalidDataException>(()=>FreshWorkspace.Export(changed,recovery),"cannot silently drop source flags");
+                var editor=new WorkspaceTree(c,log,()=>1L<<30,imageAttributes:true);
+                var file=editor.Find(@"\Private\document")!;
+                Require(editor.Find(@"\Private")!.Info.Attributes==0x12 && file.Info.Attributes==0x22,
+                    "reopen hidden folder and file from standalone APFS");
+                editor.Basic(file,0x80,0,0,0,0);
+                editor.Rename(file,@"\Private\renamed",false);
+                editor.Write(file,1,[54]);
+                using var next=FreshWorkspace.Export(changed,editor);
+                var view=InspectFresh(next);
+                var parent=view.Find("Private")!;
+                var entry=parent.Children.Single();
+                byte[] content=new byte[3];
+                view.Read(entry,0,content);
+                Require(parent.Inode!.IsHidden && entry.Name=="renamed" && entry.Inode!.BsdFlags==0 &&
+                    content.AsSpan().SequenceEqual(new byte[]{17,54,9}),"clear one child, retain parent and content");
+                next.VerifyWorkspace();
             }
             using(var log=Log(id,"tail"))
             {

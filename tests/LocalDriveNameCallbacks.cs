@@ -38,7 +38,25 @@ internal static partial class Suite
                         "save via temporary file and rename "+name);
                     lab.Close(opened);
                 }
+                var folder=lab.New(@"\Backups",2,Directory);
+                var hidden=lab.New(@"\Backups\save.tmp",2);
+                Require(lab.Fs.GetFileInfo(folder.Node,folder.Desc,out var info)==0 && info.FileAttributes==0x12 &&
+                    lab.Fs.GetFileInfo(hidden.Node,hidden.Desc,out var file)==0 && file.FileAttributes==2,
+                    "hidden file and folder at creation");
+                Require(lab.Put(hidden,[17,9,23])==0 &&
+                    lab.Fs.Rename(hidden.Node,hidden.Desc,@"\Backups\save.tmp",@"\Backups\previous.bin",false)==0 &&
+                    lab.Fs.GetFileInfo(hidden.Node,hidden.Desc,out file)==0 && file.FileAttributes==0x22,
+                    "write and rename keep Hidden with Archive");
+                Require(lab.Fs.SetBasicInfo(hidden.Node,hidden.Desc,0x80,0,0,0,0,out file)==0 &&
+                    file.FileAttributes==0x80 &&
+                    lab.Fs.SetBasicInfo(hidden.Node,hidden.Desc,2,0,0,0,0,out file)==0 && file.FileAttributes==2,
+                    "clear and reapply Hidden");
                 long generation=lab.Tree.Generation;
+                foreach(uint unsupported in new uint[]{1,4,6,0x102,0x2002})
+                    Require(lab.Fs.SetBasicInfo(hidden.Node,hidden.Desc,unsupported,0,0,0,0,out _)==STATUS_NOT_SUPPORTED,
+                        "other flags cannot piggyback on Hidden");
+                lab.Close(hidden);
+                lab.Close(folder);
                 string? fingerprint=lab.Log.Fingerprint;
                 Require(lab.Fs.Create("\\"+AlbumPeer.ToUpperInvariant(),0,Edit,0,[],0,out _,out _,out _,out _)==
                     STATUS_OBJECT_NAME_COLLISION,"Windows case alias stays blocked");
@@ -54,6 +72,14 @@ internal static partial class Suite
             {
                 using var copy=FreshWorkspace.Export(session,saved.Tree,fit:true);
                 var catalog=InspectFresh(copy);
+                var dir=catalog.Find("Backups")!;
+                var child=dir.Children.Single();
+                var item=saved.Open(@"\Backups\previous.bin",R);
+                Require(dir.Inode!.BsdFlags==0x8000 && child.Inode!.BsdFlags==0x8000 &&
+                    child.Name=="previous.bin" && saved.Fs.GetFileInfo(item.Node,item.Desc,out var file)==0 &&
+                    file.FileAttributes==2 && saved.Bytes(item).SequenceEqual(new byte[]{17,9,23}),
+                    "replayed journal and standalone catalog agree on Hidden");
+                saved.Close(item);
                 foreach(var (name,payload) in samples)
                 {
                     var h=saved.Open("\\"+name,R);

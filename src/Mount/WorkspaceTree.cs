@@ -22,9 +22,9 @@ internal sealed class WorkspaceRefused(int status):Exception(status switch
 // shared revision even if the original first name is removed.
 internal sealed partial class WorkspaceTree
 {
-    internal const uint Directory=0x10,ReadOnly=1,Archive=0x20,Offline=0x1000,Normal=0x80;
+    internal const uint Directory=0x10,ReadOnly=1,Hidden=2,Archive=0x20,Offline=0x1000,Normal=0x80;
     internal const ulong FirstNew=1UL<<63;
-    const uint Editable=ReadOnly|2|4|Archive|0x100|0x2000; // hidden, system, temporary, not indexed
+    const uint Editable=ReadOnly|Hidden|4|Archive|0x100|0x2000; // hidden, system, temporary, not indexed
     const int MaxDepth=256,MaxPath=32760;
     const long Reserve=128L*1024*1024;
     static readonly StringComparer Names=StringComparer.OrdinalIgnoreCase;
@@ -32,7 +32,8 @@ internal sealed partial class WorkspaceTree
     readonly WorkspaceLog log;
     internal WorkspaceLog CommittedLog=>log;
     // Reconstruct the last committed state for offline consistency checks.
-    internal WorkspaceTree Replay(Catalog pinned)=>new(pinned,log,()=>0);
+    internal readonly bool ImageAttributes;
+    internal WorkspaceTree Replay(Catalog pinned)=>new(pinned,log,()=>0,imageAttributes:ImageAttributes);
     readonly Func<long> available;
     readonly Dictionary<ulong,Node> nodes=[];
     Dictionary<ulong,WorkspaceName> names=[];
@@ -122,11 +123,12 @@ internal sealed partial class WorkspaceTree
         internal Node? Child(string name)=>Children?.GetValueOrDefault(name);
     }
 
-    internal WorkspaceTree(Catalog catalog,WorkspaceLog log,Func<long> available,CancellationToken cancel=default)
+    internal WorkspaceTree(Catalog catalog,WorkspaceLog log,Func<long> available,CancellationToken cancel=default,
+        bool imageAttributes=false)
     {
         if(catalog.NeedsAttention || catalog.Snapshot!=null || catalog.Stats.PathsToReview!=0 ||
             catalog.SpaceReview?.Consistent!=true)throw Invalid();
-        Catalog=catalog;this.log=log;this.available=available;
+        Catalog=catalog;this.log=log;this.available=available;ImageAttributes=imageAttributes;
         Catalog.Verify(true,cancel);
         var links=new Dictionary<ulong,Body>();
         var queue=new Queue<(Entry Entry,Node? Parent)>();
@@ -145,6 +147,9 @@ internal sealed partial class WorkspaceTree
             else
             {
                 uint attrs=e.IsFolder?Directory:e.Readable?Archive:Offline|ReadOnly;
+                // Only image editing opts in. Keep device recovery and the
+                // read-only browser independent of the source's visibility hint.
+                if(imageAttributes && parent!=null && e.Inode?.IsHidden==true)attrs|=Hidden;
                 var item=new WorkspaceContent(key,attrs,Time(e.CreatedUtc),Time(e.AccessedUtc),Time(e.ModifiedUtc),
                     Time(e.ChangedUtc),e.IsFolder?null:WorkspaceData.Original(Math.Max(0,e.Length)));
                 body=new Body(item,e);

@@ -199,7 +199,7 @@ public static class NativeImages
             handoff.WorkspaceGeneration!=receipt.Generation || handoff.PublishedWorkspace!=(xid>1)))
             throw new InvalidDataException("镜像、卷版本或工作区与本次卸载回执不一致，未另存。");
         Report(progress,cancel,"重放已提交的工作区，核对目录和来源格式");
-        var tree=new WorkspaceTree(catalog,log,static ()=>0,cancel);
+        var tree=new WorkspaceTree(catalog,log,static ()=>0,cancel,imageAttributes:true);
         if(localPair)LocalDrives.CheckForExport(workspace,session,tree,cancel);
         // The caller's expected log digest binds the full source image and
         // selected volume through WorkspaceIdentity. A fresh export copies

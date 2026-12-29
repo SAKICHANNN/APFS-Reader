@@ -236,7 +236,9 @@ internal sealed class HostedDrive
                     log=new WorkspaceLog(pin.Stream,identity,request.CreateWorkspace,cancel);
                 }
             }
-            var tree=new WorkspaceTree(catalog,log,pin.AvailableBytes,cancel);
+            var tree=new WorkspaceTree(catalog,log,pin.AvailableBytes,cancel,
+                imageAttributes:session.Device==null && session.ImageCheck!=null &&
+                    request.Images.Length==1 && request.NativeTarget==null);
             if(tree.FreeBytes==0)throw new IOException("本地可用空间不足，请先释放空间再打开改动文件。");
             cancel.ThrowIfCancellationRequested();
             if(log.RecoveredTailBytes>0)

@@ -48,10 +48,19 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
 
     static bool Time(ulong time)=>time>Epoch && time-Epoch<=long.MaxValue/100;
 
-    internal static void Metadata(WorkspaceContent value)
+    internal static bool Supported(uint attrs,bool folder,bool allowHidden)
     {
-        if(value.Data==null?(value.Attributes&~Archive)!=WorkspaceTree.Directory:
-            value.Attributes is not (Normal or Archive))
+        if(allowHidden && (attrs&Hidden)!=0)
+        {
+            if(!folder)return attrs is Hidden or (Hidden|Archive);
+            attrs&=~Hidden;
+        }
+        return folder?(attrs&~Archive)==WorkspaceTree.Directory:attrs is Normal or Archive;
+    }
+
+    internal static void Metadata(WorkspaceContent value,bool allowHidden=false)
+    {
+        if(!Supported(value.Attributes,value.Data==null,allowHidden && value.Key!=1))
             throw new WorkspaceRefused(STATUS_NOT_SUPPORTED);
         if(!Time(value.Creation) || !Time(value.Access) || !Time(value.Write) || !Time(value.Change))
             throw new WorkspaceRefused(STATUS_INVALID_PARAMETER);
@@ -143,7 +152,7 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
         {
             if(value.Key!=1 && (!nodes.Remove(value.Key,out var entry) || entry.Folder!=(value.Data==null)))
                 throw new WorkspaceRefused(STATUS_NOT_SUPPORTED);
-            Metadata(value);
+            Metadata(value,standalone);
         }
         if(nodes.Count!=0)throw new WorkspaceRefused(STATUS_NOT_SUPPORTED);
         return Remaining(candidate);
@@ -152,7 +161,7 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
     public long CheckLength(WorkspaceManifest current,WorkspaceContent update,long length)
     {
         // The admitted namespace and all other metadata are unchanged.
-        Metadata(update);
+        Metadata(update,standalone);
         if(update.Key<FirstNew || update.Data==null || length<0)throw new WorkspaceRefused(STATUS_INVALID_PARAMETER);
         return Remaining(current,update.Key,length);
     }

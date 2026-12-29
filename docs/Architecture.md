@@ -96,6 +96,24 @@ every name and the replacement file's bytes. A second directory of long
 Unicode names checks reported free space. This measures the supported
 directory size. It does not time 32,768 individual creates in Explorer.
 
+### Hidden files and folders
+
+A local drive accepts the Windows **Hidden** attribute on files and
+directories below the root. The journal retains it across writes and
+renames. A standalone export records it as Darwin `UF_HIDDEN` in the
+inode's 32-bit `bsd_flags` field at byte 68. The 64-bit internal flags at
+byte 48 have a different meaning even where the bit numbers coincide.
+See the [Windows file attributes](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants),
+[Apple File System Reference, inode values](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=74)
+and [Darwin's flag definition](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/sys/stat.h#L491-L492).
+
+Editing a standalone image in a Windows workspace restores Hidden.
+The read-only browser and physical recovery views still list hidden
+source entries, so a missing Explorer item can be checked there. In
+Explorer, enable **View → Show → Hidden items**. Hidden is a display
+preference. It provides no access control. Fixed transaction volumes
+retain their original attribute restrictions.
+
 ### Copying a disconnected local drive
 
 `NativeImages.SaveLocalCopy` reads a closed local drive and creates a

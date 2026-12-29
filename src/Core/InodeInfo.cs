@@ -43,6 +43,9 @@ public sealed record InodeInfo(InodeTime Created,InodeTime Modified,InodeTime Ch
             record.U32(72),record.U32(76),record.U16(80),record.U32(68),record.U32(64),
             unchecked((int)record.U32(56)));
     }
+    // Darwin UF_HIDDEN belongs to bsd_flags, not inode internal_flags.
+    internal const uint HiddenFlag=0x00008000;
+    public bool IsHidden=>(BsdFlags&HiddenFlag)!=0;
     public string Permissions=>Convert.ToString(Mode&0xfff,8).PadLeft(4,'0');
     public string ModeOctal=>Convert.ToString(Mode,8).PadLeft(6,'0');
     bool Directory=>(Mode&0xf000)==0x4000;

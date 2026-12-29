@@ -57,6 +57,17 @@ internal static partial class Suite
             Digest(empty.Records)=="4ce526d6d01a76bf4dc9d78be4a23a73ade143fd944aec33b8d2773ca5b4cc06",
             "fresh blank catalog external vector");
         RoundTrip(ImageTreeKind.Catalog,empty.Records);
+
+        var plain=Item(16,2,"hidden.bin",11);
+        var flagged=plain with{Hidden=true};
+        Reject<InvalidDataException>(()=>Build([flagged]),"fixed transaction catalog refuses hidden items");
+        byte[] Inode(FreshItem item)=>FreshCatalog.Build([item],200,stamp,standalone:true).Records
+            .Single(r=>U64(r.Key)==((3UL<<60)|16)).Value;
+        byte[] visible=Inode(plain),hidden=Inode(flagged);
+        Require(U64(visible,48)==0x8000 && U64(hidden,48)==0x8000 && U32(visible,68)==0 &&
+            U32(hidden,68)==0x8000,"UF_HIDDEN and INODE_NO_RSRC_FORK are separate fields");
+        hidden[69]=0;
+        Require(visible.SequenceEqual(hidden),"only bit 15 of bsd_flags changes on disk");
         RoundTrip(ImageTreeKind.ExtentRef,empty.Extents);
 
         FreshItem[] input=[Item(16,2,"Dir",folder:true),Item(17,18,"é.txt",1),

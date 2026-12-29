@@ -6,7 +6,7 @@ namespace Apfs.Reader.Images;
 // Plain directories and singly linked, uncompressed files. Times are UTC
 // nanoseconds since 1970. Neither names nor the data plan are host paths.
 internal sealed record FreshItem(ulong Id,ulong Parent,string Name,bool Folder,long Length,
-    ulong Created,ulong Modified,ulong Changed,ulong Accessed);
+    ulong Created,ulong Modified,ulong Changed,ulong Accessed,bool Hidden=false);
 
 internal sealed record FreshCatalog(ImageTreeRecord[] Records,ImageTreeRecord[] Extents,
     Dictionary<ulong,ulong> DataStarts,ulong DataBlocks,ulong NextObjectId,ulong Files,ulong Directories)
@@ -104,6 +104,7 @@ internal sealed record FreshCatalog(ImageTreeRecord[] Records,ImageTreeRecord[] 
         {
             if(item==null || item.Id is <First or >=First+MaxItems || item.Parent!=2 && item.Parent<First ||
                nodes.Count>MaxItems || nodes.ContainsKey(item.Id))throw Invalid("目录项编号无效或重复。请核对原镜像和工作区。");
+            if(item.Hidden && !standalone)throw Invalid("此卷的提交格式不支持隐藏属性。");
             var node=Checked(item);
             remaining-=node.Key.Length-13;
             if(remaining<0)throw Invalid("全部名称的 UTF-8 编码总长超过 16 MiB。请缩短名称或分批复制。");
@@ -190,6 +191,7 @@ internal sealed record FreshCatalog(ImageTreeRecord[] Records,ImageTreeRecord[] 
         Put64(value,40,item.Accessed);
         Put64(value,48,0x8000); // INODE_NO_RSRC_FORK
         Put32(value,56,item.Folder?(uint)node.Children.Count:1u);
+        if(item.Hidden)Put32(value,68,Apfs.Core.InodeInfo.HiddenFlag);
         Put32(value,72,1000);Put32(value,76,1000); // match the independent blank volume
         Put16(value,80,item.Folder?0x41ed:0x81a4);
 

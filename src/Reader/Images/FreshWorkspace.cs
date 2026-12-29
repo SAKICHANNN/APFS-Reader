@@ -103,7 +103,8 @@ internal static class FreshWorkspace
             view.Selection.Volumes.Count==1 && !view.Selection.Historical &&
             view.Selection.Checkpoint.Xid==xid && view.Container.Latest.Xid==xid,SourceFormat);
         int original=checked((int)(catalog.Capacity/MiB));
-        if(publication==null)VerifyFormat(catalog,original,view.Container.Uuid,verification.StoredSha256,cancel);
+        if(publication==null)VerifyFormat(catalog,original,view.Container.Uuid,verification.StoredSha256,cancel,
+            tree.ImageAttributes);
         else
         {
             // The receipt was checked against an independently supplied digest.
@@ -183,7 +184,8 @@ internal static class FreshWorkspace
         Need(name.IsNormalized(),"的 Unicode 名称在重新打开后会改变。请在工作区中改名，使用 NFC 形式或更简单的名称。",name);
     }
 
-    internal static FreshItem Describe(Entry e)
+    internal static FreshItem Describe(Entry e)=>Describe(e,false);
+    static FreshItem Describe(Entry e,bool allowHidden)
     {
         Need(!e.Renamed && !e.NeedsNameReview,"的名称在 Windows 中无法原样显示。请保留原镜像，单独复制所需文件。",e.Name);
         Need(e.Inode!=null && !e.UsesCompression && e.Attributes.Count==0 &&
@@ -192,15 +194,17 @@ internal static class FreshWorkspace
         if(e.Parent!=null)Component(e.Name);
         var i=e.Inode!;
         Need(i.Owner==1000 && i.Group==1000 && i.Mode==(e.IsFolder?0x41ed:0x81a4) &&
-            i.BsdFlags==0 && i.WriteGeneration==0 && i.ReferenceCount==(e.IsFolder?e.Children.Count:1),
+            (i.BsdFlags==0 || allowHidden && e.Parent!=null && i.BsdFlags==InodeInfo.HiddenFlag) &&
+            i.WriteGeneration==0 && i.ReferenceCount==(e.IsFolder?e.Children.Count:1),
             "的权限、所有者或链接信息不符合本程序的标准卷格式。请保留原镜像，单独复制所需文件。",e.Name);
         return new(e.ObjectId,e.Parent?.ObjectId??1,e.Name,e.IsFolder,e.Length,
-            i.Created.Word,i.Modified.Word,i.Changed.Word,i.Accessed.Word);
+            i.Created.Word,i.Modified.Word,i.Changed.Word,i.Accessed.Word,i.IsHidden);
     }
 
     // Prove byte equality to this writer's canonical layout, including the
     // otherwise invisible private directory, unknown fields and unused space.
-    internal static void VerifyFormat(Catalog c,int mib,Guid container,string expected,CancellationToken cancel)
+    internal static void VerifyFormat(Catalog c,int mib,Guid container,string expected,CancellationToken cancel,
+        bool allowHidden=false)
     {
         var root=Describe(c.Root);
         var byId=new Dictionary<ulong,Entry>();
@@ -216,7 +220,7 @@ internal static class FreshWorkspace
         }
         FreshImage Rebuild()
         {
-            var entries=byId.Values.Select(Describe).ToArray();
+            var entries=byId.Values.Select(e=>Describe(e,allowHidden)).ToArray();
             // A layout failure here concerns the original, not the requested
             // destination capacity. Keep entry-specific diagnostics above.
             try{return new(mib,container,c.Volume.Uuid,c.Volume.Name,root.Created,entries,Read);}
@@ -280,11 +284,10 @@ internal static class FreshWorkspace
     static void CheckAttributes(Node node)
     {
         uint flags=node.Info.Attributes;
-        if(node.Folder?(flags&~WorkspaceTree.Archive)==WorkspaceTree.Directory:
-            flags is WorkspaceTree.Normal or WorkspaceTree.Archive)return;
+        if(BlankVolumeAdmission.Supported(flags,node.Folder,node.Parent!=null))return;
         var names=new List<string>();
         if((flags&1)!=0)names.Add("只读");
-        if((flags&2)!=0)names.Add("隐藏");
+        if((flags&WorkspaceTree.Hidden)!=0)names.Add("隐藏");
         if((flags&4)!=0)names.Add("系统");
         if((flags&0x100)!=0)names.Add("临时");
         if((flags&0x2000)!=0)names.Add("不索引内容");
@@ -303,8 +306,8 @@ internal static class FreshWorkspace
         while(folders.TryDequeue(out var row))
         {
             cancel.ThrowIfCancellationRequested();
-            // Directory and Archive are Windows presentation bits. Do not drop
-            // read-only/hidden/system/temporary/not-indexed flags on any node.
+            // Hidden maps to UF_HIDDEN on children. Directory and Archive are
+            // Windows presentation bits. Do not drop other attributes.
             CheckAttributes(row.Folder);
             foreach(var n in row.Folder.Children!.Values)
             {
@@ -322,7 +325,8 @@ internal static class FreshWorkspace
                 var old=n.Body.Source?.Inode;
                 result.Add(new(id,row.Id,n.Name,n.Folder,n.Length,
                     Nanoseconds(i.Creation,old?.Created,n.Name,"创建时间"),Nanoseconds(i.Write,old?.Modified,n.Name,"修改时间"),
-                    Nanoseconds(i.Change,old?.Changed,n.Name,"属性更改时间"),Nanoseconds(i.Access,old?.Accessed,n.Name,"访问时间")));
+                    Nanoseconds(i.Change,old?.Changed,n.Name,"属性更改时间"),Nanoseconds(i.Access,old?.Accessed,n.Name,"访问时间"),
+                    (i.Attributes&WorkspaceTree.Hidden)!=0));
             }
         }
         return result;
@@ -353,7 +357,7 @@ internal static class FreshWorkspace
         foreach(var entry in c.Root.Descendants())
         {
             cancel.ThrowIfCancellationRequested();
-            Need(index<items.Count && Describe(entry)==items[index++],"的目录记录或时间与另存计划不一致。"+Keep,entry.Name);
+            Need(index<items.Count && Describe(entry,true)==items[index++],"的目录记录或时间与另存计划不一致。"+Keep,entry.Name);
             if(entry.IsFolder)continue;
             var live=tree.Find(entry.Path);
             Need(live?.Key==files[entry.ObjectId].Key,"的路径与工作区不一致。请检查路径长度和文件名。",entry.Name);
