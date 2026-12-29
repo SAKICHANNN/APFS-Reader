@@ -178,7 +178,8 @@ public partial class DriveCenter
         try
         {
             var dialog=ImagePicker();
-            if(dialog.ShowDialog(this)==true)await OpenFromHome(new(){Images=[dialog.FileName]});
+            dialog.Filter=LocalDriveText.HomeFilter;
+            if(dialog.ShowDialog(this)==true)await OpenHomeImage(dialog.FileName);
         }
         catch(Exception error){Say(Display.Error(error),true);}
     }

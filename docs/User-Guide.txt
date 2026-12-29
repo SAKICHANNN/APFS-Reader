@@ -184,9 +184,9 @@ Create a drive on your PC
    empty. The workspace contains your files and earlier changes. Keep an
    independent backup of both. Neither file alone is the full drive.
 3. Confirm and open the drive. The app chooses a free letter. Edit files
-   in Windows as usual. The 16 GB limit includes earlier changes and
-   record overhead. Leave free space on your PC. A local drive supports
-   up to 1,536 files and folders combined.
+   in Windows as usual. The 16 GB limit in Windows includes file and
+   folder overhead. Earlier edits take additional space on your PC.
+   A local drive supports up to 1,536 files and folders combined.
 4. When done, close your files, disconnect the drive in the app and choose
    Save check (保存核对记录). Save the new .apfscheck somewhere trusted.
    If you close the window after disconnecting, you can save any missing
@@ -198,6 +198,12 @@ Create a drive on your PC
    .apfswork file and choose the latest check. The same window remembers
    the check after a clean disconnect. If the check fails, keep all three
    files and review your backups before continuing.
+
+If you pick a .starter.apfs file in Open image on Home, confirm the
+matching workspace and choose your saved check to open your files.
+Open only the image shows just the starter in read-only mode. Seeing
+an empty starter tells you nothing about the contents of the workspace.
+The app never opens a workspace just because the names match.
 
 To share a standalone APFS image, save a copy from the connected drive.
 The app chooses a size that fits and uses a sparse file on NTFS. Read the

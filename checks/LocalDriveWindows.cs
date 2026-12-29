@@ -95,6 +95,24 @@ internal static partial class Program
             }
             finally{create.Close();}
 
+            var starter=new LocalDriveDialog(true,_=>null,workspace,starter:true);
+            try
+            {
+                Need(starter.FullPath.IsReadOnly && starter.Fixed.Content.ToString()==LocalDriveText.OnlyImage &&
+                    starter.PickCheck.IsEnabled && !starter.Apply.IsEnabled && LocalDriveText.HomeFilter.Split('|').Length==6,
+                    "no automatic open from the empty starter");
+                await Render(starter,lang+"-starter",558,662);
+                double bottom=starter.Confirm.TranslatePoint(new(),starter.Viewport).Y+starter.Confirm.ActualHeight;
+                Need(bottom<=starter.Viewport.ActualHeight,"consent visible at the preferred size");
+                var top=starter.Fixed.TranslatePoint(new(),starter.Viewport).Y;
+                Need(starter.Fixed.Focusable && KeyboardNavigation.GetIsTabStop(starter.Fixed) &&
+                    top>=0 && top+starter.Fixed.ActualHeight<=starter.Viewport.ActualHeight &&
+                    starter.Fields.Children.IndexOf(starter.Fixed)<starter.Fields.Children.IndexOf(starter.CheckField),
+                    "the read-only alternative is visible before check selection");
+                await Render(starter,lang+"-starter-small",410,340,true);
+            }
+            finally{starter.Close();}
+
             var resume=new LocalDriveDialog(true,path=>path==changed?digest:null,workspace);
             try
             {

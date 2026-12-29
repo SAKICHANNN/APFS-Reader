@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using Apfs.Desktop;
+using Apfs.Mount;
 using Apfs.Reader;
 
 namespace Apfs.DesktopTests;
@@ -14,13 +15,14 @@ internal static partial class Program
         string requested=path;
         int creates=0,connects=0,scans=0,confirms=0;
         var opened=new List<string>();
+        var readOnly=new List<DriveRequest>();
         var inventory=new List<DriveStatus>();
         bool stale=false,wrongVolume=false,fail=false;
         char[] free=[];
         var window=new DriveCenter(list:_=>Task.FromResult<IReadOnlyList<DriveStatus>>(inventory.ToArray()),letters:()=>free)
         {
             HomeOps=new(_=>{scans++;throw new InvalidOperationException();},
-                (_,_,_,_)=>throw new InvalidOperationException(),
+                (request,_,_,_)=>{readOnly.Add(request);throw new OperationCanceledException();},
                 (current,_)=>{confirms++;return Task.FromResult(stale?current with{VolumeSerialNumber=999}:current);},
                 opened.Add),
             LocalOps=new((file,label,_)=>
@@ -58,11 +60,57 @@ internal static partial class Program
             var retry=window.LocalDialog(true);
             try{Need(retry.FullPath.Text==path && !retry.PickCheck.IsEnabled,"retry the known pair");}
             finally{retry.Close();}
+            string starter=LocalDrives.StarterPath(path);
+            Need(DriveCenter.MatchingWorkspace(starter)==path &&
+                DriveCenter.MatchingWorkspace(starter.ToUpperInvariant())==Path.ChangeExtension(path.ToUpperInvariant(),".apfswork") &&
+                DriveCenter.MatchingWorkspace(starter+".bak")==null &&
+                DriveCenter.MatchingWorkspace(starter+":ads.starter.apfs")==null &&
+                DriveCenter.MatchingWorkspace("Studio.starter.apfs")==null &&
+                DriveCenter.MatchingWorkspace(Path.Combine(Path.GetDirectoryName(path)!,"Studio.apfs"))==null,
+                "only a complete and safe companion name offers a workspace");
+            bool? Pick(LocalDriveDialog dialog,int action)
+            {
+                dialog.ShowInTaskbar=dialog.ShowActivated=false;
+                dialog.Opacity=0;
+                dialog.WindowStartupLocation=WindowStartupLocation.Manual;
+                dialog.Left=dialog.Top=-32000;
+                bool clicked=false;
+                Exception? failure=null;
+                dialog.Loaded+=(_,_)=>dialog.Dispatcher.InvokeAsync(()=>
+                {
+                    try
+                    {
+                        Need(dialog.FullPath.Text==path && dialog.FullPath.IsReadOnly &&
+                            !dialog.Pick.IsVisible && dialog.Fixed.IsVisible==(action!=3) &&
+                            !dialog.Confirm.IsChecked!.Value && !dialog.Apply.IsEnabled,"explicit entry from picker");
+                        if(action==0){dialog.Close();return;}
+                        if(action==1){Click(dialog.Fixed);return;}
+                        dialog.Confirm.IsChecked=true;
+                        Click(dialog.Apply);
+                    }
+                    catch(Exception error){failure=error;}
+                    finally
+                    {
+                        clicked=true;
+                        if(dialog.IsVisible)dialog.Close();
+                    }
+                });
+                bool? result=dialog.ShowDialog();
+                if(failure!=null)throw failure;
+                Need(clicked && (action==0?result!=true:result==true),"finish the explicit choice");
+                return result;
+            }
+            await window.OpenHomeImage(starter,d=>Pick(d,0));
+            Need(readOnly.Count==0 && connects==1 && opened.Count==0,"cancel means no drive");
+            await window.OpenHomeImage(starter,d=>Pick(d,1));
+            Need(readOnly.Count==(MountRuntime.Version==null?0:1) && readOnly.All(r=>
+                r.Images.SequenceEqual(new[]{starter}) && r.Workspace==null && !r.LocalDrive && !r.CreateWorkspace)
+                && connects==1 && opened.Count==0,"explicit image choice cannot turn into an editable request");
             fail=false;
-            await window.StartLocal(new(path,null,header));
+            await window.OpenHomeImage(starter,d=>Pick(d,2));
             Need(creates==1 && connects==2 && opened.SequenceEqual(new[]{active.Root}) &&
                 window.Notice.Text.Contains(LocalDriveText.Finish),"retry without creating or choosing another pair");
-            await window.StartLocal(new(path,null,header));
+            await window.OpenHomeImage(path,d=>Pick(d,3));
             Need(connects==2 && opened.Count==2 && confirms==2,"reuse this exact session");
             stale=true;
             await window.StartLocal(new(path,null,header));

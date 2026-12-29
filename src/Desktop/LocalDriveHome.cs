@@ -20,6 +20,40 @@ public partial class DriveCenter
     internal LocalDriveOperations LocalOps {get;init;}=LocalDriveOperations.Local;
     string? lastCreatedWorkspace;
 
+    // Never infer that a sibling exists, or that a name grants permission
+    // to edit. Reconstruct only names that round-trip through the same
+    // validation as a new local drive. The host still validates both files.
+    internal static string? MatchingWorkspace(string path)
+    {
+        const string suffix=".starter.apfs";
+        if(!path.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))return null;
+        string file=path[..^suffix.Length]+".apfswork";
+        try
+        {
+            return string.Equals(LocalDrives.StarterPath(file),path,StringComparison.OrdinalIgnoreCase)?file:null;
+        }
+        catch(Exception e) when(e is IOException or ArgumentException or InvalidDataException or NotSupportedException)
+        {return null;}
+    }
+
+    internal Task OpenHomeImage(string path,Func<LocalDriveDialog,bool?>? choose=null)
+    {
+        if(!Everyday || running!=null || closing || pendingRecovery!=null)return Task.CompletedTask;
+        string? pair=MatchingWorkspace(path);
+        bool workspace=path.EndsWith(".apfswork",StringComparison.OrdinalIgnoreCase);
+        if(pair!=null || workspace)
+        {
+            var dialog=new LocalDriveDialog(true,LocalCheck,pair??path,starter:pair!=null,selected:workspace){Owner=this};
+            bool? accepted=choose==null?dialog.ShowDialog():choose(dialog);
+            if(accepted!=true || !Everyday || running!=null || closing || pendingRecovery!=null)
+                return Task.CompletedTask;
+            if(dialog.Plan is {} plan && !dialog.FixedImage && !plan.Create &&
+                plan.Workspace==(pair??path))return StartLocal(plan);
+            if(pair==null || !dialog.FixedImage || dialog.Plan!=null)return Task.CompletedTask;
+        }
+        return OpenFromHome(new(){Images=[path]});
+    }
+
     internal string? LocalCheck(string workspace)
     {
         if(!closedLogs.TryGetValue(workspace,out var saved) || saved.Expected==null)return null;

@@ -113,10 +113,10 @@ public static partial class DriveText
             "Check the name and capacity. A drive letter will be assigned automatically." :
             "请按硬盘名称和容量选择。程序会自动分配盘符。";
     internal static string ChooseImage => UiLanguage.English ? "Choose a local disk image" : "选择本机上的磁盘镜像";
-    internal static string ImageFilter =>
-        UiLanguage.English ?
-            "APFS images|*.apfs;*.img;*.raw;*.dd;*.dmg;*.sparseimage;*.bin|All files|*.*" :
-            "APFS 镜像|*.apfs;*.img;*.raw;*.dd;*.dmg;*.sparseimage;*.bin|所有文件|*.*";
+    internal static string ImageTypes => (UiLanguage.English ? "APFS images" : "APFS 镜像")+
+        "|*.apfs;*.img;*.raw;*.dd;*.dmg;*.sparseimage;*.bin";
+    internal static string AllTypes => UiLanguage.English ? "All files|*.*" : "所有文件|*.*";
+    internal static string ImageFilter => ImageTypes+"|"+AllTypes;
     internal static string ListChanged =>
         UiLanguage.English ?
             "The disk list changed. Choose Find disks again and select your disk." :

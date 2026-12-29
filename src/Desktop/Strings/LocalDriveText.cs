@@ -20,6 +20,21 @@ public static class LocalDriveText
         (En?"Choose a new name on a local NTFS drive. Two files will be created.":
             "在本机 NTFS 磁盘选择一个新名称。程序会创建两个文件。");
     internal static string Filter=>En?"Local drive (*.apfswork)|*.apfswork":"本地盘 (*.apfswork)|*.apfswork";
+    internal static string HomeFilter=>DriveText.ImageTypes+"|"+PairFilter+"|"+DriveText.AllTypes;
+    internal static string PairFilter=>En?
+        "Local drive (*.apfswork, *.starter.apfs)|*.apfswork;*.starter.apfs":
+        "本地盘 (*.apfswork, *.starter.apfs)|*.apfswork;*.starter.apfs";
+    internal static string StarterTitle=>En?"Looking for your files?":"要查看之前保存的文件吗？";
+    internal static string StarterIntro=>En?
+        "This looks like a starter image. A local drive keeps your files in its workspace. The starter alone will look empty.":
+        "你选的可能是起始镜像。本地盘的文件保存在配套的改动文件里，单独打开起始镜像会看到空盘。";
+    internal static string StarterHint=>En?
+        "Check the matching workspace name. Keep both files in the same folder.":
+        "请核对配套的改动文件名称。两个文件需要保留在同一个文件夹里。";
+    internal static string OnlyImage=>En?"Open only the image (read-only)":"只读打开所选镜像";
+    internal static string WorkspaceIntro=>En?
+        "For a local drive, keep the matching starter beside this file. For edits to another image or disk, use Advanced.":
+        "本地盘需要同一文件夹下的配套起始镜像。其他镜像或硬盘的改动文件请从高级工具打开。";
     internal static string RecordFilter=>En?"Workspace check (*.apfscheck)|*.apfscheck":"核对记录 (*.apfscheck)|*.apfscheck";
     public static string CheckTitle=>En?"Last saved check":"上次保存的核对记录";
     public static string ChooseCheck=>En?"Choose check":"选择记录";

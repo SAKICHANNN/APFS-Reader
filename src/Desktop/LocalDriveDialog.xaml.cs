@@ -28,7 +28,8 @@ public partial class LocalDriveDialog:Window
     internal LocalDrivePlan? Plan {get;private set;}
     internal bool FixedImage {get;private set;}
 
-    internal LocalDriveDialog(bool resume,Func<string,string?> known,string workspace="",Action<string>? preview=null)
+    internal LocalDriveDialog(bool resume,Func<string,string?> known,string workspace="",Action<string>? preview=null,
+        bool starter=false,bool selected=false)
     {
         this.resume=resume;
         this.known=known;
@@ -38,7 +39,7 @@ public partial class LocalDriveDialog:Window
         MinWidth=Math.Min(MinWidth,Math.Max(400,work.Width-18));
         MinHeight=Math.Min(MinHeight,Math.Max(320,work.Height-18));
         Width=Math.Clamp(work.Width-52,MinWidth,Math.Max(MinWidth,Width));
-        Height=Math.Clamp(work.Height-65,MinHeight,Math.Max(MinHeight,Height));
+        Height=Math.Clamp(work.Height-65,MinHeight,Math.Max(MinHeight,starter?702:Height));
         Title=Heading.Text=resume?LocalDriveText.Resume:SetupText.NewLocal;
         Intro.Text=LocalDriveText.Intro(resume);
         NameField.Visibility=resume?Visibility.Collapsed:Visibility.Visible;
@@ -53,7 +54,28 @@ public partial class LocalDriveDialog:Window
         AutomationProperties.SetName(FullPath,Destination.Text);
         AutomationProperties.SetName(LabelInput,LabelCaption.Text);
         if(resume)FullPath.Text=workspace;
-        Loaded+=(_,_)=>{if(ReadyForCheck)PickCheck.Focus();else Pick.Focus();};
+        if(resume && (starter || selected))
+        {
+            // Keep the choice bound to the original file picker selection.
+            FullPath.IsReadOnly=true;
+            Pick.Visibility=Visibility.Collapsed;
+            if(starter)
+            {
+                Title=Heading.Text=LocalDriveText.StarterTitle;
+                Intro.Text=LocalDriveText.StarterIntro;
+                PathHint.Text=LocalDriveText.StarterHint;
+                Fixed.Content=LocalDriveText.OnlyImage;
+                AutomationProperties.SetAutomationId(Fixed,"StarterReadOnly");
+                Fields.Children.Remove(Fixed);
+                Fields.Children.Insert(Fields.Children.IndexOf(CheckField),Fixed);
+            }
+            else
+            {
+                Intro.Text=LocalDriveText.WorkspaceIntro;
+                Fixed.Visibility=Visibility.Collapsed;
+            }
+        }
+        Loaded+=(_,_)=>{if(ReadyForCheck)PickCheck.Focus();else if(FullPath.IsReadOnly)Confirm.Focus();else Pick.Focus();};
         Closed+=(_,_)=>{
             closed=true;
             operation?.Cancel();
@@ -162,7 +184,7 @@ public partial class LocalDriveDialog:Window
 
     void PickClick(object sender,RoutedEventArgs e)
     {
-        if(operation!=null || closed)return;
+        if(operation!=null || closed || FullPath.IsReadOnly)return;
         try
         {
             FileDialog dialog=resume?new OpenFileDialog{CheckFileExists=true,Multiselect=false}:
@@ -171,8 +193,9 @@ public partial class LocalDriveDialog:Window
             dialog.Title=LocalDriveText.PickTitle(resume);
             dialog.DereferenceLinks=false;
             dialog.AddToRecent=false;
-            dialog.Filter=LocalDriveText.Filter;
-            if(dialog.ShowDialog(this)==true)FullPath.Text=dialog.FileName;
+            dialog.Filter=resume?LocalDriveText.PairFilter:LocalDriveText.Filter;
+            if(dialog.ShowDialog(this)==true)
+                FullPath.Text=resume?DriveCenter.MatchingWorkspace(dialog.FileName)??dialog.FileName:dialog.FileName;
         }
         catch(Exception){Say(LocalDriveText.PathProblem,true);}
     }
