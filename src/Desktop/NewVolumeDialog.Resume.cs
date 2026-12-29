@@ -70,7 +70,8 @@ public partial class NewVolumeDialog
     {
         if(closed || checking || IsLoaded || knownReceipt!=null)throw new InvalidOperationException();
         knownReceipt=known??throw new ArgumentNullException(nameof(known));
-        DiskMode.Visibility=Visibility.Collapsed;
+        DiskMode.Visibility=SuggestSize.Visibility=Visibility.Collapsed;
+        ShowEstimate("");
         DiskMode.IsChecked=false;
         Capacity.ItemsSource=sizes;
         knownHistory=history;

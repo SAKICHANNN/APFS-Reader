@@ -36,7 +36,7 @@ public partial class NewVolumeDialog
         AutomationProperties.SetName(LabelInput,LabelCaption.Text);
         AutomationProperties.SetName(Letters,SetupText.LetterHint);
         RetainFiles.Visibility=Visibility.Collapsed;
-        ExtraFiles.Visibility=Visibility.Visible;
+        ExtraFiles.Visibility=SuggestSize.Visibility=Visibility.Visible;
         PriorTitle.Text=SetupText.PreviousDrive;
         PriorGuide.Text=SetupText.PreviousHint;
         ChoosePrevious.Content=SetupText.SelectFile;
@@ -82,8 +82,10 @@ public partial class NewVolumeDialog
     {
         if(size==null)return SetupText.SelectSpace;
         string needed=Space(RequiredSpace(size.MiB),true);
-        string remaining=ResumePlan is {} plan?SetupText.SpaceLeft(Space(plan.RemainingBytes)):"";
-        return remaining+SetupText.StorageBudget(needed)+
+        string budget=ResumePlan is {} plan?
+            SetupText.SpaceLeft(Space(plan.RemainingBytes))+SetupText.StorageBudget(needed):
+            SetupText.NewBudget(needed);
+        return budget+
             (size.MiB is 4096 or 16384?SetupText.FolderHint:"");
     }
 }

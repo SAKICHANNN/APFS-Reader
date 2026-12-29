@@ -57,7 +57,9 @@ public partial class NewVolumeDialog:Window
                 throw new InvalidDataException(SetupText.SpaceUnknown);
             sizes.Add(new SizeChoice(mib,bytes,simple));
         }
-        Capacity.ItemsSource=sizes;
+        // A new drive needs room for the first filename. On resume the
+        // source supplies its full capacity and actual remaining space.
+        Capacity.ItemsSource=simple?sizes.Select(s=>s with{Bytes=NativeVolumes.MaxFileBytes(s.MiB)}).ToArray():sizes;
         if(simple)Capacity.SelectedItem=Capacity.Items.Cast<SizeChoice>().Single(c=>c.MiB==512);
         else Capacity.SelectedIndex=1;
         RefreshLetters(preferred,initial:true);
@@ -101,7 +103,7 @@ public partial class NewVolumeDialog:Window
             else if(control==Apply)control.Style=(Style)FindResource("Primary");
             else control.ClearValue(StyleProperty);
         }
-        ExtraFiles.Style=high?new Style(typeof(Button)):(Style)FindResource("Flat");
+        ExtraFiles.Style=SuggestSize.Style=high?new Style(typeof(Button)):(Style)FindResource("Flat");
         foreach(var combo in new[]{Letters,Capacity})
             combo.ItemContainerStyle=high?new Style(typeof(ComboBoxItem)):null;
     }
@@ -120,6 +122,7 @@ public partial class NewVolumeDialog:Window
     void Edited(object sender,RoutedEventArgs e)
     {
         if(!initialized)return;
+        if(sender==Capacity)ShowEstimate("");
         Confirm.IsChecked=false;
         ValidateFields();
     }

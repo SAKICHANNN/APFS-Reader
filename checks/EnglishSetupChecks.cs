@@ -51,13 +51,37 @@ internal static partial class Program
             Need(create.LabelInput.Text==label && create.Capacity.Items.Count==NativeVolumes.SizesMiB.Count,
                 "preserve name and size choices");
             await Render(create,create.Viewport,create.Apply,"new-local-short",412,314,true);
+            Need(create.SuggestSize.IsVisible==false && create.SuggestSize.Visibility==Visibility.Visible &&
+                create.SuggestSize.Focusable && AutomationProperties.GetHelpText(create.SuggestSize).Contains("Nothing will be copied") &&
+                create.SuggestSize.ActualWidth>90,"accessible sizing action");
+            await create.EstimateFiles([System.IO.Path.Combine(Root,"sample","DemoTimeline.apfs")]);
+            Need(create.Capacity.SelectedIndex==2 && create.Estimate.Text.Contains("one file") &&
+                !create.Estimate.Text.Contains("DemoTimeline") && !create.Apply.IsEnabled,"metadata-only recommendation");
+            await create.EstimateFiles(["a","b"],_=>400_000_000);
+            Need(create.Capacity.SelectedIndex==8 && create.Estimate.Text.Contains("2 files") &&
+                create.LabelInput.Text==label,"two files need the largest drive");
+            await Render(create,create.Viewport,create.Apply,"suggested",596,600);
+            await create.EstimateFiles(["x"],_=>NativeVolumes.MaxFileBytes(16384)+1);
+            Need(create.Capacity.SelectedItem==null && create.Estimate.Text.Contains("largest") &&
+                !create.Confirm.IsEnabled && !create.Apply.IsEnabled,"no stale capacity on failure");
+            await Render(create,create.Viewport,create.Apply,"too-large",412,440,true);
+            create.Capacity.SelectedIndex=0;
+            Need(create.Estimate.Visibility==Visibility.Collapsed && create.Capacity.SelectedItem?.ToString()=="540 KB",
+                "first name reserved and no stale fit message");
+            await create.EstimateFiles(new string[NativeVolumes.MaxEntries+1],_=>throw new InvalidOperationException());
+            Need(create.Capacity.SelectedItem==null && create.Estimate.Text.Contains("folder"),"reject count before metadata");
+            await create.EstimateFiles([Root]);
+            Need(create.Estimate.Text.Contains("Could not check") && !create.Estimate.Text.Contains(Root),
+                "failed measurement never uses a partial result");
         }
         finally{create.Close();}
         var resume=new NewVolumeDialog(null,NativeVolumes.CapacityBytes,(_,_)=>attempts++,simple:true);
         try
         {
             resume.ContinueFrom("",_=>null);
-            Need(resume.Apply.Content as string=="Verify file" && !resume.Apply.IsEnabled &&
+            await resume.EstimateFiles(["x"],_=>throw new InvalidOperationException());
+            Need(resume.SuggestSize.Visibility==Visibility.Collapsed && resume.Estimate.Visibility==Visibility.Collapsed &&
+                resume.Apply.Content as string=="Verify file" && !resume.Apply.IsEnabled &&
                 resume.ChooseReceipt.Content as string=="Choose receipt","verify before a new version");
             await Render(resume,resume.Viewport,resume.Apply,"resume",471,433);
         }
@@ -119,6 +143,27 @@ internal static partial class Program
             await Render(export,export.Viewport,export.Apply,"export",464,365,true);
         }
         finally{export.Close();}
+        var pending=new NewVolumeDialog(null,NativeVolumes.CapacityBytes,(_,_)=>attempts++,simple:true);
+        using var release=new ManualResetEventSlim();
+        var started=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int reads=0;
+        var check=pending.EstimateFiles(["one","two"],_=>
+        {
+            Interlocked.Increment(ref reads);
+            started.TrySetResult();
+            if(!release.Wait(TimeSpan.FromSeconds(10)))throw new TimeoutException();
+            return 1024;
+        });
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Need(!pending.Fields.IsEnabled && !pending.Apply.IsEnabled && pending.Back.IsEnabled,
+                "cancel available during metadata read");
+        }
+        finally{pending.Close();release.Set();}
+        await check.WaitAsync(TimeSpan.FromSeconds(5));
+        Need(reads==1 && pending.Capacity.SelectedIndex==5 && pending.Destination=="" && pending.DialogResult!=true,
+            "a closed dialog cannot start another read or accept a late result");
         Need(attempts==0,"rendering cannot trigger a drive or receipt operation");
         Console.WriteLine("PASS  English setup, long-read warnings, no implicit consent, local filenames and compact dialogs");
     }

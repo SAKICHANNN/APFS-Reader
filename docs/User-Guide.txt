@@ -158,15 +158,23 @@ Create a drive on your PC
 
 1. On Home choose New drive (新建本机盘). Choose a new filename on a
    fixed local NTFS drive. The app suggests an available drive letter.
-2. Choose the space you need for files. Check the free space required on
-   your PC too. The original, new image and edit history take extra space.
-   Show file paths identifies the companion files you need to keep.
+2. Choose the space you need or click Estimate from files (按文件估算容量).
+   Select files to check their sizes. The app suggests the smallest drive
+   with room for them. It does not copy the files. Allow more space for
+   edits, new folders or other files. Check the free space required on your
+   PC too. Show file paths identifies the companion files you need to keep.
 3. Choose Create and open. After editing in Windows, close your files and
    choose Disconnect and save. Wait for verification before moving anything.
 4. Save the edit receipt (.apfsreceipt) separately in a trusted location.
    Keep the original, companion files and receipt. Use Resume drive to check
    the saved image and start a new version. If you lost the receipt, use
    Open image to read files and copy them out.
+
+The size shown is for one file in an empty drive, rounded down. The
+largest new drive currently fits one file of about 2.63 GB in Windows.
+Each drive can hold up to 1,536 files and folders combined. File sizes
+are checked at the time you select them. Names, permissions and available
+space can still prevent a copy. Check the result before removing anything.
 
 A local drive is separate from any physical Mac disk. Keep the previous
 version and the saved receipt until you have reopened and checked the new one.

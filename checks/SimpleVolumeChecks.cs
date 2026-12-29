@@ -38,7 +38,7 @@ internal static partial class Program
                 Layout();
                 Need(!d.IsVisible && d.Viewport.ScrollableWidth==0 && d.Viewport.ViewportHeight>60,"offline simple layout");
                 foreach(var control in new Control[]{d.FullPath,d.ChoosePath,d.Capacity,d.Letters,d.Confirm,
-                            d.LabelInput,d.Apply,d.Back,d.ExtraFiles})
+                            d.LabelInput,d.Apply,d.Back,d.SuggestSize,d.ExtraFiles})
                 {
                     var p=control.TranslatePoint(new(),root);
                     Need(control.Focusable && KeyboardNavigation.GetIsTabStop(control) && control.ActualWidth>45 &&
@@ -69,7 +69,7 @@ internal static partial class Program
             for(int i=0;i<sizes.Length;i++)
             {
                 d.Capacity.SelectedIndex=i;
-                long bytes=pages[i]*4096L;
+                long bytes=(pages[i]-1)*4096L;
                 string choice=d.Capacity.SelectedItem!.ToString()!;
                 var parts=choice.Split(' ');
                 long factor=parts[1] switch{"KB"=>1024,"MB"=>1L<<20,"GB"=>1L<<30,_=>0};
@@ -81,6 +81,15 @@ internal static partial class Program
             d.Letters.SelectedIndex=-1;
             Need(!d.Confirm.IsEnabled && !d.Apply.IsEnabled,"never silently switch a missing letter");
             d.Letters.SelectedIndex=0;
+            d.Capacity.SelectedIndex=5;
+            Arm();
+            await d.EstimateFiles(["one"],_=>80L<<20);
+            Need(d.Capacity.SelectedIndex==5 && d.Estimate.Text.Contains("1 个文件") &&
+                d.FullPath.Text==path && !d.Apply.IsEnabled && calls==0,"even a matching suggestion resets consent");
+            Arm();
+            await d.EstimateFiles(["one","two"],p=>p=="one"?1:throw new IOException());
+            Need(d.Capacity.SelectedIndex==-1 && !d.Confirm.IsEnabled && !d.Apply.IsEnabled &&
+                d.Estimate.Text.Contains("无法获取") && calls==0,"refuse incomplete measurement");
             d.Capacity.SelectedIndex=5;
             Arm();
             d.LabelInput.Text="摄影资料";

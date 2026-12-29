@@ -175,6 +175,31 @@ public static partial class SetupText
         UiLanguage.English ?
             $"This PC needs at least {value0} free. More files and frequent edits will need more space." :
             $"电脑至少需要 {value0} 可用空间。文件越多、修改越频繁，占用越大。";
+    internal static string NewBudget(string required) =>
+        UiLanguage.English ?
+            $"This PC needs at least {required} free. The size shown is for one file. Allow extra space for more files and edits." :
+            $"电脑至少需要 {required} 可用空间。所选容量按单个文件估算，多个文件和后续编辑需要额外空间。";
+    public static string SuggestSize => UiLanguage.English ? "Estimate from files…" : "按文件估算容量…";
+    public static string SizeHelp =>
+        UiLanguage.English ? "Choose files to check their sizes. Nothing will be copied." :
+            "选择要估算的文件。只查看文件大小，不会复制。";
+    internal static string PickSizes =>
+        UiLanguage.English ? "Choose files to estimate space only" : "选择文件，仅估算所需空间";
+    internal static string AnyFile => UiLanguage.English ? "All files|*.*" : "所有文件|*.*";
+    internal static string Measuring => UiLanguage.English ? "Checking file sizes…" : "正在查看文件大小…";
+    internal static string SizeReadError =>
+        UiLanguage.English ? "Could not check every file size. Choose accessible files on this PC." :
+            "无法获取所有文件的大小。请选择本机上可以访问的文件。";
+    internal static string Suggested(int count) =>
+        UiLanguage.English ?
+            $"Size suggested for {(count==1?"one file":$"{count} files")}. Open the drive, then copy the files in Explorer." :
+            $"已按 {count} 个文件的大小选好容量。打开磁盘后，可在资源管理器中复制文件。";
+    internal static string TooMany(int max) =>
+        UiLanguage.English ? $"Choose up to {max:N0} files. Each folder also counts toward this limit." :
+            $"最多可选 {max:N0} 个文件。文件夹也会占用名额。";
+    internal static string TooLarge(string max) =>
+        UiLanguage.English ? $"These files exceed the largest new drive (about {max}). Try fewer or smaller files." :
+            $"这些文件超过了新盘的最大可用容量（约 {max}）。请减少文件数量或选择更小的文件。";
     internal static string FolderHint =>
         UiLanguage.English ?
             " Choose a folder without compression or encryption." :
