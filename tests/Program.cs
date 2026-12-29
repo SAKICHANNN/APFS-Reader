@@ -1,4 +1,5 @@
 using Apfs.Tests;
+if(args is ["recovery-scan"]){Suite.DeviceRecoveryMemoryTests();return 0;}
 if(args is ["workspace-read-windows"]){Suite.WorkspaceReadWindows("artifacts");return 0;}
 if(args is ["workspace-read-meter"]){Suite.WorkspaceReadWindows("artifacts",true);return 0;}
 if(args is ["workspace-repack"]){Suite.WorkspaceRepackTests("artifacts");return 0;}

@@ -14,6 +14,20 @@ internal static partial class Suite
         public void Report(ScanProgress value)=>notify(value);
     }
 
+    sealed class RecoveryScanInput(byte[] bytes,int maximum=int.MaxValue,CancellationTokenSource? stop=null):
+        MemoryStream(bytes,false)
+    {
+        internal int Largest,Calls;
+        public override int Read(Span<byte> target)
+        {
+            Calls++;
+            Largest=Math.Max(Largest,target.Length);
+            int used=base.Read(target[..Math.Min(maximum,target.Length)]);
+            stop?.Cancel();
+            return used;
+        }
+    }
+
     public static void DeviceRecoveryMemoryTests()
     {
         int before=count;
@@ -76,6 +90,45 @@ internal static partial class Suite
         var altered=clean.ToArray();
         altered[page+24]^=1;
         Reject<InvalidDataException>(()=>Scan(altered),"metadata mismatch");
+        // Multiple input windows and an incomplete final block. The retained
+        // boundary is inside the first window, well before its physical end.
+        var many=new byte[514*page+53];
+        clean.CopyTo(many,0);
+        for(int i=3;i<=514;i++)
+        {
+            WriteInt64LittleEndian(block.AsSpan(8),i*page);
+            block.AsSpan(0,i==514?53:page).CopyTo(many.AsSpan(i*page));
+        }
+        var expected=(Sha(many),Sha(clean));
+        (string,string) ReviewMemory(RecoveryScanInput input,CancellationToken token=default)=>
+            WorkspaceRecovery.ScanRecords(input,1,clean.Length,token,null);
+        using(var measured=new RecoveryScanInput(many))
+        {
+            Require(ReviewMemory(measured)==expected,"original and retained hashes across scan windows");
+            Console.WriteLine($"Recovery scan  {measured.Calls} reads, max {measured.Largest}, {measured.Position} bytes");
+            Require(measured.Calls==3 && measured.Largest==1<<20 && measured.Position==many.Length,
+                "bound physical reads and consume the partial final page exactly");
+        }
+        using(var shortReads=new RecoveryScanInput(many,8191))
+            Require(ReviewMemory(shortReads)==expected,"short reads can split any logical page");
+        using(var stopRead=new CancellationTokenSource())
+        using(var stopped=new RecoveryScanInput(many,71,stopRead))
+        {
+            Reject<OperationCanceledException>(()=>ReviewMemory(stopped,stopRead.Token),"cancel during short read");
+            Require(stopped.Calls==1,"do not drain the rest of a cancelled input window");
+        }
+        using(var empty=new RecoveryScanInput(many,0))
+            Reject<EndOfStreamException>(()=>ReviewMemory(empty),"no progress must stop a window");
+        foreach(int pos in new[]{(1<<20)-1,(1<<20)+52,(2<<20)+20,many.Length-53})
+        {
+            var damaged=many.ToArray();
+            damaged[pos]^=0x20;
+            Reject<InvalidDataException>(()=>Scan(damaged),"invalid record near a read boundary");
+        }
+        // Incomplete payload bytes are only covered by the original digest.
+        var incomplete=many.ToArray();
+        incomplete[^1]^=1;
+        Require(Scan(incomplete)==(Sha(incomplete),Sha(clean)),"an incomplete write is never in the saved prefix");
         block[52]^=1;
         Reject<InvalidDataException>(()=>Scan([..clean,..block]),"corrupted uncommitted payload");
         using var stop=new CancellationTokenSource();

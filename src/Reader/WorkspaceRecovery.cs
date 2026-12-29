@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using Apfs.Core;
 using Apfs.Mount;
@@ -154,21 +155,37 @@ public static class WorkspaceRecovery
         if(earlier!=null)Need(selected>=3*Page && selected<keep && selectedNumber>0 && selectedNumber<expectedGeneration);
         using var all=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var data=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        byte[] page=new byte[Page],pending=new byte[Body];
+        const int group=1<<20;
+        int capacity=(int)Math.Min(group,total);
+        byte[] pending=new byte[Body];
         long previous=0,generation=0;
         int left=0,metadata=0;
-        byte[] checksum=[];
+        Span<byte> checksum=stackalloc byte[32],actual=stackalloc byte[32];
         bool delta=false;
         string prefix="";
         file.Position=0;
+        byte[] buffer=ArrayPool<byte>.Shared.Rent(capacity);
         try
         {
             for(long at=0;at<total;)
             {
                 cancel.ThrowIfCancellationRequested();
+                // Batch the input only. Parse and authenticate each page at
+                // its original offset, even when a seal splits a window.
+                int within=(int)(at%group);
+                if(within==0)
+                {
+                    var rest=buffer.AsSpan(0,(int)Math.Min(group,total-at));
+                    while(!rest.IsEmpty)
+                    {
+                        int used=file.Read(rest);
+                        if(used==0)throw new EndOfStreamException(Unknown);
+                        cancel.ThrowIfCancellationRequested();
+                        rest=rest[used..];
+                    }
+                }
                 int n=(int)Math.Min(Page,total-at);
-                var bytes=page.AsSpan(0,n);
-                file.ReadExactly(bytes);
+                var bytes=buffer.AsSpan(within,n);
                 all.AppendData(bytes);
                 if(at==0){at+=Page;continue;}
                 Need(n>=16 && ReadInt64LittleEndian(bytes[8..])==at);
@@ -186,7 +203,7 @@ public static class WorkspaceRecovery
                     Need(size>0 && size<=(delta?WorkspaceDelta.MaxBytes:WorkspaceManifest.Limit) &&
                         final is >0 and <=Body && !pending.AsSpan(final).ContainsAnyExcept((byte)0));
                     data.AppendData(pending,0,final);
-                    Need(data.GetHashAndReset().AsSpan().SequenceEqual(bytes[68..100]));
+                    Need(data.GetHashAndReset(actual)==32 && actual.SequenceEqual(bytes[68..100]));
                     previous=at;
                     metadata=0;
                 }
@@ -198,7 +215,7 @@ public static class WorkspaceRecovery
                         Need(body.Length>=36);
                         left=ReadInt32LittleEndian(body);
                         Need(left is >0 and <=65536);
-                        checksum=body[4..36].ToArray();
+                        body[4..36].CopyTo(checksum);
                         body=body[36..];
                     }
                     else Need(tag.SequenceEqual("MORE0001"u8));
@@ -206,7 +223,7 @@ public static class WorkspaceRecovery
                     data.AppendData(body[..take]);
                     Need(!body[take..].ContainsAnyExcept((byte)0));
                     left-=take;
-                    if(left==0)Need(data.GetHashAndReset().AsSpan().SequenceEqual(checksum));
+                    if(left==0)Need(data.GetHashAndReset(actual)==32 && actual.SequenceEqual(checksum));
                 }
                 else
                 {
@@ -238,7 +255,12 @@ public static class WorkspaceRecovery
             cancel.ThrowIfCancellationRequested();
             return (Convert.ToHexString(all.GetHashAndReset()),prefix);
         }
-        finally{Array.Clear(page);Array.Clear(pending);}
+        finally
+        {
+            buffer.AsSpan(0,capacity).Clear();
+            ArrayPool<byte>.Shared.Return(buffer);
+            Array.Clear(pending);
+        }
     }
 }
 
