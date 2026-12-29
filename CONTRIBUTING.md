@@ -263,6 +263,26 @@ file handle to reconstruct a later checkpoint. It takes several minutes.
 The test covers ordinary and review-only opening and checks that review
 cannot create a workspace or stage. It never mounts the image.
 
+### Compare two readers on one applied image
+
+Run this after building the Release tests. Allow a few minutes and a few
+GiB of free memory. This uses the same optional Python environment.
+
+```powershell
+& $python -I -B -X utf8 tools/check-wide-interop.py --imported
+```
+
+The generator imports one large file through a memory-backed journal,
+seals it, applies all seven publication stages and disposes the transaction.
+The internal reader looks up `full.bin` and checks every byte. The
+independent reader then receives that same committed image over the pipe.
+It resolves the volume, filename and extent itself, checks random offsets
+and reads every byte against a separately generated pattern and fixed digest.
+
+The import has a marker every 64 KiB. The smaller transaction test above
+uses a marker every 4 KiB. The two files have the same length and different
+digests. Neither reader can substitute the other fixture for this check.
+
 ### Independent readback of the largest local export
 
 On a fixed local NTFS checkout with the WinFsp interface available, use

@@ -9,11 +9,19 @@ internal static partial class Suite
 {
     // A pipe carries reads of a single generated image. There is no file,
     // device or path parameter. Do not write text to standard output here.
-    internal static void WideInteropStream(bool local)
+    internal static void WideInteropStream(string mode)
     {
         if(!Console.IsInputRedirected || !Console.IsOutputRedirected)
             throw new InvalidOperationException("Use tools/check-wide-interop.py");
-        if(local)
+        if(mode=="interop-import-stream")
+        {
+            // Keep the applied sink alive through both independent readers.
+            // The transaction object is already gone when the pipe opens.
+            Console.SetOut(Console.Error);
+            WideImportTests(true,image=>ServeImage(image,"APFSIM64"u8,13L<<30,262144));
+            return;
+        }
+        if(mode=="interop-local-stream")
         {
             // The binary protocol owns stdout. Progress from the callback
             // tests goes to stderr, including failures before the handshake.
@@ -21,6 +29,7 @@ internal static partial class Suite
             LocalDense("artifacts",image=>ServeImage(image,"APFSLD32"u8,35L<<30,524288));
             return;
         }
+        Require(mode=="interop-wide-stream","unknown image fixture");
         const int page=4096;
         const long size=64L<<30;
         var layout=ChunkLayout.For(65536);

@@ -29,6 +29,10 @@ TRANSACTION = Fixture(
     "interop-wide-stream", b"APFS64v1", "APFS Video", "Footage.bin", 11_318_484_975,
     "13a41541ac69ff58d18d9be2227f0c4c81d262d978e4d7c825aeff6867a33a43",
 )
+IMPORT = Fixture(
+    "interop-import-stream", b"APFSIM64", "Windows 交换卷", "full.bin", 11_318_484_975,
+    "ecc89560d816c6d39f784f102e46a57d06195d6b9d46ede5d8ed0be946177c59",
+)
 LOCAL = Fixture(
     "interop-local-stream", b"APFSLD32", "Dense", "video.bin", (32 << 30) - 4096,
     "6ac9d5163d61aa70ee92d945f07d4ecedc49aa730466cf9308b5f9330e98e201",
@@ -105,7 +109,10 @@ def payload(entry, spec):
                 "Unexpected first local page")
         probes += [(16 << 30) - 7, (24 << 30) + 3, (31 << 30) - 1, length - 65537]
     else:
-        pattern = bytes(((i * 37 + 17) ^ (i >> 7)) & 255 for i in range(4096))
+        page = 65536 if spec == IMPORT else 4096
+        pattern = bytes(((i * 37 + 17) ^ (i >> 7)) & 255 for i in range(page))
+        if spec == IMPORT:
+            probes += [65536 - 5, (8 << 30) + 65536 - 4, length - 65537]
     for start in probes:
         data = entry.read_buffer_at_offset(16385, start)
         require(data == expected(pattern, start, min(16385, length - start)), f"Random read mismatch at {start}")
@@ -150,7 +157,7 @@ def run(reader, spec):
     env = dict(os.environ, APFS_BUILD_OFFLINE="1", APFS_LAB_CHECKOUT=str(ROOT))
     with subprocess.Popen([TESTS, spec.mode], cwd=ROOT, stdin=subprocess.PIPE, env=env,
                           stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW) as child:
-        timer = threading.Timer(1500 if spec == LOCAL else 360, child.kill)
+        timer = threading.Timer(360 if spec == TRANSACTION else 1500, child.kill)
         timer.start()
         try:
             raw = Image(child, spec)
@@ -169,9 +176,10 @@ def run(reader, spec):
 
 
 if __name__ == "__main__":
-    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--local"]):
-        raise SystemExit("Run on x64 Windows with python -I -B -X utf8 tools/check-wide-interop.py [--local]")
+    modes = {(): TRANSACTION, ("--local",): LOCAL, ("--imported",): IMPORT}
+    if os.name != "nt" or not sys.flags.isolated or tuple(sys.argv[1:]) not in modes:
+        raise SystemExit("Run on x64 Windows with python -I -B -X utf8 tools/check-wide-interop.py [--local | --imported]")
     import pyfsapfs
     require(pyfsapfs.get_version() == "20261030", "Use the pinned optional reader in tools/interop-requirements.txt")
     print("Independent APFS reader", pyfsapfs.get_version(), flush=True)
-    run(pyfsapfs, LOCAL if sys.argv[1:] else TRANSACTION)
+    run(pyfsapfs, modes[tuple(sys.argv[1:])])

@@ -18,21 +18,21 @@ internal sealed record ImportFixtureGuard(FileStream Stream,string PartialPath,F
 
 internal static partial class Suite
 {
-    public static void WideImportTests(bool native=false)
+    public static void WideImportTests(bool native=false,Action<ISource>? inspect=null)
     {
         Require(DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"offline checkout only");
         using var art=new InputPath(Path.GetFullPath("artifacts"));
         using var scratch=new InputPath(Directory.CreateDirectory(Path.Combine("artifacts","scratch")).FullName);
         string folder=CycleCases.CreateWorkspaceDirectory();
         using var pin=new InputPath(folder);
-        LimitCases.WideImport(Path.Combine(folder,"memory"),native);
+        LimitCases.WideImport(Path.Combine(folder,"memory"),native,inspect);
     }
 
     static partial class LimitCases
     {
         // A full final slot in the 64 GiB layout with a non-aligned tail.
         // This test does not start a drive, edit a source or publish an image.
-        internal static void WideImport(string path,bool native)
+        internal static void WideImport(string path,bool native,Action<ISource>? inspect)
         {
             var watch=Stopwatch.StartNew();
             const long length=11_318_484_975;
@@ -101,7 +101,7 @@ internal static partial class Suite
                     Require(!replay.Failed && !log.Faulted,"quota rejection preserved clean replay");
                     using var seed=ChunkVolume.Create(layout.MiB,new Container(empty).Uuid,blank.Volume.Uuid,
                         blank.Volume.Name,FreshTime+1000);
-                    WideNative(seed,blank,identity,replay,handle,receipt,length,expected,watch);
+                    WideNative(seed,blank,identity,replay,handle,receipt,length,expected,watch,inspect);
                 }
                 Require(ChunkActiveImage.Supports(layout.Length) && NativeVolumes.SizesMiB.Contains(layout.MiB) &&
                     NativeVolumes.MaxFileBytes(layout.MiB)==length+17 &&

@@ -128,7 +128,8 @@ internal static partial class Suite
         }
 
         static void WideNative(ChunkVolume seed,Catalog blank,string identity,WorkspaceTree replay,
-            ImportFixtureGuard handle,WorkspaceReceipt receipt,long length,string expected,Stopwatch watch)
+            ImportFixtureGuard handle,WorkspaceReceipt receipt,long length,string expected,Stopwatch watch,
+            Action<ISource>? inspect)
         {
             var g=seed.Layout;
             Reject<InvalidDataException>(()=>ChunkWorkspace.CaptureVerified(g,blank,identity,replay,
@@ -177,6 +178,7 @@ internal static partial class Suite
             }
             Require(Convert.ToHexString(digest.GetHashAndReset())==expected,"independent reopened file digest");
             Console.WriteLine($"PASS  native readback bytes={length} offset={start} SHA-256 {expected} in {watch.Elapsed.TotalSeconds:F2} s");
+            inspect?.Invoke(target);
         }
     }
 }

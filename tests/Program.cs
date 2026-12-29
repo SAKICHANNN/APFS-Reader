@@ -1,7 +1,7 @@
 using Apfs.Tests;
-if(args is ["interop-wide-stream" or "interop-local-stream"])
+if(args is ["interop-wide-stream" or "interop-local-stream" or "interop-import-stream"])
 {
-    try{Suite.WideInteropStream(args[0]=="interop-local-stream");return 0;}
+    try{Suite.WideInteropStream(args[0]);return 0;}
     catch(Exception ex) when(ex is InvalidDataException or IOException or InvalidOperationException)
     {
         Console.Error.WriteLine(ex.Message);
