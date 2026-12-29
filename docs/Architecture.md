@@ -86,6 +86,15 @@ parent volume, junction ID and target with the first observation.
 Run `folder-identity` for offline tests of malformed records, ordinary
 directories and volume identity changes.
 
+A single read-only host can take a pinned folder instead of a drive
+letter. It asks for a fresh vacancy check immediately before starting
+WinFsp. The check for Explorer selections includes the complete local
+prefix. An identity failure makes the host unavailable before waiting
+for Windows to disconnect. If stopping fails, the parent handles remain
+pinned for the next attempt. The `folder-host` test uses a simulated
+host, including a stalled stop and a retry. All three folder checks
+run as part of the offline build.
+
 ### Starting a local drive
 
 `LocalDrives.Create` takes a new workspace path such as

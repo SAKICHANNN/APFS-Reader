@@ -125,10 +125,13 @@ public sealed partial class DriveMount:IDisposable
     internal uint Serial=>serial;
     IDisposable? host;
     readonly TaskCompletionSource stopping=new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public char Letter {get;}
+    public char? DriveLetter {get;}
+    public bool UsesFolder=>folder!=null;
+    public char Letter=>DriveLetter??throw new InvalidOperationException("This mount uses a folder.");
     public MountRole Role {get;}
     public bool ResourceStreams {get;}
-    public string Root=>Letter+@":\";
+    string MountPoint=>folder?.MountPoint??Letter+":";
+    public string Root=>MountPoint+@"\";
     public MountCounters Counters {get;}=new();
     // IsMounted stays true until host teardown succeeds. No new operation
     // may rely on the letter once an asynchronous stop has been requested.
@@ -137,12 +140,16 @@ public sealed partial class DriveMount:IDisposable
     /// <summary>停卷开始时完成，不能据此认定盘符已释放。</summary>
     public Task StopRequested=>stopping.Task;
     public event Action? Stopped;
-    internal DriveMount(Catalog catalog,char letter,MountRole role,bool resourceStreams,IDisposable? attached=null)
+    DriveMount(Catalog catalog,MountRole role,bool resourceStreams)
     {
         this.catalog=catalog;Role=role;
         ResourceStreams=resourceStreams;
-        Letter=DriveLetters.Normalize(letter);
         serial=(uint)RandomNumberGenerator.GetInt32(1,int.MaxValue);
+    }
+    internal DriveMount(Catalog catalog,char letter,MountRole role,bool resourceStreams,IDisposable? attached=null)
+        :this(catalog,role,resourceStreams)
+    {
+        DriveLetter=DriveLetters.Normalize(letter);
         if(attached!=null)Own(attached);
     }
     void Own(IDisposable handle)
@@ -151,23 +158,30 @@ public sealed partial class DriveMount:IDisposable
         Counters.UnexpectedStop=RequestStop;
         catalog.Invalidated+=OnFailure;
     }
-    public static DriveMount Start(Catalog catalog,char letter,bool allowUncertain=false,MountRole role=MountRole.Single,
-        bool resourceStreams=false)
+    static void VerifySource(Catalog catalog,bool allowUncertain)
     {
         if(catalog.NeedsAttention && !allowUncertain)
             throw new InvalidOperationException("检查点、索引或分配记录存在风险。请先阅读警告并明确选择继续。");
         catalog.Verify();
+    }
+    public static DriveMount Start(Catalog catalog,char letter,bool allowUncertain=false,MountRole role=MountRole.Single,
+        bool resourceStreams=false)
+    {
+        VerifySource(catalog,allowUncertain);
         if(!DriveLetters.Free(letter))throw new IOException("盘符已被占用，请选择其他盘符。");
         MountRuntime.Prepare();
-        var mount=new DriveMount(catalog,letter,role,resourceStreams);
+        return new DriveMount(catalog,letter,role,resourceStreams).StartChecked();
+    }
+    DriveMount StartChecked()
+    {
         try
         {
-            mount.Connect();
-            return mount;
+            Connect();
+            return this;
         }
         catch
         {
-            mount.Dispose();
+            Dispose();
             throw;
         }
     }
@@ -179,9 +193,10 @@ public sealed partial class DriveMount:IDisposable
             var fs=new ReadOnlyFileSystem(catalog,serial,Counters,Role,ResourceStreams);
             var handle=new FileSystemHost(fs);
             Own(handle);
-            int result=handle.MountEx(Letter+":",4,null,false,0);
+            folder?.RequireVacant();
+            int result=handle.MountEx(MountPoint,4,null,false,0);
             if(result<0)throw new IOException($"WinFsp 挂载失败（0x{result:x8}）。"+Counters.LastError);
-            DriveLetters.CheckVolume(Letter,serial,ResourceStreams);
+            CheckVolume();
             catalog.Verify();
             if(!Ready)throw new IOException("只读挂载已中断。");
         }
@@ -211,7 +226,6 @@ public sealed partial class DriveMount:IDisposable
         }
         ObjectDisposedException.ThrowIf(!Ready,this);
     }
-    void CheckVolume()=>DriveLetters.CheckVolume(Letter,serial,ResourceStreams);
     public void Check()=>CheckLocked(CheckVolume);
     internal void CheckLocked(Action verify)
     {
@@ -223,11 +237,12 @@ public sealed partial class DriveMount:IDisposable
         stopping.TrySetResult();
         lock(gate)
         {
-            if(host==null)return;
+            if(host==null){ReleaseFolder();return;}
             catalog.Invalidated-=OnFailure;
             Volatile.Write(ref Counters.UnexpectedStop,null);
             host.Dispose();
             Volatile.Write(ref host,null);
+            ReleaseFolder();
         }
         Stopped?.Invoke();
     }

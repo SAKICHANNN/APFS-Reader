@@ -1,4 +1,5 @@
 using Apfs.Core;
+using Apfs.Mount;
 using Microsoft.Win32.SafeHandles;
 using System.Text;
 
@@ -8,13 +9,13 @@ internal sealed partial class WorkspaceFileGuard
 {
     // WinFsp owns creation and delete-on-close of one new child. We own
     // only parent handles. Never remove, reuse or repair an existing name.
-    internal sealed class FolderLocation:IDisposable
+    internal sealed class FolderLocation:IMountFolder
     {
         readonly List<SafeFileHandle> held=[];
         readonly string parent,finalParent;
         readonly FileKey key;
         readonly object gate=new();
-        internal string MountPoint {get;}
+        public string MountPoint {get;}
 
         internal static FolderLocation ForUser()=>new(Environment.GetFolderPath(
             Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify),Guid.NewGuid());
@@ -52,7 +53,7 @@ internal sealed partial class WorkspaceFileGuard
             catch{Dispose();throw;}
         }
 
-        internal void CheckParent()
+        public void CheckParent()
         {
             lock(gate)
             {
@@ -65,7 +66,7 @@ internal sealed partial class WorkspaceFileGuard
             }
         }
 
-        internal void RequireVacant()
+        public void RequireVacant()
         {
             lock(gate)
             {

@@ -63,7 +63,7 @@ public sealed partial class DriveMount
         if(catalog.Faulted)throw new IOException("来源已断开，无法定位。");
         VerifyIdentity(()=>
         {
-            if(new DriveInfo(Root).DriveType!=DriveType.Fixed)throw new IOException("无法确认本次挂载的本地盘符。");
+            if(!UsesFolder && new DriveInfo(Root).DriveType!=DriveType.Fixed)throw new IOException("无法确认本次挂载的本地盘符。");
             cancel.ThrowIfCancellationRequested();
             CheckVolume();
         });
@@ -94,15 +94,22 @@ public sealed partial class DriveMount
     /// </summary>
     public SafeFileHandle OpenSelectedFile(Entry entry,CancellationToken cancel=default)=>OpenSelection(entry,true,cancel);
 
+    internal string SelectionPath(Entry entry,bool data)
+    {
+        RequireSelection(catalog,entry);
+        if(data && entry.IsFolder)throw new IOException("只能读取普通文件。");
+        string path=MountPoint+entry.Path;
+        if(!data && path.Length>=260)throw new IOException("The path is too long to select in Explorer.");
+        return path;
+    }
+
     SafeFileHandle OpenSelection(Entry entry,bool data,CancellationToken cancel)
     {
         const uint ReadAttributes=0x80,OpenExisting=3,BackupSemantics=0x02000000,OpenReparsePoint=0x00200000;
         cancel.ThrowIfCancellationRequested();
-        RequireSelection(catalog,entry);
+        string path=SelectionPath(entry,data);
         CheckSelectionDrive(cancel);
         const uint GenericRead=0x80000000,OpenNoRecall=0x00100000;
-        if(data && entry.IsFolder)throw new IOException("只能读取普通文件。");
-        string path=Letter+":"+entry.Path;
         var handle=data?
             CreateFileW(@"\\?\"+path,GenericRead,FileShare.Read,0,OpenExisting,OpenReparsePoint|OpenNoRecall,0):
             CreateFileW(path,ReadAttributes,FileShare.Read|FileShare.Write|FileShare.Delete,

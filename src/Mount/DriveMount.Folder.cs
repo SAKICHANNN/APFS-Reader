@@ -7,8 +7,57 @@ using System.Text;
 
 namespace Apfs.Mount;
 
+// Only Reader can provide the pinned parent. Mount owns the reservation
+// until its WinFsp host has finished stopping, including a teardown retry.
+internal interface IMountFolder:IDisposable
+{
+    string MountPoint {get;}
+    void CheckParent();
+    void RequireVacant();
+}
+
 public sealed partial class DriveMount
 {
+    readonly IMountFolder? folder;
+    FolderIdentity? identity;
+    bool released;
+
+    internal DriveMount(Catalog catalog,Func<IMountFolder> reserve,bool resourceStreams,IDisposable? attached=null)
+        :this(catalog,MountRole.Single,resourceStreams)
+    {
+        folder=reserve()??throw new IOException("The temporary folder could not be reserved.");
+        if(attached!=null)Own(attached);
+    }
+
+    internal static DriveMount StartFolder(Catalog catalog,Func<IMountFolder> reserve,bool allowUncertain=false,
+        bool resourceStreams=false)
+    {
+        VerifySource(catalog,allowUncertain);
+        MountRuntime.Prepare();
+        return new DriveMount(catalog,reserve,resourceStreams).StartChecked();
+    }
+
+    void ReleaseFolder()
+    {
+        if(released || folder==null)return;
+        folder.Dispose();
+        released=true;
+    }
+
+    void CheckVolume()
+    {
+        if(folder==null)
+        {
+            DriveLetters.CheckVolume(Letter,serial,ResourceStreams);
+            return;
+        }
+        folder.CheckParent();
+        var observed=InspectFolder(folder.MountPoint,serial,catalog.Root,ResourceStreams,identity);
+        folder.CheckParent();
+        // Initialized inside Connect, before any consumer sees the mount.
+        identity??=observed;
+    }
+
     internal readonly record struct FolderIdentity(uint ParentVolume,ulong Junction,Guid Target);
 
     // Accept the specific pair of NT volume names that WinFsp writes
