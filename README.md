@@ -25,6 +25,12 @@ Open an APFS volume as a Windows drive letter. Browse folders in File Explorer, 
 | Share a standalone image | Save a copy of a local drive, or choose a fixed size when creating it. | A separate APFS image on your PC. Verify it before sharing. |
 | Search after unplugging | Save an offline catalog before disconnecting. | A local `.apfsindex` stores names and metadata. It cannot restore file contents. |
 
+For a large video, use **Estimate from files** when creating a fixed-size
+drive. The experimental 64 GiB image fits one file up to 10.54 GiB and
+needs at least 75.47 GiB free on the PC. The extra space covers earlier
+versions and verification. Use copies and keep your originals. See the
+[exact limits and test coverage](docs/Architecture.md#large-files-across-checkpoints).
+
 ### Open as a folder
 
 In the volume browser, choose **Open as folder** (**As folder** on

@@ -59,9 +59,15 @@ internal static partial class Program
                 !create.Estimate.Text.Contains("DemoTimeline") && !create.Apply.IsEnabled,"metadata-only recommendation");
             await create.EstimateFiles(["a","b"],_=>400_000_000);
             Need(create.Capacity.SelectedIndex==8 && create.Estimate.Text.Contains("2 files") &&
-                create.LabelInput.Text==label,"two files need the largest drive");
+                create.LabelInput.Text==label,"two files need the 16 GiB image");
             await Render(create,create.Viewport,create.Apply,"suggested",596,600);
-            await create.EstimateFiles(["x"],_=>NativeVolumes.MaxFileBytes(16384)+1);
+            await create.EstimateFiles(["video"],_=>8L<<30);
+            Need(create.Capacity.SelectedIndex==9 && create.Capacity.SelectedItem?.ToString()=="10.54 GB" &&
+                create.SizeHint.Text.Contains("75.47 GB") && create.SizeHint.Text.Contains("Use copies") &&
+                create.SizeHint.Text.Contains("without compression") && !create.Apply.IsEnabled,
+                "recommend the large image with conservative free space and preview guidance");
+            await Render(create,create.Viewport,create.Apply,"suggested-large",596,600);
+            await create.EstimateFiles(["x"],_=>NativeVolumes.MaxFileBytes(65536)+1);
             Need(create.Capacity.SelectedItem==null && create.Estimate.Text.Contains("largest") &&
                 !create.Confirm.IsEnabled && !create.Apply.IsEnabled,"no stale capacity on failure");
             await Render(create,create.Viewport,create.Apply,"too-large",412,440,true);

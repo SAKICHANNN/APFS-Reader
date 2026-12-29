@@ -11,7 +11,7 @@ namespace Apfs.Reader;
 /// </summary>
 public static partial class NativeVolumes
 {
-    public static IReadOnlyList<int> SizesMiB {get;}=Array.AsReadOnly<int>([4,16,64,128,192,512,1024,4096,16384]);
+    public static IReadOnlyList<int> SizesMiB {get;}=Array.AsReadOnly<int>([4,16,64,128,192,512,1024,4096,16384,65536]);
     public static long CapacityBytes(int mib)
     {
         if(!SizesMiB.Contains(mib))throw new ArgumentException($"可写新卷支持 {string.Join("、",SizesMiB)} MiB。");

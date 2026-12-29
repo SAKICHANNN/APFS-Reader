@@ -70,6 +70,7 @@ internal static partial class Program
             {
                 d.Capacity.SelectedIndex=i;
                 long bytes=(pages[i]-1)*4096L;
+                Need(d.SizeHint.Text.Contains("使用副本")==(sizes[i]==65536),"large image caution only at its size");
                 string choice=d.Capacity.SelectedItem!.ToString()!;
                 var parts=choice.Split(' ');
                 long factor=parts[1] switch{"KB"=>1024,"MB"=>1L<<20,"GB"=>1L<<30,_=>0};
@@ -112,7 +113,7 @@ internal static partial class Program
             Need(d.StatusLine.Text.Contains("已存在") && d.Destination=="" && d.Confirm.IsChecked==false &&
                 !d.Apply.IsEnabled && calls==1 && d.DialogResult!=true,"no acceptance after failure");
             await Render("quick-error");
-            Console.WriteLine("PASS  simple local drive, 9 usable capacities, consent reset, details and preflight refusal");
+            Console.WriteLine($"PASS  simple local drive, {sizes.Length} usable capacities, consent reset, details and preflight refusal");
         }
         finally{d.Close();}
     }

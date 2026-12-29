@@ -200,6 +200,10 @@ public static partial class SetupText
     internal static string TooLarge(string max) =>
         UiLanguage.English ? $"These files exceed the largest new drive (about {max}). Try fewer or smaller files." :
             $"这些文件超过了新盘的最大可用容量（约 {max}）。请减少文件数量或选择更小的文件。";
+    internal static string LargeImageHint =>
+        UiLanguage.English ?
+            " This size is experimental. Use copies and allow extra time for verification." :
+            " 此容量为试验功能，请使用副本，并为校验预留时间。";
     internal static string FolderHint =>
         UiLanguage.English ?
             " Choose a folder without compression or encryption." :

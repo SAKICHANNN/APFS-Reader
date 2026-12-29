@@ -9,9 +9,9 @@ internal sealed partial class ChunkVolume
     // use a distinct format marker. The 8 lengths cover all allocator input
     // frames. This checksum detects transcription errors, not provenance.
     const int KeyPayload=124,KeyBytes=KeyPayload+32,KeyFrames=8;
-    // History decoding and admission of a writable drive are separate.
-    // The 64 GiB layout can be replayed without creating a writable stage.
-    internal static bool SupportsHistory(long bytes)=>bytes==64L<<30 || ChunkActiveImage.Supports(bytes);
+    // Read-only review uses the same geometries. Its lease is never
+    // eligible for staging, regardless of the size of the reviewed file.
+    internal static bool SupportsHistory(long bytes)=>ChunkActiveImage.Supports(bytes);
     static int WidthBits(long bytes)=>bytes switch
     {
         64L<<30=>22,

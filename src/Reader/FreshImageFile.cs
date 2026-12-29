@@ -15,13 +15,14 @@ internal sealed partial class FreshImageFile:IDisposable
     readonly IncrementalHash digest=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
     readonly long length;
     readonly bool revisable;
-    internal const long WideStageLength=16384L<<20;
+    // An empty starter has a bounded prefix. A writable stage can change
+    // any slot, so the whole file still counts against host free space.
+    internal static bool SparseStage(long bytes)=>bytes is (16L<<30) or (64L<<30);
     internal static long SeedAllowance(long bytes)=>bytes switch
     {
         4096L<<20=>32L<<20,
-        WideStageLength=>64L<<20,
-        // The empty 64 GiB layout ends at block 29,528. Only the
-        // immutable seed may use this allowance, never a writable stage.
+        16384L<<20=>64L<<20,
+        // The empty 64 GiB layout ends at block 29,528.
         65536L<<20=>128L<<20,
         _=>0
     };

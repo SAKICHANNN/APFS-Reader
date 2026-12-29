@@ -16,7 +16,7 @@ internal static partial class Program
     // invokes no file picker and never sends input to Windows.
     static async Task NewVolumeDialogs(bool modal=false)
     {
-        int[] sizes=[4,16,64,128,192,512,1024,4096,16384],pages=[136,644,2654,5333,8034,21537,43060,172287,690249];
+        int[] sizes=[4,16,64,128,192,512,1024,4096,16384,65536],pages=[136,644,2654,5333,8034,21537,43060,172287,690249,2763303];
         long Capacity(int mib)=>4096L*pages[Array.IndexOf(sizes,mib)];
         string target=Path.Combine(Root,"scratch","可写盘验收.apfs");
         string longTarget=Path.Combine(Root,"scratch",new string('集',93),new string('片',116)+".apfs");
@@ -92,13 +92,13 @@ internal static partial class Program
             if(small)Need(d.Viewport.ScrollableHeight>0 && (bottom?d.Viewport.VerticalOffset>0:
                 d.Viewport.VerticalOffset==0),"short form scroll position");
             Fit();
-            if(bottom || name is "normal" or "four-gib" or "sixteen-gib")
+            if(bottom || name is "normal" or "four-gib" or "sixteen-gib" or "sixty-four-gib")
             {
                 var check=d.Confirm.TranslatePoint(new(),d.Viewport);
                 Need(check.Y>=0 && check.Y+d.Confirm.ActualHeight<=d.Viewport.ViewportHeight+1,
                     "consent stays fully reachable above the fixed footer");
             }
-            if(name is "normal" or "four-gib" or "sixteen-gib")
+            if(name is "normal" or "four-gib" or "sixteen-gib" or "sixty-four-gib")
                 foreach(var path in new[]{d.BasePath,d.WorkspacePath})
                     Need(path.ExtentHeight<=path.ViewportHeight+1 && path.ExtentWidth<=path.ViewportWidth+1 &&
                         path.ViewportHeight>0,"ordinary derived paths are visible without internal scrolling");
@@ -151,7 +151,7 @@ internal static partial class Program
             for(int i=0;i<sizes.Length;i++)
             {
                 d.Capacity.SelectedIndex=i;
-                int seed=sizes[i] switch{16384=>64,4096=>32,_=>sizes[i]};
+                int seed=sizes[i] switch{65536=>128,16384=>64,4096=>32,_=>sizes[i]};
                 Need(d.Capacity.SelectedItem?.ToString()==(sizes[i]<1024?sizes[i]+" MiB":(sizes[i]/1024)+" GiB") &&
                     d.SizeHint.Text.Contains(pages[i]+" × 4096") && d.SizeHint.Text.Contains("4 KiB") &&
                     d.SizeHint.Text.Contains((sizes[i]+seed+146+(pages[i]+pages[i]/16+256)/256)+" MiB 可用空间") &&
@@ -164,11 +164,18 @@ internal static partial class Program
                     Need(d.SizeHint.Text.Contains("4990 MiB") && d.SizeHint.Text.Contains("未压缩、未加密"),
                         "4 GiB advice and complete disk reservation");
                 }
+                if(sizes[i]==16384)
+                {
+                    await Render("sixteen-gib");
+                    Need(d.SizeHint.Text.Contains("19459 MiB") && d.SizeHint.Text.Contains("底本和成品采用稀疏存储") &&
+                        d.SizeHint.Text.Contains("未压缩、未加密") && d.SizeHint.Text.Contains($"{690249d/262144:0.##} GiB") &&
+                        d.SizeHint.ActualHeight<=3*d.SizeHint.FontSize*1.5,"16 GiB usable space, sparse image and full stage reservation");
+                }
             }
-            await Render("sixteen-gib");
-            Need(d.SizeHint.Text.Contains("19459 MiB") && d.SizeHint.Text.Contains("底本和成品采用稀疏存储") &&
-                d.SizeHint.Text.Contains("未压缩、未加密") && d.SizeHint.Text.Contains($"{690249d/262144:0.##} GiB") &&
-                d.SizeHint.ActualHeight<=3*d.SizeHint.FontSize*1.5,"16 GiB usable space, sparse image and full stage reservation");
+            await Render("sixty-four-gib");
+            Need(d.SizeHint.Text.Contains("77279 MiB") && d.SizeHint.Text.Contains("底本和成品采用稀疏存储") &&
+                d.SizeHint.Text.Contains("未压缩、未加密") && d.SizeHint.Text.Contains($"{2763303d/262144:0.##} GiB") &&
+                d.SizeHint.Text.Contains("使用副本"),"large capacity guidance and full stage reservation");
             d.Letters.SelectedIndex=-1;
             Need(!d.Apply.IsEnabled && d.Confirm.IsChecked==false && !d.Confirm.IsEnabled,"empty letter disarmed");
             d.Letters.SelectedItem=drive+":";

@@ -36,7 +36,7 @@ internal sealed partial class ChunkActiveImage:WritableImage
         if(!ok)throw new InvalidDataException("可写卷版本或内容核对失败。请保留底本和工作区，不要使用临时镜像。");
     }
 
-    internal static bool Supports(long bytes)=>bytes is (192L<<20) or (512L<<20) or (1024L<<20) or (4096L<<20) or (16384L<<20);
+    internal static bool Supports(long bytes)=>bytes is (192L<<20) or (512L<<20) or (1024L<<20) or (4096L<<20) or (16384L<<20) or (65536L<<20);
 
     internal static Seed Blank(Session session,CancellationToken cancel=default)
     {

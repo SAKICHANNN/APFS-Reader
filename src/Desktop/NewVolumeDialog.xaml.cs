@@ -184,9 +184,9 @@ public partial class NewVolumeDialog:Window
                 SetupText.Usable(Usable(size.Bytes),size.Bytes/4096))+
             SetupText.EntryCost+
             SetupText.Required(Math.Ceiling(RequiredSpace(size.MiB)/(1024d*1024)))+
-            (size.MiB==16384?(Continuing?SetupText.FinalOnly:SetupText.BaseAndFinal)+SetupText.Sparse:
+            (size.MiB is 16384 or 65536?(Continuing?SetupText.FinalOnly:SetupText.BaseAndFinal)+SetupText.Sparse:
              size.MiB==4096 && !Continuing?SetupText.SparseBase:
-                SetupText.Growth);
+                SetupText.Growth)+(size.MiB==65536?SetupText.LargeImageHint:"");
         string? error=null;
         if(path.Length!=0)
         {

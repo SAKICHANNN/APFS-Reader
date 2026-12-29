@@ -221,6 +221,7 @@ def main():
         test("workspace-read-windows")
         test("recovery-scan")
         test("new-drive-space")
+        test("native-cli-options")
         test("image-fit")
         test("image-reopen-check")
         test("standalone-names")

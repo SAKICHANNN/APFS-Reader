@@ -78,6 +78,7 @@ public partial class NewVolumeDialog
             SetupText.SpaceLeft(Space(plan.RemainingBytes))+SetupText.StorageBudget(needed):
             SetupText.NewBudget(needed);
         return budget+
-            (size.MiB is 4096 or 16384?SetupText.FolderHint:"");
+            (size.MiB is 4096 or 16384 or 65536?SetupText.FolderHint:"")+
+            (size.MiB==65536?SetupText.LargeImageHint:"");
     }
 }

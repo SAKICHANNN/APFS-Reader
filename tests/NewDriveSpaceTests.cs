@@ -97,7 +97,12 @@ internal static partial class Suite
             "oversized counts and lengths cannot wrap into the smallest drive");
         Reject<ArgumentOutOfRangeException>(()=>NativeVolumes.MinimumImageMiB([], -1),"negative folders");
         Reject<ArgumentOutOfRangeException>(()=>NativeVolumes.MinimumImageMiB([long.MaxValue,-1]),"negative length");
-        Reject<ArgumentException>(()=>NativeVolumes.MaxFileBytes(65536),"offline-only layout");
+        Require(NativeVolumes.MinimumImageMiB([1L<<32])==65536 &&
+            NativeVolumes.MinimumImageMiB([1L<<33])==65536 &&
+            NativeVolumes.MaxFileBytes(65536)==11_318_484_992 &&
+            NativeVolumes.MinimumImageMiB([11_318_484_993])==null,"large files and the new ceiling");
+        foreach(int mib in new[]{65535,65537,131072})
+            Reject<ArgumentException>(()=>NativeVolumes.MaxFileBytes(mib),"unsupported geometry");
         Console.WriteLine($"PASS  {count-before} new drive space checks");
     }
 }

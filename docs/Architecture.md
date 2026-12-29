@@ -336,7 +336,24 @@ Each keeps 16 pages for the catalog before charging rounded file lengths
 and one page per name. The import planner checks that both the largest
 file and the worst-case combined page table fit a single manifest. The
 `new-drive-space` test compares the exact last byte and an extra byte
-against independently specified limits, including the offline geometry.
+against independently specified limits on all six layouts.
+
+| Flat image | Maximum single file | Minimum free space on the PC for a new drive |
+| --- | ---: | ---: |
+| 4 GiB | 705,683,456 bytes | 5,231,407,104 bytes |
+| 16 GiB | 2,827,255,808 bytes | 20,404,035,584 bytes |
+| 64 GiB | 11,318,484,992 bytes | 81,032,683,520 bytes |
+
+The 64 GiB size is experimental and applies only to a new flat image
+on local NTFS. It uses 2,763,303 payload pages per slot and 22 bits for
+each retained slot length in the history receipt. The GPT limit stays
+at 1 GiB. The image writer never opens a physical disk for editing.
+
+The [managed edit test](../CONTRIBUTING.md#rewriting-a-large-recording)
+rewrites data across 4 GiB and 8 GiB and reads both versions back. The
+offline import, sparse history and independent reader tests exercise
+different parts of the same layout. They do not establish a complete
+64 GiB Windows application session, crash durability or macOS acceptance.
 
 A review-only session can reconstruct history in memory. Its source
 cannot start a new workspace, supply edits, or create a working image.
@@ -370,7 +387,7 @@ compared SHA-256 covers every logical byte, including the zero-filled tail.
 | --- | --- | --- |
 | 4 GiB | 32 MiB | Yes |
 | 16 GiB | 64 MiB | Yes |
-| 64 GiB | 128 MiB | Offline test only |
+| 64 GiB | 128 MiB | Experimental flat image |
 
 These bounds apply to the starter alone. A writable drive still reserves
 space for the full image and a journal. The logical size of a [sparse file](https://learn.microsoft.com/en-us/windows/win32/fileio/sparse-files)

@@ -37,6 +37,19 @@ internal static partial class Suite
             Require(!File.Exists(NativeVolumes.WorkspacePath(taken)) && File.ReadAllBytes(taken) is [73],
                 "existing output preserved");
         }
+        const long wide=64L<<30;
+        const long needed=81_032_683_520;
+        string selected=Path.Combine(root,"recordings.apfs");
+        Require(NativeVolumes.MinimumFreeBytes(65536)==needed &&
+            NativeVolumes.MinimumPreparationBytes(wide)==needed-(128L<<20),
+            "starter allowance is not reused for the working image");
+        Require(FreshImageFile.SparseStage(wide) && FreshImageFile.SparseStage(16L<<30) &&
+            !FreshImageFile.SparseStage(4L<<30),"qualified sparse stage sizes");
+        Reject<ArgumentException>(()=>NativeVolumes.MinimumDiskFreeBytes(65536),"no 64 GiB GPT drive");
+        long free=new DriveInfo(root[..3]).AvailableFreeSpace;
+        if(free<needed-4096)
+            Reject<IOException>(()=>NativeVolumes.Preview(selected,65536),"no large drive without full host space");
+        else if(free>=needed+(128L<<20))NativeVolumes.Preview(selected,65536);
         Require(Directory.GetFileSystemEntries(root).Length==6,"no partial or unexpected output");
         Console.WriteLine($"PASS  {count-before} worker preflight checks");
     }
@@ -94,13 +107,13 @@ internal static partial class Suite
                 Require(refused,"native request must be narrow");
             }
         }
-        foreach(int mib in new[]{-1,0,1,3,5,15,32,191,193,256,513,1025,4095,4097,16383,16385,65536})
+        foreach(int mib in new[]{-1,0,1,3,5,15,32,191,193,256,513,1025,4095,4097,16383,16385,65535,65537,131072})
         {
             bool refused=false;
             try{NativeVolumes.CapacityBytes(mib);}catch(ArgumentException){refused=true;}
             Require(refused,"unsupported capacity never enters native mode");
         }
-        foreach(var (mib,pages) in new[]{(4,136),(16,644),(64,2654),(128,5333),(192,8034),(512,21537),(1024,43060),(4096,172287),(16384,690249)})
+        foreach(var (mib,pages) in new[]{(4,136),(16,644),(64,2654),(128,5333),(192,8034),(512,21537),(1024,43060),(4096,172287),(16384,690249),(65536,2763303)})
         {
             long capacity=NativeVolumes.CapacityBytes(mib);
             long stage=((mib+146L)<<20)+4096+capacity+pages/16*4096L;
@@ -124,7 +137,7 @@ internal static partial class Suite
                         mib==4?16L<<20:4L<<20,disk),"unrelated partition budget");
                 }
             }
-            Require(NativeVolumes.MinimumFreeBytes(mib)==stage+((mib==16384?64L:mib==4096?32L:mib)<<20) &&
+            Require(NativeVolumes.MinimumFreeBytes(mib)==stage+((mib==65536?128L:mib==16384?64L:mib==4096?32L:mib)<<20) &&
                 NativeVolumes.MinimumFreeBytes(mib,true)==stage && NativeVolumes.MinimumFreeBytes(mib,false)==
                 NativeVolumes.MinimumFreeBytes(mib),"always include the full stage, optional seed, journal and reserve");
             var s=new DriveStatus

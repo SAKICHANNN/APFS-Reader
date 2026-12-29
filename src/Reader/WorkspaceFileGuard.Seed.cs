@@ -48,7 +48,7 @@ internal sealed partial class WorkspaceFileGuard
     {
         ImageAllocation.SparseSeed=>FreshImageFile.SeedAllowance(bytes)>0 &&
             target.EndsWith(".apfs.base.apfs",StringComparison.OrdinalIgnoreCase),
-        ImageAllocation.SparseStage=>bytes==FreshImageFile.WideStageLength,
+        ImageAllocation.SparseStage=>FreshImageFile.SparseStage(bytes),
         ImageAllocation.SparseExport=>export!=null && export.Length==bytes && export.Prefix<=bytes &&
             target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase),
         _=>false

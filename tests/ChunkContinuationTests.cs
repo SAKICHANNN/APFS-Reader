@@ -241,8 +241,16 @@ internal static partial class Suite
                 }
                 if(mib==65536)
                 {
-                    Reject<InvalidDataException>(()=>ReopenSource.Open(source,r),
-                        "normal published drive cannot open review-only capacity");
+                    foreach(long delta in new[]{-4096L,4096L})
+                        Reject<InvalidDataException>(()=>ReopenSource.Open(source,r with{Bytes=r.Bytes+delta}),
+                            "nearby unsupported image capacity");
+                    using var editable=ReopenSource.Open(source,r);
+                    editable.RequireEditableCopy();
+                    var row=ReopenEntries.Extract(editable.Selection,editable.Catalog).Single();
+                    byte[] tail=new byte[1];
+                    Require(row.Name=="large.bin" && row.Length==11_318_484_975 &&
+                        row.Read!(row.Length-1,tail)==1 && tail[0]==90,
+                        "verified 64 GiB import source including the final unaligned byte");
                     Console.WriteLine($"REVIEW  sparseBytes={allocated} sha256={sha}");
                 }
                 using(var original=mib==65536?ReopenSource.ReviewHistory(source,r):ReopenSource.Open(source,r))

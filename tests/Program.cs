@@ -357,6 +357,7 @@ if(args.Length==1 && args[0]=="drive-save")
     return 0;
 }
 if(args is ["workspace-recovery"]){Suite.WorkspaceRecoveryTests("artifacts");return 0;}
+if(args is ["native-cli-options"]){Suite.NativeCommandOptions();return 0;}
 if(args is ["native-plan"])
 {
     Suite.NativeVolumeTests("artifacts");

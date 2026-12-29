@@ -8,7 +8,7 @@ internal static partial class Suite
 {
     static partial class ChunkVolumeCases
     {
-        // A 64 GiB flat file is only admitted for offline replay. Exercise
+        // Exercise both the ordinary and the read-only lease on a flat image,
         // exact 4 and 8 GiB frame lengths, non-aligned data ends, and the
         // largest one-file payload the real catalog admits. No drive host.
         static int ReviewPages(int xid)=>xid switch
@@ -28,12 +28,13 @@ internal static partial class Suite
         {
             Require(r is { Bytes:64L<<30, Xid:10, Disk:null } && key.Length==208,
                 "flat 64 GiB review profile");
-            Require(!ChunkActiveImage.Supports(r.Bytes) && !NativeVolumes.SizesMiB.Contains(65536) &&
-                !NativeVolumes.HistoryMatches(key,r.Xid,r.Bytes,r.Sha256) &&
-                !NativeVolumes.Replayable(7,r.Bytes) && !NativeVolumes.RequiresHistoryKey(r.Xid,r.Bytes),
-                "offline replay cannot enable creation, editing or publication");
-            Reject<InvalidDataException>(()=>ReopenEntries.Extract(original.Selection,original.Catalog),
-                "editable workspace extraction still rejects a review-only size");
+            Require(ChunkActiveImage.Supports(r.Bytes) && NativeVolumes.SizesMiB.Contains(65536) &&
+                !NativeVolumes.DiskSizesMiB.Contains(65536) &&
+                NativeVolumes.HistoryMatches(key,r.Xid,r.Bytes,r.Sha256) &&
+                NativeVolumes.Replayable(7,r.Bytes) && !NativeVolumes.Replayable(8,r.Bytes) &&
+                NativeVolumes.RequiresHistoryKey(r.Xid,r.Bytes),"flat profile and late history proof");
+            Reject<InvalidDataException>(original.RequireEditableCopy,
+                "the read-only lease cannot authorize an editable copy");
             Reject<InvalidDataException>(()=>original.ImportInto(null!,null!,null!),
                 "review-only lease refuses import before accessing the destination");
             byte[] b=Convert.FromBase64String(key.Replace('-','+').Replace('_','/'));

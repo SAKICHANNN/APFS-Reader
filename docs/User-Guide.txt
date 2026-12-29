@@ -316,8 +316,14 @@ Create a fixed-size image
    new version. If you lost the receipt, use
    Open image to read files and copy them out.
 
-The size shown is for one file in an empty drive, rounded down. The
-largest fixed-size drive currently fits one file of about 2.63 GB in Windows.
+The size shown is for one file in an empty drive, rounded down. For a
+large video, choose Estimate from files. The largest fixed-size option
+shows 10.54 GB in Windows. This experimental size creates a 64 GiB image
+and needs at least 75.47 GB free on this PC. Extra space holds earlier
+versions and the record of your changes. Use copies, keep the drive
+connected and allow extra time for the final checks. A full Windows
+session at this size still needs testing on a PC with enough free space.
+
 Each drive can hold up to 1,536 files and folders combined. File sizes
 are checked at the time you select them. Names, permissions and available
 space can still prevent a copy. Check the result before removing anything.

@@ -37,10 +37,12 @@ internal static partial class Suite
             "profile metadata fits inside the starter prefix");
         if(mib==65536)
         {
-            Require(!NativeVolumes.SizesMiB.Contains(mib) &&
-                !ChunkActiveImage.Supports(length),"starter cannot enable a writable drive");
-            Reject<InvalidOperationException>(()=>WorkspaceFileGuard.StageSparse(target,length,
-                ImageAllocation.SparseStage),"no writable stage for a review-only size");
+            Require(NativeVolumes.SizesMiB.Contains(mib) && ChunkActiveImage.Supports(length) &&
+                FreshImageFile.SparseStage(length) && !NativeVolumes.DiskSizesMiB.Contains(mib) &&
+                NativeVolumes.MinimumFreeBytes(mib)==81_032_683_520,"full flat stage and journal budget");
+            foreach(long delta in new[]{-4096L,4096L})
+                Reject<InvalidOperationException>(()=>WorkspaceFileGuard.StageSparse(target,length+delta,
+                    ImageAllocation.SparseStage),"no writable stage at an unqualified capacity");
         }
         Require(new DriveInfo(root[..3]).AvailableFreeSpace>(512L<<20),"blank preflight");
         Reject<ArgumentOutOfRangeException>(()=>FreshImageFile.CreateSeed(seed,length-1),"seed size");

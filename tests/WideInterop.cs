@@ -25,8 +25,9 @@ internal static partial class Suite
         const long size=64L<<30;
         var layout=ChunkLayout.For(65536);
         long length=(layout.VolumeWidth-17)*4096L-17;
-        Require(length==11_318_484_975L && !ChunkActiveImage.Supports(size) &&
-            !NativeVolumes.SizesMiB.Contains(65536),"offline wide layout");
+        Require(length==11_318_484_975L && ChunkActiveImage.Supports(size) &&
+            NativeVolumes.MaxFileBytes(65536)==length+17 && !NativeVolumes.DiskSizesMiB.Contains(65536),
+            "offline readback uses the full flat-image geometry");
         byte[] pattern=new byte[page];
         for(int i=0;i<page;i++)pattern[i]=(byte)((i*37+17)^(i>>7));
         int Read(long offset,Span<byte> target)
