@@ -19,6 +19,10 @@ internal static partial class Suite
         Require(Label(en:true)=="Read-only · "+title && Label(other,true,true)=="Reference Snapshot 20 · "+title &&
             Label(current,true,old:true)=="Current History 20 · "+title &&
             Label(en:true,partial:true)=="Partial · "+title,"English hints precede user input");
+        Require(Label(MountRole.EarlierLocal)=="早期版本只读 · "+title &&
+            Label(MountRole.EarlierLocal,true)=="Earlier · Read-only · "+title &&
+            Label(MountRole.EarlierLocal,true,name:"New"+new string('a',50)).StartsWith("Earlier · Read-only · New"),
+            "an earlier local view has no misleading transaction ID");
         Require(MountLabel.Editable(title,false,true)=="Local edits · "+title &&
             MountLabel.Editable(title,false,false)=="本地改动 · "+title &&
             MountLabel.Editable(title,true,true)=="Writable · "+title &&
@@ -49,12 +53,12 @@ internal static partial class Suite
         foreach(string volume in new[]{title,"",new string('x',300),family+title+family+title+family,"a\u2068\u2069"})
         {
             var values=new HashSet<string>();
-            foreach(var role in new[]{single,current,other})
+            foreach(var role in new[]{single,current,other,MountRole.EarlierLocal})
             {
                 string value=Label(role,english,snap,historical,partial,id,volume);
                 Require(values.Add(value) && value.Length is >=1 and <=30 && value==value.Trim() &&
                     strict.GetByteCount(value)==2*value.Length && !value.EndsWith("·") &&
-                    (role==single || value.Contains(id.ToString(CultureInfo.InvariantCulture),StringComparison.Ordinal)),
+                    (role is single or MountRole.EarlierLocal || value.Contains(id.ToString(CultureInfo.InvariantCulture),StringComparison.Ordinal)),
                     "bounded name with intact role and transaction ID");
                 checks++;
             }

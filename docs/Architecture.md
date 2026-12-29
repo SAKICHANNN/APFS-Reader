@@ -752,6 +752,11 @@ earlier prefix cannot establish that the rest of the file is intact.
 Dispose the session to release both inputs. No disk image, new workspace
 or saved check is created by this operation.
 
+A session opened at an earlier local step uses the **Earlier · Read-only**
+volume label for both a drive letter and a temporary folder. The label
+omits the transaction ID of the synthetic APFS image. That number would
+be the same for every step.
+
 ## Remembering a device edit in one window
 
 `RecentDeviceEdits` keeps the exact changes file path in memory. A new

@@ -12,10 +12,11 @@ internal static class MountLabel
 
     internal static string ReadOnly(string name,MountRole role,bool snapshot,bool historical,bool partial,ulong xid,bool english)
     {
-        bool pair=role!=MountRole.Single;
+        bool pair=role is MountRole.Current or MountRole.Reference;
         string side=role switch
         {
             MountRole.Single=>"",
+            MountRole.EarlierLocal=>english?"Earlier · ":"早期版本",
             MountRole.Current=>english?"Current ":"当前",
             MountRole.Reference=>english?"Reference ":"对照",
             _=>throw new ArgumentException(nameof(role))

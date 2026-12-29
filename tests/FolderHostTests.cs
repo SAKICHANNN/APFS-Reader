@@ -31,6 +31,12 @@ internal static partial class Suite
             Require(!aborted.IsMounted && aborted.UsesFolder,"reservation before host creation");
         Reject<ObjectDisposedException>(unattached.CheckParent,"startup failure releases the parent");
 
+        using var previous=new Location(parent,Guid.NewGuid());
+        using(var old=new DriveMount(tree,()=>previous,false,role:MountRole.EarlierLocal))
+            Require(!old.IsMounted && old.UsesFolder && old.Role==MountRole.EarlierLocal,
+                "an earlier local view keeps its own role in a folder");
+        Reject<ObjectDisposedException>(previous.CheckParent,"earlier folder reservation released");
+
         using var lease=new Location(parent,Guid.NewGuid());
         var slow=new DeferredHost();
         using var view=new DriveMount(tree,()=>lease,true,slow);

@@ -116,7 +116,7 @@ public sealed class MountCounters
     }
 }
 
-public enum MountRole { Single, Current, Reference }
+public enum MountRole { Single, Current, Reference, EarlierLocal }
 public sealed partial class DriveMount:IDisposable
 {
     readonly Catalog catalog;

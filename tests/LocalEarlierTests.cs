@@ -98,7 +98,10 @@ internal static partial class Suite
             Require(entry.Name=="Movie.bin" && entry.Length==11_318_484_975L &&
                 tail.AsSpan().SequenceEqual(new byte[]{0,7,8,9}) &&
                 session.CheckSpace().Consistent && !tree.NeedsAttention,"read a sparse tail well beyond the current EOF");
-            var fs=new ReadOnlyFileSystem(tree,75,new MountCounters(),MountRole.Single);
+            var fs=new ReadOnlyFileSystem(tree,75,new MountCounters(),session.SingleMountRole);
+            Require(session.SingleMountRole==MountRole.EarlierLocal && fs.GetVolumeInfo(out var info)==0 &&
+                DecodeVolumeLabel(info)==MountLabel.ReadOnly(tree.Volume.Name,MountRole.EarlierLocal,
+                    false,false,false,1,MountRuntime.EnglishLabels),"the driver advertises an earlier read-only view");
             Require(fs.Open(entry.Path,0,2,out _,out _,out _,out _)==STATUS_MEDIA_WRITE_PROTECTED,
                 "no writes to earlier steps");
             Reject<NotSupportedException>(()=>DriveRequest.FromSession(session),"no editor from a prior step");
@@ -116,7 +119,8 @@ internal static partial class Suite
             var entry=tree.Root.Children.Single();
             var last=new byte[3];
             tree.Read(entry,entry.Length-3,last);
-            Require(now.LocalPreviewChecked && now.LocalPreviewGeneration==null && entry.Length==(5<<20)+3 &&
+            Require(now.LocalPreviewChecked && now.LocalPreviewGeneration==null &&
+                now.SingleMountRole==MountRole.Single && entry.Length==(5<<20)+3 &&
                 last.AsSpan().SequenceEqual(new byte[]{10,11,12}),"current view remained unchanged");
         }
         Require(Directory.GetFileSystemEntries(folder).Order().SequenceEqual(files),"no staging files or new checks");

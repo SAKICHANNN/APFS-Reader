@@ -22,18 +22,19 @@ public sealed partial class DriveMount
     FolderIdentity? identity;
     bool released;
 
-    internal DriveMount(Catalog catalog,Func<IMountFolder> reserve,bool resourceStreams,IDisposable? attached=null)
-        :this(catalog,MountRole.Single,resourceStreams)
+    internal DriveMount(Catalog catalog,Func<IMountFolder> reserve,bool resourceStreams,IDisposable? attached=null,
+        MountRole role=MountRole.Single)
+        :this(catalog,role,resourceStreams)
     {
         folder=reserve()??throw new IOException("The temporary folder could not be reserved.");
         if(attached!=null)Own(attached);
     }
 
     internal static DriveMount StartFolder(Catalog catalog,Func<IMountFolder> reserve,bool allowUncertain=false,
-        bool resourceStreams=false)
+        bool resourceStreams=false,MountRole role=MountRole.Single)
     {
         VerifySource(catalog,allowUncertain);
-        return new DriveMount(catalog,reserve,resourceStreams).StartChecked();
+        return new DriveMount(catalog,reserve,resourceStreams,role:role).StartChecked();
     }
 
     void ReleaseFolder()

@@ -217,13 +217,16 @@ public sealed partial class Session:IDisposable
             return review;
         }
     }
+    internal MountRole SingleMountRole=>LocalPreviewGeneration==null?MountRole.Single:MountRole.EarlierLocal;
+
     public MountedVolumes Attach(char letter,bool acknowledge=false,bool resourceStreams=false)
     {
         lock(gate)
         {
             EnsureCanChange();
             var catalog=Catalog??throw new InvalidOperationException("请先选择并读取目录。");
-            return Watch(MountedVolumes.Open(catalog,letter,acknowledge,resourceStreams:resourceStreams));
+            return Watch(MountedVolumes.Open(catalog,letter,acknowledge,resourceStreams:resourceStreams,
+                singleRole:SingleMountRole));
         }
     }
     /// <summary>Expose this catalog through one temporary, read-only folder until the session detaches.</summary>
@@ -236,7 +239,7 @@ public sealed partial class Session:IDisposable
         {
             EnsureCanChange();
             var catalog=Catalog??throw new InvalidOperationException("请先选择并读取目录。");
-            return Watch(MountedVolumes.OpenFolder(catalog,reserve,acknowledge,resourceStreams));
+            return Watch(MountedVolumes.OpenFolder(catalog,reserve,acknowledge,resourceStreams,SingleMountRole));
         }
     }
     public MountedVolumes AttachBoth(VersionComparison pair,char currentLetter,char referenceLetter,

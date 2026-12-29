@@ -57,9 +57,12 @@ public sealed class MountedVolumes:IDisposable
     }
 
     internal static MountedVolumes Open(Catalog catalog,char letter,bool acknowledge,
-        VersionComparison? pair=null,char? referenceLetter=null,bool resourceStreams=false)
+        VersionComparison? pair=null,char? referenceLetter=null,bool resourceStreams=false,
+        MountRole singleRole=MountRole.Single)
     {
         var a=DriveLetters.Normalize(letter);
+        if(singleRole!=MountRole.Single && (singleRole!=MountRole.EarlierLocal || pair!=null))
+            throw new ArgumentException("An earlier local drive must open alone.");
         if((pair!=null)!=referenceLetter.HasValue || pair!=null && !ReferenceEquals(pair.CurrentTree,catalog))
             throw new ArgumentException("请选择本次对照和两个可用盘符。");
         if(pair!=null)
@@ -71,11 +74,12 @@ public sealed class MountedVolumes:IDisposable
             if(!DriveLetters.Free(a) || !DriveLetters.Free(b))throw new IOException("所选盘符已被占用，请重新选择。");
         }
         return OpenChecked(catalog,()=>DriveMount.Start(catalog,a,acknowledge,
-            pair==null?MountRole.Single:MountRole.Current,resourceStreams),pair,referenceLetter,acknowledge,resourceStreams);
+            pair==null?singleRole:MountRole.Current,resourceStreams),pair,referenceLetter,acknowledge,resourceStreams);
     }
 
-    internal static MountedVolumes OpenFolder(Catalog catalog,Func<IMountFolder> reserve,bool acknowledge,bool resourceStreams)
-        =>OpenChecked(catalog,()=>DriveMount.StartFolder(catalog,reserve,acknowledge,resourceStreams),
+    internal static MountedVolumes OpenFolder(Catalog catalog,Func<IMountFolder> reserve,bool acknowledge,bool resourceStreams,
+        MountRole role=MountRole.Single)
+        =>OpenChecked(catalog,()=>DriveMount.StartFolder(catalog,reserve,acknowledge,resourceStreams,role),
             null,null,acknowledge,resourceStreams);
 
     static MountedVolumes OpenChecked(Catalog catalog,Func<DriveMount> start,VersionComparison? pair,char? referenceLetter,
