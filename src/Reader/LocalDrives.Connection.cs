@@ -33,6 +33,12 @@ public static partial class LocalDrives
 
     internal static void CheckOpening(DriveRequest request,string? expected)
     {
+        if(request.PreviewWithCheck is bool verified)
+        {
+            LocalPreviewOpen.Validate(request);
+            if(verified!=(expected!=null))throw new ArgumentException("Select the matching preview mode and check.");
+            return;
+        }
         if(!request.LocalDrive)return;
         Validate(request);
         if(expected==null)throw new ArgumentException("Choose the latest saved check for this local drive.");
@@ -77,6 +83,7 @@ public static partial class LocalDrives
 
     internal static bool Valid(DriveStatus status)
     {
+        if(status.LocalPreviewChecked!=null)return LocalPreviewOpen.Valid(status);
         if(!status.LocalDrive)return true;
         if(!NativeVolumes.Ordinary(status) || status is not {SourceKind:"image",WorkspaceName:string name,
             ReadOnly:false,DeviceWorkspace:null,PublishedWorkspace:false,ResourceStreams:false,Snapshot:null,
@@ -92,6 +99,9 @@ public static partial class LocalDrives
     }
 
     internal static bool Ready(DriveRequest request,DriveStatus status)=>request.LocalDrive==status.LocalDrive &&
+        request.PreviewWithCheck==status.LocalPreviewChecked &&
+        (request.PreviewWithCheck==null || LocalPreviewOpen.Valid(status) &&
+            status.SourceName==Path.GetFileName(request.Images[0])) &&
         (!request.LocalDrive || Valid(status) && status.SourceName==Path.GetFileName(request.Images[0]));
 
     // An ordinary handoff accepts later commits. A fitted local handoff

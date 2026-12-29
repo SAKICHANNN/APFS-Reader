@@ -15,6 +15,11 @@ internal static class ImageWorkspaceOpen
 
     internal static string Normalize(DriveRequest request,string digest)
     {
+        if(request.PreviewWithCheck==true)
+        {
+            LocalPreviewOpen.Validate(request);
+            return NormalizeDigest(digest);
+        }
         if(request is not {Demo:false,Images:[_],Workspace:not null,CreateWorkspace:false,
             Device:null,Snapshot:null,AllowPartial:false,ResourceStreams:false,PartitionIndex:null,
             ExpectedIndex:null,ExpectedWorkspace:null,NativeTarget:null,NativeBaseSha256:null,
@@ -33,6 +38,12 @@ internal static class ImageWorkspaceOpen
     internal static Message Begin(Guid nonce,DriveRequest request,bool choose,string? expected)
     {
         LocalDrives.CheckOpening(request,expected);
+        if(request.PreviewWithCheck is bool verified)
+        {
+            if(choose)throw new ArgumentException("A local preview has exactly one volume.");
+            return new(verified?LocalPreviewOpen.Checked:LocalPreviewOpen.Inspect,nonce,Request:request,
+                Text:expected==null?null:Normalize(request,expected));
+        }
         if(expected==null)return new(choose?"open-current":"start",nonce,Request:request);
         if(choose)throw new ArgumentException("An editable workspace cannot open in read-only mode.");
         return new(request.LocalDrive?LocalKind:Kind,nonce,Request:request,Text:Normalize(request,expected));
@@ -42,9 +53,12 @@ internal static class ImageWorkspaceOpen
     // An ordinary start must not silently discard an unexpected digest.
     internal static DriveRequest Parse(Message hello,Guid nonce,out string? expected)
     {
-        if(hello.Kind is not ("start" or "open-current" or Kind or LocalKind) || hello.Id!=nonce || hello.Request==null ||
+        if(hello.Kind is not ("start" or "open-current" or Kind or LocalKind or
+            LocalPreviewOpen.Checked or LocalPreviewOpen.Inspect) || hello.Id!=nonce || hello.Request==null ||
             hello.Offer!=null || hello.Selected!=null || hello.Key!=null || hello.Status!=null ||
-            (hello.Kind is Kind or LocalKind)!=(hello.Text!=null) || (hello.Kind==LocalKind)!=hello.Request.LocalDrive)
+            (hello.Kind is Kind or LocalKind or LocalPreviewOpen.Checked)!=(hello.Text!=null) ||
+            (hello.Kind==LocalKind)!=hello.Request.LocalDrive ||
+            LocalPreviewOpen.Mode(hello.Kind)!=hello.Request.PreviewWithCheck)
             throw new InvalidDataException("后台启动请求无效。");
         var request=hello.Request.Validate(true);
         expected=hello.Text==null?null:Normalize(request,hello.Text);
@@ -65,9 +79,11 @@ internal static class ImageWorkspaceOpen
         return observed;
     }
 
-    internal static bool Confirmed(Message reply,string? expected)=>
+    internal static bool Confirmed(Message reply,string? expected,bool? previewWithCheck=null)=>
         reply is {Kind:"prepared",Status:{} s,Request:null,Key:null,Selected:null,Offer:null} &&
-        reply.Id==s.SessionId && reply.Text==expected && (expected==null ||
+        reply.Id==s.SessionId && reply.Text==expected && s.LocalPreviewChecked==previewWithCheck &&
+        (previewWithCheck!=null?previewWithCheck==(expected!=null) && s.Errors==0 && LocalPreviewOpen.Valid(s):
+        expected==null ||
         s is {SourceKind:"image",WorkspaceName:{Length:>0},ReadOnly:false,RecoveredTailBytes:0,Errors:0,
             NeedsAttention:false,DeviceWorkspace:null,NativeTargetName:null,Snapshot:null,WorkspaceSha256:null});
 }

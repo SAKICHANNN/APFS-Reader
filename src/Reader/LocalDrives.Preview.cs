@@ -42,6 +42,7 @@ internal sealed class LocalPreviewSource(NativeImages.PreparedWorkspace plan,boo
     volatile bool failed;
     internal bool Failed=>failed;
     internal bool Verified=>verified;
+    internal string? ComparedDigest=>verified?plan.Receipt.Sha256:null;
     public long Length=>plan.Image.Length;
 
     public void Read(long offset,Span<byte> destination)
@@ -76,6 +77,7 @@ internal sealed class LocalPreviewSource(NativeImages.PreparedWorkspace plan,boo
 
 public sealed partial class Session
 {
+    internal string? LocalPreviewDigest=>(source as LocalPreviewSource)?.ComparedDigest;
     public bool IsLocalPreview=>source is LocalPreviewSource;
     public bool LocalPreviewChecked=>source is LocalPreviewSource{Verified:true} && !Failed && !disposed;
 }

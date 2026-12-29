@@ -135,6 +135,14 @@ The view has temporary volume identifiers. It cannot serve as the base
 of an editing workspace and does not issue a check. A clean inspection
 without a retained check can still show an intact older revision.
 
+For a managed drive letter, call `DriveController.PreviewLocalAsync`.
+The manager and worker use separate startup messages for checked
+preview and inspection. The host must confirm the same mode, workspace
+name and, when supplied, the exact verified digest before activation.
+A checked request cannot fall back to inspection, editing or an empty
+starter. `DriveStatus.LocalPreviewChecked` reports the mode. Closing this
+read-only drive never issues a workspace check.
+
 ### Copying a disconnected local drive
 
 `NativeImages.SaveLocalCopy` reads a closed local drive and creates a

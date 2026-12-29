@@ -24,6 +24,12 @@ public static partial class DriveController
         CancellationToken cancel=default,IProgress<string>? progress=null)=>
         StartCoreAsync(request,null,cancel,progress,expectedSha256??throw new ArgumentNullException(nameof(expectedSha256)));
 
+    /// <summary>Mount a disconnected local drive read-only. A null check
+    /// explicitly selects inspection without evidence of freshness.</summary>
+    public static Task<DriveStatus> PreviewLocalAsync(string workspace,string? expectedSha256,char? letter=null,
+        CancellationToken cancel=default,IProgress<string>? progress=null)=>
+        StartCoreAsync(LocalPreviewOpen.Request(workspace,expectedSha256!=null,letter),null,cancel,progress,expectedSha256);
+
     /// <summary>Read-only current contents. The callback also receives single-volume lists.
     /// The callback selects a zero-based row or returns null to decline.</summary>
     public static Task<DriveStatus> OpenReadOnlyAsync(DriveRequest request,ChooseReadOnlyVolume choose,
@@ -101,7 +107,7 @@ public static partial class DriveController
                     proven=true;
                     continue;
                 }
-                if(!ImageWorkspaceOpen.Confirmed(message,imageCheck) || message.Status is not {} status ||
+                if(!ImageWorkspaceOpen.Confirmed(message,imageCheck,request.PreviewWithCheck) || message.Status is not {} status ||
                     !proven || status.HostPid!=child.Id ||
                     choose!=null && (selected==null || !selected.Matches(status) ||
                         status.SourceKind!=(request.Device==null?"image":"device")) ||
@@ -279,5 +285,6 @@ public static partial class DriveController
         a.Letter==b.Letter && a.VolumeSerialNumber==b.VolumeSerialNumber && a.VolumeId==b.VolumeId &&
         a.ContainerId==b.ContainerId && a.VolumeXid==b.VolumeXid && a.Checkpoint==b.Checkpoint && a.Snapshot==b.Snapshot &&
         a.ReadOnly==b.ReadOnly && a.WorkspaceName==b.WorkspaceName && a.ResourceStreams==b.ResourceStreams &&
-        a.LocalDrive==b.LocalDrive && a.PublishedWorkspace==b.PublishedWorkspace && DeviceWorkspace.Same(a,b) && NativeVolumes.Same(a,b);
+        a.LocalDrive==b.LocalDrive && a.PublishedWorkspace==b.PublishedWorkspace && LocalPreviewOpen.Same(a,b) &&
+        DeviceWorkspace.Same(a,b) && NativeVolumes.Same(a,b);
 }

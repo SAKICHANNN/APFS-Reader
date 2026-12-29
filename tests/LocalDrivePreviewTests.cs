@@ -30,6 +30,15 @@ internal static partial class Suite
             using var stop=new CancellationTokenSource();
             using var session=LocalDrives.OpenReadOnly(workspace,check,stop.Token);
             stop.Cancel();
+            var request=LocalPreviewOpen.Request(workspace,check!=null,null).Validate(false);
+            LocalPreviewOpen.CheckSource(request,session,check?.ToUpperInvariant(),false);
+            Reject<InvalidDataException>(()=>LocalPreviewOpen.CheckSource(request,session,earlier,false),
+                "different expected digest");
+            Reject<InvalidDataException>(()=>LocalPreviewOpen.CheckSource(request,session,check?.ToUpperInvariant(),true),
+                "no volume chooser");
+            Reject<InvalidDataException>(()=>LocalPreviewOpen.CheckSource(
+                request with{Images=[Path.Combine(directory,"Other.apfswork")]},session,check?.ToUpperInvariant(),false),
+                "do not relabel a prepared source");
             Require(session.IsLocalPreview && session.LocalPreviewChecked==(check!=null) && session.Device==null &&
                 session.ImageFileBytes==null && session.ImageCheck==null && session.Mount==null &&
                 session.Layout.Single().Length==(16L<<20),"preview and check status are distinct from a stored image");

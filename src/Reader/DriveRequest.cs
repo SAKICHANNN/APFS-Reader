@@ -25,6 +25,9 @@ public sealed record DriveRequest
     public bool LocalDrive {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? PartitionIndex {get;init;}
+    // Only the preview API sets this marker. Null means an ordinary request.
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    internal bool? PreviewWithCheck {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? ExpectedIndex {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
@@ -145,6 +148,7 @@ public sealed record DriveRequest
             Checkpoint==0 || Snapshot==0 || Volume==Guid.Empty)
             throw new ArgumentException("请核对挂载的分区、卷和版本。");
         if(CreateWorkspace && Workspace==null)throw new ArgumentException("请选择新的本地工作区文件。");
+        if(PreviewWithCheck!=null)LocalPreviewOpen.Validate(this);
         if(LocalDrive)LocalDrives.Validate(this);
         DeviceWorkspace.Validate(this);
         if(Workspace is {} pathToLog)
@@ -191,6 +195,9 @@ public sealed record DriveStatus
     public required int HostPid {get;init;}
     public required DateTimeOffset StartedUtc {get;init;}
     public required string SourceKind {get;init;}
+    /// <summary>True for a checked local preview, false for unverified
+    /// inspection, null for any other kind of drive.</summary>
+    [JsonIgnore] public bool? LocalPreviewChecked=>LocalPreviewOpen.Mode(SourceKind);
     public required string SourceName {get;init;}
     public required string VolumeName {get;init;}
     public required Guid ContainerId {get;init;}

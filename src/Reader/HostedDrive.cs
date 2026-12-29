@@ -96,7 +96,10 @@ internal sealed class HostedDrive
             await report("正在核对独立保存的摘要，锁定上一版镜像…").ConfigureAwait(false);
             historyLease=ReopenSource.Open(history.Image,history.Expected,cancel);
         }
-        var opened=liveDevice!=null?await Session.PhysicalAsync(liveDevice,cancel).ConfigureAwait(false):
+        if(request.PreviewWithCheck!=null)
+            await report(LocalPreviewOpen.Checking).ConfigureAwait(false);
+        var opened=request.PreviewWithCheck!=null?LocalDrives.OpenReadOnly(request.Images.Single(),imageCheck,cancel):
+            liveDevice!=null?await Session.PhysicalAsync(liveDevice,cancel).ConfigureAwait(false):
             request.Demo?Session.Demo(cancel):request.Images.Length>1?Session.SegmentedImage(request.Images,cancel):
                 Session.Image(request.Images.Single(),cancel);
         await PrepareOpened(request,letter,opened,()=>Discovery.Inspect(),report,cancel,pick,imageCheck).ConfigureAwait(false);
@@ -117,6 +120,8 @@ internal sealed class HostedDrive
             if(pick!=null)throw new ArgumentException("Unexpected read-only volume selection.");
             imageCheck=ImageWorkspaceOpen.Normalize(request,imageCheck);
         }
+        LocalPreviewOpen.CheckSource(request,opened,imageCheck,pick!=null);
+        if(request.PreviewWithCheck!=null)OpeningImageDigest=opened.LocalPreviewDigest;
         var liveDevice=opened.Device;
         if((request.Device!=null)!=(liveDevice!=null) || liveDevice!=null &&
             !DeviceJournal.Matches(request.Device!,liveDevice) || request.Letter is {} requested && requested!=letter)
@@ -160,7 +165,7 @@ internal sealed class HostedDrive
             else session.CheckSpace(cancel);
         }
         ReopenSource.Continuation? continuation=null;
-        string warning=Display.Risk(catalog,false);
+        string warning=request.PreviewWithCheck==false?LocalPreviewOpen.Unverified:Display.Risk(catalog,false);
         if(session.SparseInfo is {Directory:true,ZeroBytes:>0})
             warning=("稀疏包按格式填零，无法排除缺少分片。\n"+warning).TrimEnd();
         if(catalog.NeedsAttention && !request.AllowPartial)
@@ -272,7 +277,8 @@ internal sealed class HostedDrive
             await report($"正在接入 Windows {letter}: …").ConfigureAwait(false);
             drives=session.Attach(letter,request.AllowPartial,request.ResourceStreams);
         }
-        var kind=liveDevice!=null?"device":request.Demo?"demo":request.Images.Length>1?"segments":"image";
+        var kind=request.PreviewWithCheck is bool verified?verified?LocalPreviewOpen.Checked:LocalPreviewOpen.Inspect:
+            liveDevice!=null?"device":request.Demo?"demo":request.Images.Length>1?"segments":"image";
         initial=new()
         {
             SessionId=Guid.NewGuid(),HostPid=Environment.ProcessId,Letter=letter,StartedUtc=DateTimeOffset.UtcNow,

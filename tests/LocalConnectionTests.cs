@@ -45,6 +45,7 @@ internal static partial class Suite
             VolumeXid=1,Partition=1,Checkpoint=1,ReadOnly=false,WorkspaceName=Path.GetFileName(workspace),
             Capacity=4<<20,WorkspaceBytes=4096,WorkspaceFreeBytes=cap
         };
+        PreviewHandshake(workspace,status,initial,Wire);
         var ack=Wire(new("prepared",status.SessionId,Status:status,Text:initial));
         Require(ImageWorkspaceOpen.Confirmed(ack,initial) && LocalDrives.Ready(request,ack.Status!) &&
             DriveController.ValidReceipt(status,false) && !LocalDrives.Ready(ordinary,status) &&
