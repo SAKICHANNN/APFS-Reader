@@ -97,6 +97,12 @@ reserve of at least 16 pages or 1% of the image rounded down to a page,
 whichever is larger. It tries a larger profile only when the layout runs
 out of space. A validation failure stops the export.
 
+The local drive can measure this layout before disconnecting. The estimate
+replays the selected journal revision, runs the same catalog and metadata
+planner and counts the prefix that a sparse export must budget. Its data
+reader always fails if called. An estimate cannot publish an image or
+substitute for the later data and allocation checks.
+
 Sizing creates no trial files. Dense and sparse exports select the same
 logical size. Both still need the original source and workspace, available
 local disk space, and the usual input and output verification. An explicit

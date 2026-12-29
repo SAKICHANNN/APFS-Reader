@@ -36,6 +36,33 @@ internal static class FreshWorkspace
     static InvalidDataException BlockError(Node node,Exception ex)=>
         new($"{Shown(node.Name)}的工作区数据块校验失败。{Keep}",ex);
 
+    // Called under the dispatcher's state lock. Only a freshly validated
+    // local drive is eligible. Build exactly the same layout as SaveFitted
+    // without fetching a single byte of file data or creating a target.
+    internal static SparseExport MeasureLocal(WorkspaceTree tree,long generation,long bytes,CancellationToken cancel)
+    {
+        void Current()
+        {
+            cancel.ThrowIfCancellationRequested();
+            if(tree.Failed || tree.Generation!=generation || tree.StoredBytes!=bytes ||
+                tree.CommittedLog.RecoveredTailBytes!=0 || tree.CommittedLog.Fingerprint==null ||
+                tree.AdmissionSpace is not {CapacityBytes:LocalDrives.CapacityBytes} ||
+                tree.Catalog.Capacity!=((long)LocalDrives.StarterMiB<<20) || tree.Catalog.Root.Children.Count!=0)
+                throw new IOException("The local drive changed. Refresh it and try again.");
+        }
+        Current();
+        var catalog=tree.Catalog;
+        Healthy(catalog);
+        var saved=new WorkspaceTree(catalog,tree.CommittedLog,static ()=>0,cancel);
+        var items=Plan(tree,saved,[],cancel);
+        using var image=FreshImage.PlanExport(null,catalog.Volume.Name,Nanoseconds(WorkspaceTree.Now,null),items,
+            static (_,_,_)=>throw new InvalidOperationException("An estimate cannot read file contents."),
+            static _=>throw new InvalidOperationException("An estimate cannot publish an image."),
+            static (_,_)=>throw new InvalidOperationException("An estimate cannot verify a stored image."),cancel);
+        Current();
+        return new SparseExport(image);
+    }
+
     internal static FreshImage Export(Session session,WorkspaceTree tree,int? mib=null,CancellationToken cancel=default,
         WorkspaceReceipt? publication=null,bool fit=false)
     {

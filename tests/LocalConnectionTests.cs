@@ -1,5 +1,6 @@
 using Apfs.Mount;
 using Apfs.Reader;
+using Apfs.Reader.Images;
 using Message=Apfs.Reader.DrivePipe.Message;
 
 namespace Apfs.Tests;
@@ -80,7 +81,19 @@ internal static partial class Suite
                 Require(DecodeVolumeLabel(info)==MountLabel.Editable(created.Starter.Label,false,MountRuntime.EnglishLabels),
                     "a quota alone is not live publication");
             }
+            SparseExport Estimate(long image)
+            {
+                long generation=tree.Generation,bytes=tree.StoredBytes;
+                string? digest=log.Fingerprint;
+                var size=FreshWorkspace.MeasureLocal(tree,generation,bytes,default);
+                Require(size.Length==image && size.Prefix>0 && size.Prefix<=image &&
+                    size.Prefix%(4L<<20)==0 && tree.Generation==generation && tree.StoredBytes==bytes &&
+                    log.Fingerprint==digest,"exact layout estimate without changing the journal");
+                return size;
+            }
             Space(cap);
+            Require(Estimate(4L<<20).Prefix==4L<<20,"empty drive estimate");
+            Reject<OperationCanceledException>(()=>FreshWorkspace.MeasureLocal(tree,0,4096,new(true)),"canceled estimate");
             var live=new WorkspaceFileSystem(tree,43,new MountCounters(),error=>throw new Exception(error),publish:_=>{});
             Require(live.GetVolumeInfo(out var native)==0 &&
                 DecodeVolumeLabel(native)==MountLabel.Editable(created.Starter.Label,true,MountRuntime.EnglishLabels),
@@ -91,11 +104,14 @@ internal static partial class Suite
             room=32L<<30;
             var node=tree.Create(@"\Movie.bin",false,0);
             Space(cap-4096);
+            Reject<IOException>(()=>FreshWorkspace.MeasureLocal(tree,0,4096,default),"stale empty estimate");
+            Reject<IOException>(()=>FreshWorkspace.MeasureLocal(tree,tree.Generation,4096,default),"wrong journal size");
             long before=tree.StoredBytes;
             Reject<WorkspaceRefused>(()=>tree.Resize(node,LocalDrives.MaxFileBytes+1),"one byte above the file budget");
             Require(!tree.Failed && tree.StoredBytes==before && node.Length==0,"no append after refusal");
             tree.Resize(node,LocalDrives.MaxFileBytes);
             Space(0);
+            Require(Estimate(64L<<30).Prefix>cap,"largest file requires the larger standalone layout");
             before=tree.StoredBytes;
             long generation=tree.Generation;
             Reject<WorkspaceRefused>(()=>tree.Write(node,node.Length,[1]),"append one byte to full drive");
@@ -104,6 +120,8 @@ internal static partial class Suite
             tree.Resize(node,wide);
             tree.Write(node,wide-3,[7,8,9]);
             Space(cap-4096-wide-17);
+            long budget=Estimate(16L<<30).Prefix;
+            Require(budget>wide && budget<wide+(128L<<20),"full sparse length including holes, bounded overhead");
             next=log.Fingerprint!;
             Require(next!=initial && next.Length==64 && tree.StoredBytes<1<<20,"sparse test stayed bounded");
         }
