@@ -38,7 +38,7 @@ internal sealed partial class ChunkActiveImage:WritableImage
 
     internal static bool Supports(long bytes)=>bytes is (192L<<20) or (512L<<20) or (1024L<<20) or (4096L<<20) or (16384L<<20) or (65536L<<20);
 
-    internal static Seed Blank(Session session,CancellationToken cancel=default)
+    internal static Seed Blank(Session session,CancellationToken cancel=default,Action<long,long>? progress=null)
     {
         cancel.ThrowIfCancellationRequested();
         var c=session.Catalog;
@@ -54,18 +54,18 @@ internal sealed partial class ChunkActiveImage:WritableImage
         Guid box=v.Container.Uuid,id=c.Volume.Uuid;
         ulong created=c.Root.Inode.Created.Word;
         using var blank=ChunkVolume.Create(layout.MiB,box,id,c.Volume.Name,created,cancel);
-        string digest=blank.View.Sha256(cancel);
+        string digest=blank.View.Sha256(cancel,progress);
         Need(digest.Equals(fingerprint.StoredSha256,StringComparison.OrdinalIgnoreCase));
         return new(layout,box,id,c.Volume.Name,created,digest);
     }
 
     internal ChunkActiveImage(string path,Session session,WorkspaceTree tree,WorkspaceFileGuard guard,
-        CancellationToken cancel=default,NativeDiskLayout? disk=null)
+        CancellationToken cancel=default,NativeDiskLayout? disk=null,NativeVolumes.PreparationMeter? meter=null)
     {
         this.session=session;
         this.tree=tree;
         this.guard=guard;
-        seed=Blank(session,cancel);
+        seed=Blank(session,cancel,meter?.Track(NativePreparationStep.RecheckingLayout));
         view=session.Active!;
         Name=Path.GetFileName(path);
         ContainerId=Guid.NewGuid();
@@ -79,11 +79,11 @@ internal sealed partial class ChunkActiveImage:WritableImage
             Disk=disk;
         }
         ChunkAdmission.Bind(seed.Layout,tree);
-        var snapshot=Capture(false,cancel);
+        var snapshot=Capture(false,cancel,meter);
         volume=ChunkVolume.Create(seed.Layout.MiB,ContainerId,Volume,seed.Label,seed.Created,cancel);
         try
         {
-            file=FreshImageFile.StartChunks(path,volume,out current,cancel,disk);
+            file=FreshImageFile.StartChunks(path,volume,out current,cancel,disk,meter);
             state=new(1,0,file.Sha256);
             Stable(snapshot,cancel);
             // If the committed journal is already populated, it must have
@@ -118,11 +118,11 @@ internal sealed partial class ChunkActiveImage:WritableImage
         tree.Catalog.Verify(true,cancel);
     }
 
-    ChunkWorkspace Capture(bool fileFlush,CancellationToken cancel)
+    ChunkWorkspace Capture(bool fileFlush,CancellationToken cancel,NativeVolumes.PreparationMeter? meter=null)
     {
         if(continuation!=null)
         {
-            var captured=ChunkWorkspace.CaptureHistory(continuation,session,tree,guard,accepted,cancel,fileFlush);
+            var captured=ChunkWorkspace.CaptureHistory(continuation,session,tree,guard,accepted,cancel,fileFlush,meter);
             Stable(captured,cancel);
             return captured;
         }
@@ -131,7 +131,7 @@ internal sealed partial class ChunkActiveImage:WritableImage
         var snapshot=fileFlush && accepted is {} verified?
             ChunkWorkspace.CaptureVerified(seed.Layout,tree.Catalog,verified.Receipt.SourceId,
                 tree,guard,verified,cancel,true):
-            ChunkWorkspace.Capture(seed.Layout,session,tree,guard,accepted,cancel,fileFlush);
+            ChunkWorkspace.Capture(seed.Layout,session,tree,guard,accepted,cancel,fileFlush,meter);
         Stable(snapshot,cancel);
         return snapshot;
     }

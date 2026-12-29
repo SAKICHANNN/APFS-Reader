@@ -185,7 +185,15 @@ internal sealed class HostedDrive
             {
                 if(liveDevice!=null)throw new IOException("物理分区缺少已核对的索引。");
                 await report("正在核对完整原镜像和卷目录，首次打开较大的镜像可能需要等待…").ConfigureAwait(false);
-                string identity=session.WorkspaceIdentity(cancel);
+                string identity;
+                if(request.NativeTarget!=null)
+                {
+                    string? checkedSource=null;
+                    await NativeVolumes.DuringPreparation(report,cancel,(meter,token)=>
+                        checkedSource=session.WorkspaceIdentity(token,meter.Source(false))).ConfigureAwait(false);
+                    identity=checkedSource??throw new InvalidDataException("未完成来源核对。");
+                }
+                else identity=session.WorkspaceIdentity(cancel);
                 if(request.NativeTarget is {} target)
                 {
                     if(!string.Equals(request.NativeBaseSha256,session.ImageCheck!.StoredSha256,
@@ -205,8 +213,14 @@ internal sealed class HostedDrive
                     }
                     else
                     {
-                        int mib=ChunkActiveImage.Supports(catalog.Capacity)?
-                            ChunkActiveImage.Blank(session,cancel).Layout.MiB:ActiveImage.Blank(session).MiB;
+                        int mib=0;
+                        if(ChunkActiveImage.Supports(catalog.Capacity))
+                        {
+                            await NativeVolumes.DuringPreparation(report,cancel,(meter,token)=>
+                                mib=ChunkActiveImage.Blank(session,token,
+                                    meter.Track(NativePreparationStep.CheckingLayout)).Layout.MiB).ConfigureAwait(false);
+                        }
+                        else mib=ActiveImage.Blank(session).MiB;
                         if(catalog.Capacity!=((long)mib<<20))
                             throw new InvalidDataException("磁盘分区与底本大小不一致。");
                     }
@@ -255,10 +269,14 @@ internal sealed class HostedDrive
             {
                 await report(continuation==null && chunkHistory==null?"正在准备独立的 APFS 新卷并回读检查点…":
                     "正在复制已核对的原件，并逐字节复核新文件…").ConfigureAwait(false);
-                native=chunkHistory!=null?new ChunkActiveImage(path,session,tree,pin,chunkHistory,cancel):
-                    continuation!=null?new ActiveImage(path,session,tree,pin,continuation,cancel):
-                    ChunkActiveImage.Supports(catalog.Capacity)?
-                    new ChunkActiveImage(path,session,tree,pin,cancel,request.NativeDisk):
+                if(chunkHistory!=null || continuation==null && ChunkActiveImage.Supports(catalog.Capacity))
+                {
+                    await NativeVolumes.DuringPreparation(report,cancel,(meter,token)=>
+                        native=chunkHistory!=null?new ChunkActiveImage(path,session,tree,pin,chunkHistory,token,meter):
+                            new ChunkActiveImage(path,session,tree,pin,token,request.NativeDisk,meter))
+                        .ConfigureAwait(false);
+                }
+                else native=continuation!=null?new ActiveImage(path,session,tree,pin,continuation,cancel):
                     new ActiveImage(path,session,tree,pin,cancel,request.NativeDisk);
             }
             else if(request.Images is [string image])save=new(image,destination,log.SourceIdentity);

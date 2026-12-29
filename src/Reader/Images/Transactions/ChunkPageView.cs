@@ -218,19 +218,23 @@ internal sealed class ChunkPageView:ISource
     // Cancellation between complete reads abandons just the hash pass.
     // A failure from a provider, including cancellation inside it, poisons
     // that view. Never cache a digest across independent verification passes.
-    internal string Sha256(CancellationToken cancel=default)
+    internal string Sha256(CancellationToken cancel=default,Action<long,long>? progress=null)
     {
         cancel.ThrowIfCancellationRequested();
         using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer=new byte[1<<20];
         try
         {
+            progress?.Invoke(0,Length);
             for(long pos=0;pos<Length;pos+=buffer.Length)
             {
+                cancel.ThrowIfCancellationRequested();
                 var part=buffer.AsSpan(0,(int)Math.Min(Length-pos,buffer.Length));
                 Read(pos,part);
                 cancel.ThrowIfCancellationRequested();
                 hash.AppendData(part);
+                long end=pos+part.Length;
+                if(end==Length || end%(16<<20)==0)progress?.Invoke(end,Length);
             }
             cancel.ThrowIfCancellationRequested();
             return Convert.ToHexString(hash.GetHashAndReset());

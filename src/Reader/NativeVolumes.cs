@@ -112,33 +112,6 @@ public static partial class NativeVolumes
         WorkspaceFileGuard.PreviewWorkspace(log,required);
     }
 
-    // Runs inline on the producer, before Commit. Never hold back a
-    // notification for a timer after a new volume may already be active.
-    internal sealed class SeedProgress(IProgress<string> sink):IProgress<ScanProgress>
-    {
-        string last="";
-        int previous=-1;
-        long reported;
-        public void Report(ScanProgress value)
-        {
-            string? stage=value.Step switch
-            {
-                "写入新镜像"=>"写入空白底本",
-                "回读新镜像并核对 SHA-256"=>"回读空白底本并核对 SHA-256",
-                _=>null
-            };
-            if(stage==null || value.Total is not long total || total<=0 ||
-                value.Count<0 || value.Count>total || value.PercentOnly)return;
-            int percent=(int)(100m*value.Count/total);
-            long now=Environment.TickCount64;
-            if(last==stage && (percent<=previous || percent<100 && now-reported<500))return;
-            last=stage;
-            previous=percent;
-            reported=now;
-            sink.Report($"正在{stage}  ·  {percent}%");
-        }
-    }
-
     public static Task<DriveStatus> StartAsync(string path,int sizeMiB,string label,char letter,
         CancellationToken cancel=default,IProgress<string>? progress=null)=>
         StartCoreAsync(path,sizeMiB,label,letter,null,cancel,progress);

@@ -10,7 +10,8 @@ internal sealed partial class ChunkActiveImage
     // The worker holds both source leases. Only the freshly created stage
     // can be written, and it must start as an exact copy of this publication.
     internal ChunkActiveImage(string path,Session session,WorkspaceTree tree,WorkspaceFileGuard guard,
-        ReopenSource.ChunkContinuation predecessor,CancellationToken cancel)
+        ReopenSource.ChunkContinuation predecessor,CancellationToken cancel,
+        NativeVolumes.PreparationMeter? meter=null)
     {
         cancel.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(predecessor);
@@ -29,9 +30,9 @@ internal sealed partial class ChunkActiveImage
         Need(volume.Xid==p.Xid && volume.Xid>=2 && volume.Layout.Length==p.Bytes &&
             tree.Generation==0 && tree.Catalog.Volume.Xid==(ulong)p.Xid);
         tree.BindContinuation(new ContinuationAdmission(volume.Layout.PayloadPages,tree));
-        var snapshot=Capture(false,cancel);
+        var snapshot=Capture(false,cancel,meter);
         Need(snapshot.Generation==0 && snapshot.NextObjectId==volume.NextObjectId);
-        file=FreshImageFile.StartChunkContinuation(path,predecessor,out current,cancel);
+        file=FreshImageFile.StartChunkContinuation(path,predecessor,out current,cancel,meter);
         try
         {
             state=new(p.Xid,0,file.Sha256);

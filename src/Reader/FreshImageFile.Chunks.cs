@@ -12,16 +12,17 @@ internal sealed partial class FreshImageFile
     bool confirmingChunk;
 
     internal static FreshImageFile StartChunks(string target,ChunkVolume blank,
-        out ISource current,CancellationToken cancel=default,NativeDiskLayout? disk=null)
+        out ISource current,CancellationToken cancel=default,NativeDiskLayout? disk=null,
+        NativeVolumes.PreparationMeter? meter=null)
     {
         cancel.ThrowIfCancellationRequested();
         CheckRevision(ChunkActiveImage.Supports(blank.Layout.Length) && blank.Xid==1 &&
             blank.Verification is {Mode:ChunkReadMode.Full,Files:0,Directories:0,Checkpoints:1});
-        return StartChunkCopy(target,blank,null,out current,cancel,disk);
+        return StartChunkCopy(target,blank,null,out current,cancel,disk,meter);
     }
 
     internal static FreshImageFile StartChunkContinuation(string target,ReopenSource.ChunkContinuation history,
-        out ISource current,CancellationToken cancel)
+        out ISource current,CancellationToken cancel,NativeVolumes.PreparationMeter? meter=null)
     {
         cancel.ThrowIfCancellationRequested();
         history.Lease.RequireEditableCopy();
@@ -30,13 +31,13 @@ internal sealed partial class FreshImageFile
         CheckRevision(p.Disk==null && previous.Verification.Mode==ChunkReadMode.Full && previous.Xid==p.Xid &&
             previous.Layout.Length==p.Bytes && ChunkActiveImage.Supports(p.Bytes) && p.Xid>=2);
         history.Lease.Verify(cancel);
-        return StartChunkCopy(target,previous,history,out current,cancel);
+        return StartChunkCopy(target,previous,history,out current,cancel,null,meter);
     }
 
     // A continuation owns a new file just like a blank. Never transfer a
     // writable source handle, source free-list or unverified delta to a sink.
     static FreshImageFile StartChunkCopy(string target,ChunkVolume model,ReopenSource.ChunkContinuation? history,
-        out ISource current,CancellationToken cancel,NativeDiskLayout? disk=null)
+        out ISource current,CancellationToken cancel,NativeDiskLayout? disk,NativeVolumes.PreparationMeter? meter)
     {
         if(disk!=null)
         {
@@ -50,16 +51,20 @@ internal sealed partial class FreshImageFile
         {
             file.chunkToken=model.VersionToken;
             file.windowDigests=new byte[checked(32*model.Layout.MiB)];
+            var write=meter?.Track(NativePreparationStep.WritingImage);
+            write?.Invoke(0,model.Layout.Length);
             while(file.Written<model.Layout.Length)
             {
                 cancel.ThrowIfCancellationRequested();
                 model.View.Read(file.Written,buffer);
                 Digest(buffer,file.Window(checked((int)(file.Written/MiB))));
                 file.Append(buffer);
+                if(file.Written==model.Layout.Length || file.Written%(16<<20)==0)
+                    write?.Invoke(file.Written,model.Layout.Length);
             }
-            current=file.Seal(cancel);
+            current=file.Seal(cancel,meter?.Readback());
             CheckRevision(model.Verify(current,cancel:cancel)==model.Verification &&
-                model.View.Sha256(cancel)==file.Sha256);
+                model.View.Sha256(cancel,meter?.Track(NativePreparationStep.ComparingImage))==file.Sha256);
             if(history!=null)
             {
                 history.Lease.Verify(cancel);

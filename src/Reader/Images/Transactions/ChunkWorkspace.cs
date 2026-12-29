@@ -47,7 +47,8 @@ internal sealed partial class ChunkWorkspace
     // The owner has already verified that the opened source is its freshly
     // created canonical blank image. Recheck the session and exact identity.
     internal static ChunkWorkspace Capture(ChunkLayout layout,Session session,WorkspaceTree tree,
-        WorkspaceFileGuard guard,ChunkWorkspace? prior=null,CancellationToken cancel=default,bool fileFlush=false)
+        WorkspaceFileGuard guard,ChunkWorkspace? prior=null,CancellationToken cancel=default,bool fileFlush=false,
+        NativeVolumes.PreparationMeter? meter=null)
     {
         var view=session.Active;
         void Current()
@@ -60,7 +61,7 @@ internal sealed partial class ChunkWorkspace
                 view.Selection.Checkpoint.Xid==1 && view.Selection.Volumes.Count==1,"not the original blank session");
         }
         Current();
-        string source=session.WorkspaceIdentity(cancel);
+        string source=session.WorkspaceIdentity(cancel,meter?.Source(true));
         Current();
         var result=CaptureVerified(layout,tree.Catalog,source,tree,guard,prior,cancel,fileFlush);
         Current();

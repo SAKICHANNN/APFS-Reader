@@ -5,7 +5,8 @@ namespace Apfs.Reader.Transactions;
 internal sealed partial class ChunkWorkspace
 {
     internal static ChunkWorkspace CaptureHistory(ReopenSource.ChunkContinuation history,Session session,
-        WorkspaceTree tree,WorkspaceFileGuard guard,ChunkWorkspace? prior,CancellationToken cancel,bool fileFlush)
+        WorkspaceTree tree,WorkspaceFileGuard guard,ChunkWorkspace? prior,CancellationToken cancel,bool fileFlush,
+        NativeVolumes.PreparationMeter? meter=null)
     {
         cancel.ThrowIfCancellationRequested();
         history.Lease.RequireEditableCopy();
@@ -34,7 +35,7 @@ internal sealed partial class ChunkWorkspace
         if(fileFlush && prior!=null)identity=prior.Receipt.SourceId;
         else
         {
-            identity=session.WorkspaceIdentity(cancel);
+            identity=session.WorkspaceIdentity(cancel,meter?.Source(true));
             history.Lease.Verify(cancel);
         }
         Current();

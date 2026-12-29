@@ -263,6 +263,19 @@ file handle to reconstruct a later checkpoint. It takes several minutes.
 The test covers ordinary and review-only opening and checks that review
 cannot create a workspace or stage. It never mounts the image.
 
+### Check progress during setup
+
+The build runs `native-opening`. It checks the two starter passes,
+the source identity, cancellation, a slow receiver and a failed readback
+after a pass has reported 100%. Each percentage covers just one pass.
+Opening still requires the final handshake with Windows.
+
+For a real NTFS file, use the offline checkout above and run
+`native-opening-file`. Leave more than 1 GiB free. The test writes a new
+192 MiB image in a unique scratch folder, reads it back and compares it
+with the source. The chosen file name must remain absent until a separate
+publication check succeeds. The test never attaches a Windows drive.
+
 ### Compare two readers on one applied image
 
 Run this after building the Release tests. Allow a few minutes and a few

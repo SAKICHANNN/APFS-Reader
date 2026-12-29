@@ -222,6 +222,7 @@ def main():
         test("recovery-scan")
         test("new-drive-space")
         test("native-cli-options")
+        test("native-opening")
         test("image-fit")
         test("image-reopen-check")
         test("standalone-names")
