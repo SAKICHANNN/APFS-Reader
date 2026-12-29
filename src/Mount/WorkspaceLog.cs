@@ -11,7 +11,7 @@ internal readonly record struct WorkspaceChunk(long Offset,int Length,string Sha
 // 所有页首尾都有类型标记，数据即使恰好包含完整的提交页也不能冒充提交。
 // 先持久化数据与快照，再追加独立的提交页并再次持久化。确认后不会再写同一 4 KiB 页。
 // 依赖文件系统保留已刷新的前缀。单文件无法识别外部回滚到一个完整的旧前缀。
-internal sealed class WorkspaceLog:IDisposable
+internal sealed partial class WorkspaceLog:IDisposable
 {
     const int Page=4096,Body=Page-24,BlockHeader=36,MaxChunk=65536,MaxMetadata=16*1024*1024;
     const int DigestAt=Page-40;
@@ -49,8 +49,8 @@ internal sealed class WorkspaceLog:IDisposable
     // Observers of an immutable publication must never wait for a full
     // VerifyCommitted scan. This reports terminal flags only. Other callers
     // still synchronize with the in-flight operation through Faulted.
-    internal bool FailureObserved=>faulted || disposed;
-    internal bool Faulted {get{lock(gate)return faulted || disposed;}}
+    internal bool FailureObserved=>faulted || disposed || window?.Source.FailureObserved==true;
+    internal bool Faulted {get{lock(gate)return FailureObserved;}}
     internal long FileBytes {get{lock(gate)return length;}}
     internal long Generation {get{lock(gate)return generation;}}
     internal byte[]? Metadata {get{lock(gate)return generation==0?null:metadata.AsSpan().ToArray();}}
@@ -60,7 +60,7 @@ internal sealed class WorkspaceLog:IDisposable
         Action? verifyWrite=null):this(owned,sourceId,create,false,cancel,verifyWrite){}
 
     WorkspaceLog(FileStream owned,string sourceId,bool create,bool borrowed,CancellationToken cancel,
-        Action? verifyWrite=null)
+        Action? verifyWrite=null,HistoryWindow? window=null,Locate? locate=null)
     {
         this.verifyWrite=verifyWrite;
         this.borrowed=borrowed;
@@ -71,7 +71,13 @@ internal sealed class WorkspaceLog:IDisposable
                 throw new IOException("本地改动文件需要支持独占读取和定位，新建时还要可写。");
             identity=Digest(sourceId);
             if(!create)cancel.ThrowIfCancellationRequested();
-            length=file.Length;
+            this.window=window;
+            if(window!=null)
+            {
+                window.Check(file,create,borrowed);
+                gate=window.Source.gate;
+            }
+            length=window?.Bytes??file.Length;
             if(length==0 && create)
             {
                 var header=NewPage(Header);
@@ -86,7 +92,7 @@ internal sealed class WorkspaceLog:IDisposable
             if(!first.AsSpan(8,32).SequenceEqual(identity))
                 throw new InvalidDataException("本地改动文件与当前源卷不匹配。");
             lastDigest=first[DigestAt..^8];
-            Recover(cancel);
+            Recover(cancel,locate);
             initialGeneration=generation;
             RecoveredTailBytes=length-lastSeal-Page;
         }
@@ -147,7 +153,7 @@ internal sealed class WorkspaceLog:IDisposable
                 if(fingerprint==null || disposed || faulted || writing || length!=lastSeal+Page)return null;
                 try
                 {
-                    if(file.Length==length)return Convert.ToHexString(fingerprint.GetCurrentHash());
+                    if(LengthMatches)return Convert.ToHexString(fingerprint.GetCurrentHash());
                 }
                 catch(Exception e) when(e is IOException or InvalidOperationException or CryptographicException or NotSupportedException){}
                 StopFingerprint();
@@ -200,6 +206,8 @@ internal sealed class WorkspaceLog:IDisposable
     static long Pages(int size)=>(size+Body-1)/Body;
     void ReadAt(long at,Span<byte> dest)
     {
+        if(window!=null && (at<0 || at>length-dest.Length))
+            throw new InvalidDataException("Read crosses the selected workspace version.");
         file.Position=at;
         file.ReadExactly(dest);
     }
@@ -235,7 +243,7 @@ internal sealed class WorkspaceLog:IDisposable
 
     // 从最后一张完整页回溯未提交尾部。任何无法解释的完整页都必须报错，
     // 不能因最新提交的签名或摘要损坏而退到更早的快照。
-    void Recover(CancellationToken cancel)
+    void Recover(CancellationToken cancel,Locate? locate)
     {
         var page=new byte[Page];
         long at=length-length%Page-Page;
@@ -326,6 +334,9 @@ internal sealed class WorkspaceLog:IDisposable
                 generation=number;
                 lastDigest=page[DigestAt..^8];
             }
+            // Private to a successful full-chain recheck. A matching page
+            // alone cannot authorize an earlier version.
+            if(locate?.Number==number)locate.Found=new(at+Page,page[DigestAt..^8]);
             expected=number-1;
             at=previous;
             var link=page[32..64];
@@ -348,7 +359,7 @@ internal sealed class WorkspaceLog:IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed,this);
         if(faulted)throw new IOException("本地改动文件发生故障，已停止读写。");
-        if(file.Length!=length)throw new IOException("本地改动文件长度意外变化，已停止读写。");
+        if(!LengthMatches)throw new IOException("本地改动文件长度意外变化，已停止读写。");
     }
 
     // 块首另存长度和摘要。快照的长度与摘要存放在提交页内。
@@ -605,21 +616,24 @@ internal sealed class WorkspaceLog:IDisposable
     }
 
     internal string SourceIdentity=>Convert.ToHexString(identity);
-    internal bool Owns(FileStream stream)=>ReferenceEquals(file,stream);
+    internal bool Owns(FileStream stream)=>window==null && ReferenceEquals(file,stream);
     internal int MetadataSize {get{lock(gate)return metadata.Count;}}
     internal bool SameSource(WorkspaceLog other)=>identity.AsSpan().SequenceEqual(other.identity);
 
     // Re-read the same exclusively held handle. An uncommitted append in the
     // current process is not an acceptable input to an offline export. Retain
     // the original in-memory state even if the verification fails.
-    internal void VerifyCommitted(CancellationToken cancel=default,string? expectedFingerprint=null)
+    internal void VerifyCommitted(CancellationToken cancel=default,string? expectedFingerprint=null)=>
+        Recheck(cancel,expectedFingerprint,null);
+
+    void Recheck(CancellationToken cancel,string? expectedFingerprint,Locate? locate)
     {
         lock(gate)
         {
             try
             {
                 Ready();
-                using var probe=new WorkspaceLog(file,Convert.ToHexString(identity),false,true,cancel);
+                using var probe=new WorkspaceLog(file,Convert.ToHexString(identity),false,true,cancel,window:window,locate:locate);
                 if(expectedFingerprint!=null)
                 {
                     probe.StartFingerprint(cancel);
