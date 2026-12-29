@@ -390,11 +390,21 @@ Create an image with a partition table
 
 Choose Include partition table (.img) in the advanced setup only when
 another program needs a complete disk image. Leave it off for a plain
-APFS volume. The experimental 4 GiB partition holds a single file just
-under 673 MiB and requires 4,992 MiB free on the PC. Allow more space
-for ongoing changes. A complete Windows session at this size still needs
-testing. Keep the receipt for the entire .img file. Resuming saves a new
-copy and leaves the original in place.
+APFS volume. Including the partition table adds 2 MiB. It leaves the
+space available for your files unchanged. The 4, 16 and 64 GiB options
+are experimental. A 64 GiB partition can hold one file up to 10.54 GiB.
+Keep at least 75.47 GiB free on the PC and allow extra time to verify it.
+Complete Windows sessions at these sizes still need testing.
+
+The advanced setup shows the largest single file that fits in an empty
+volume and how much space the PC needs. The two numbers can differ by a
+lot because each version needs storage. Expand How space is calculated
+for the page counts, the cost of names and the space budget in MiB.
+Switching the disk format keeps your size and clears confirmation.
+Choose the matching filename and review the new total before continuing.
+
+Keep the receipt for the entire .img file. Resuming saves a new copy
+and leaves the original in place.
 
 Store a flat image with less space on NTFS
 ------------------------------------------

@@ -139,10 +139,10 @@ internal static partial class Suite
             7=>3,8=>65536,9=>65535,10=>131071,_=>1
         };
 
-        static ChunkVolume WideNext(ChunkVolume prior,int xid)
+        static ChunkVolume WideNext(ChunkVolume prior,int xid,int? pages=null)
         {
             ulong stamp=T+(ulong)xid*1000;
-            long bytes=WidePages(prior.Layout.MiB,xid)*4096L-17;
+            long bytes=(pages??WidePages(prior.Layout.MiB,xid))*4096L-17;
             int Body(long at,Span<byte> data)
             {
                 data.Clear();

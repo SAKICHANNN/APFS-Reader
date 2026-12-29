@@ -29,7 +29,7 @@ internal static partial class Suite
             Require(r is { Bytes:64L<<30, Xid:10, Disk:null } && key.Length==208,
                 "flat 64 GiB review profile");
             Require(ChunkActiveImage.Supports(r.Bytes) && NativeVolumes.SizesMiB.Contains(65536) &&
-                !NativeVolumes.DiskSizesMiB.Contains(65536) &&
+                NativeVolumes.DiskSizesMiB.Contains(65536) &&
                 NativeVolumes.HistoryMatches(key,r.Xid,r.Bytes,r.Sha256) &&
                 NativeVolumes.Replayable(7,r.Bytes) && !NativeVolumes.Replayable(8,r.Bytes) &&
                 NativeVolumes.RequiresHistoryKey(r.Xid,r.Bytes),"flat profile and late history proof");

@@ -156,6 +156,13 @@
           </Grid>
           <TextBlock x:Name="SizeHint" Style="{StaticResource Hint}" Margin="0,6,0,10"
                      AutomationProperties.AutomationId="UsableSpace" AutomationProperties.LiveSetting="Polite"/>
+          <Expander x:Name="SpaceDetails" Header="{x:Static word:SetupText.CapacityDetails}"
+                    Visibility="Collapsed" Margin="0,0,0,10" Foreground="{DynamicResource Accent}"
+                    FontSize="13" HorizontalContentAlignment="Stretch"
+                    AutomationProperties.AutomationId="SpaceCalculation">
+            <TextBlock x:Name="SpaceCalculation" Style="{StaticResource Hint}" Margin="0,5,0,0"
+                       AutomationProperties.AutomationId="SpaceBreakdown"/>
+          </Expander>
           <WrapPanel>
             <Button x:Name="SuggestSize" Style="{StaticResource Flat}" Content="{x:Static word:SetupText.SuggestSize}"
                     Visibility="Collapsed" Click="SuggestSizeClick" Margin="0,0,21,0"
@@ -180,12 +187,12 @@
             <StackPanel>
               <TextBlock x:Name="RetainTitle" Style="{StaticResource Caption}" Text="{x:Static word:SetupText.KeepAfter}"/>
               <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="50"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="50"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <TextBlock x:Name="OriginCaption" Style="{StaticResource Hint}" Text="{x:Static word:SetupText.Base}"/>
+                <TextBlock x:Name="OriginCaption" Margin="0,0,12,0" Style="{StaticResource Hint}" Text="{x:Static word:SetupText.Base}"/>
                 <TextBox Grid.Column="1" x:Name="BasePath" AutomationProperties.AutomationId="BasePath" AutomationProperties.Name="{x:Static word:SetupText.BasePath}"
                          TextWrapping="Wrap" IsReadOnly="True" FontSize="12" MaxHeight="68" VerticalScrollBarVisibility="Auto"/>
-                <TextBlock Grid.Row="1" Style="{StaticResource Hint}" Text="{x:Static word:SetupText.Journal}" Margin="0,5,0,0"/>
+                <TextBlock x:Name="JournalCaption" Grid.Row="1" Style="{StaticResource Hint}" Text="{x:Static word:SetupText.Journal}" Margin="0,5,12,0"/>
                 <TextBox Grid.Row="1" Grid.Column="1" x:Name="WorkspacePath" AutomationProperties.AutomationId="WorkspacePath"
                          AutomationProperties.Name="{x:Static word:SetupText.JournalPath}" IsReadOnly="True" Margin="0,5,0,0"
                          TextWrapping="Wrap" FontSize="12" MaxHeight="68" VerticalScrollBarVisibility="Auto"/>

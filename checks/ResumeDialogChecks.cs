@@ -79,7 +79,8 @@ internal static partial class Program
             Need(form.ResumePlan is {MiB:4,Files:4,Folders:2,DataBytes:29140,RemainingBytes:491520,Xid:>=2} plan &&
                 plan.Image==source && plan.Sha256==digest.ToUpperInvariant() && form.LabelInput.Text==plan.Label &&
                 form.LabelInput.IsReadOnly && !form.Capacity.IsEnabled && form.Capacity.SelectedIndex==0 &&
-                form.SizeHint.Text.Contains("120 × 4096") && form.PreviousLocation.Text==source &&
+                form.SizeHint.Text.Contains("480 KiB") && form.SpaceCalculation.Text.Contains("120 × 4096") &&
+                form.PreviousLocation.Text==source &&
                 form.PreviousFields.Visibility==Visibility.Collapsed && form.PreviousSummary.Visibility==Visibility.Visible &&
                 form.Confirm.IsChecked==false && form.FullPath.Text=="" && !form.Apply.IsEnabled,
                 "locked checked identity, remaining quota and mandatory separate destination "+form.StatusLine.Text);

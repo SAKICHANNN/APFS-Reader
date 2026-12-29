@@ -6,7 +6,7 @@ public static partial class SetupText
     public static string Experimental => UiLanguage.English ? "Experimental" : "实验功能";
     public static string WritableHint =>
         UiLanguage.English ?
-            "Apps can edit regular files and folders. The final image is created only after safe disconnect and verification." :
+            "Disconnect safely to verify your edits and save the image." :
             "应用可直接读写普通文件和文件夹。安全卸载并通过校验后，才会生成成品镜像。";
     public static string PriorImage => UiLanguage.English ? "Image saved at disconnect" : "上次卸载后保存的镜像";
     public static string PriorPath => UiLanguage.English ? "Full path of previous image" : "上一版成品的完整路径";
@@ -45,7 +45,7 @@ public static partial class SetupText
     public static string JournalPath => UiLanguage.English ? "Workspace path" : "工作区路径";
     public static string Limits =>
         UiLanguage.English ?
-            "Only a separate image is created. Existing volumes and physical disks stay read-only. Images may retain deleted or replaced content. Never use .partial files." :
+            "Originals and physical disks stay read-only. Images can retain deleted or replaced data. Never use .partial files." :
             "只新建独立镜像，已有卷和物理盘保持只读。镜像可能保留已删除或被替换的旧内容。请勿使用 .partial 临时文件。";
     public static string InputHint => UiLanguage.English ? "Input hint" : "输入提示";
     public static string CreateMount => UiLanguage.English ? "Create and mount" : "新建并挂载";

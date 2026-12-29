@@ -13,12 +13,14 @@ internal static partial class Suite
         string seed=NativeVolumes.BasePath(path),work=NativeVolumes.WorkspacePath(path);
         var id=Guid.NewGuid();
         string sha=new('A',64),inner=new('B',64),journal=new('C',64);
-        Require(NativeVolumes.DiskSizesMiB.SequenceEqual([4,16,64,128,192,512,1024,4096]),"qualified GPT sizes");
-        foreach(int other in new[]{-1,0,1,3,5,193,513,1025,4095,4097,16384,int.MaxValue})
+        Require(NativeVolumes.DiskSizesMiB.SequenceEqual([4,16,64,128,192,512,1024,4096,16384,65536]),"qualified GPT sizes");
+        foreach(int other in new[]{-1,0,1,3,5,193,513,1025,4095,4097,16383,16385,65535,65537,131072,int.MaxValue})
             Reject<ArgumentException>(()=>NativeVolumes.MinimumDiskFreeBytes(other),"unqualified capacity");
         foreach(long invalid in new[]{-1L,0L,(4L<<30)-1,(4L<<30)+1,(1L<<52)+(4L<<30),long.MaxValue})
             Require(!NativeDiskLayout.Supported(invalid),"no truncation to a supported capacity");
         Require(NativeVolumes.MinimumDiskFreeBytes(4096)==5_233_504_256L,"4 GiB includes both GPT regions");
+        Require(NativeVolumes.MinimumDiskFreeBytes(16384)==20_406_132_736L &&
+            NativeVolumes.MinimumDiskFreeBytes(65536)==81_034_780_672L,"wide disks include both GPT regions");
         Reject<ArgumentException>(()=>NativeVolumes.PreviewDisk(path,4,2048),"unknown sector size");
         Reject<IOException>(()=>NativeVolumes.PreviewDisk(seed,4),"no APFS suffix for a disk");
         foreach(int mib in NativeVolumes.DiskSizesMiB)
@@ -27,6 +29,12 @@ internal static partial class Suite
             long partition=(long)mib<<20, usable=NativeVolumes.CapacityBytes(mib);
             var layout=NativeDiskLayout.New(sector,partition);
             long required=NativeVolumes.MinimumDiskFreeBytes(mib);
+            var mbr=new GptEnvelope(layout).Leading;
+            long lastLba=layout.DiskBytes/sector-1;
+            Require(System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(mbr[458..])==lastLba &&
+                (lastLba>=1024*255*63?mbr[451..454].SequenceEqual(new byte[]{255,255,255}):
+                (((mbr[453]+(mbr[452]&192)*4)*255+mbr[451])*63+(mbr[452]&63)-1)==lastLba),
+                "protective MBR uses exact LBA length and saturates CHS only when necessary");
             if(new DriveInfo(root[..3]).AvailableFreeSpace>=required)
                 NativeVolumes.PreviewDisk(path,mib,sector);
             else
@@ -52,13 +60,15 @@ internal static partial class Suite
                 SessionId=id,SourceKind="image",SourceName=Path.GetFileName(seed),VolumeId=r.Volume!.Value,
                 ContainerId=r.ExpectedContainer!.Value,VolumeName="影像",VolumeXid=1,Partition=1,Checkpoint=1,
                 Capacity=partition,ReadOnly=false,WorkspaceName=Path.GetFileName(work),
-                WorkspaceBytes=4096,WorkspaceFreeBytes=1L<<30,NativeTargetName=Path.GetFileName(path),
+                WorkspaceBytes=4096,WorkspaceFreeBytes=Math.Max(usable,1L<<30),NativeTargetName=Path.GetFileName(path),
                 NativeContainerId=Guid.NewGuid(),NativeVolumeId=Guid.NewGuid(),NativeXid=1,NativeGeneration=0,
                 NativeCapacityBytes=usable,NativeFreeBytes=usable,NativeDisk=layout
             };
             Require(NativeVolumes.Ready(r,s) && !NativeVolumes.Ordinary(s) &&
                 !NativeVolumes.HasDiskPublication(s) && !NativeImages.CanDetachAndSave(s),
                 "one-character disk name and fresh drive");
+            Require(!NativeVolumes.Ready(r,s with{WorkspaceFreeBytes=usable-1}),
+                "the reported drive space must fit in the workspace");
             var otherPlan=NativeDiskLayout.New(sector,partition);
             Require(!NativeVolumes.Ready(r,s with{NativeDisk=otherPlan}) &&
                 !NativeVolumes.Same(s,s with{NativeDisk=otherPlan}) &&

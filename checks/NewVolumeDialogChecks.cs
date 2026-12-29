@@ -92,13 +92,13 @@ internal static partial class Program
             if(small)Need(d.Viewport.ScrollableHeight>0 && (bottom?d.Viewport.VerticalOffset>0:
                 d.Viewport.VerticalOffset==0),"short form scroll position");
             Fit();
-            if(bottom || name is "normal" or "four-gib" or "sixteen-gib" or "sixty-four-gib")
+            if(bottom || name is "normal" or "four-gib" or "sixteen-gib" or "sixty-four-gib" or "whole-disk-64")
             {
                 var check=d.Confirm.TranslatePoint(new(),d.Viewport);
                 Need(check.Y>=0 && check.Y+d.Confirm.ActualHeight<=d.Viewport.ViewportHeight+1,
                     "consent stays fully reachable above the fixed footer");
             }
-            if(name is "normal" or "four-gib" or "sixteen-gib" or "sixty-four-gib")
+            if(name is "normal" or "four-gib" or "sixteen-gib" or "sixty-four-gib" or "whole-disk-64")
                 foreach(var path in new[]{d.BasePath,d.WorkspacePath})
                     Need(path.ExtentHeight<=path.ViewportHeight+1 && path.ExtentWidth<=path.ViewportWidth+1 &&
                         path.ViewportHeight>0,"ordinary derived paths are visible without internal scrolling");
@@ -129,7 +129,7 @@ internal static partial class Program
             string whole=Path.ChangeExtension(target,".img");
             d.SetDestination(whole);
             Arm();
-            Need(d.SizeHint.Text.Contains((int)Math.Ceiling(Apfs.Reader.NativeVolumes.MinimumDiskFreeBytes(16)/1048576d)+" MiB") &&
+            Need(d.SpaceCalculation.Text.Contains((int)Math.Ceiling(Apfs.Reader.NativeVolumes.MinimumDiskFreeBytes(16)/1048576d)+" MiB") &&
                 d.DestinationHint.Text.Contains("2 MiB") && d.BasePath.Text==whole+".base.apfs" &&
                 d.WorkspacePath.Text==whole+".apfswork","outer tables included in budget");
             await Render("whole-disk");
@@ -140,11 +140,32 @@ internal static partial class Program
             Arm();
             d.DiskMode.IsChecked=true;
             d.SetDestination(whole);
-            Need(d.Capacity.SelectedItem==null && d.Capacity.Items.Count==Apfs.Reader.NativeVolumes.DiskSizesMiB.Count &&
-                !d.Confirm.IsEnabled && !d.Apply.IsEnabled,"never silently downsize a disk");
+            Need(d.Capacity.SelectedItem?.ToString()=="64 GiB" &&
+                d.Capacity.Items.Count==Apfs.Reader.NativeVolumes.DiskSizesMiB.Count &&
+                d.SpaceCalculation.Text.Contains("77281 MiB") && d.SizeHint.Text.Contains("使用副本") &&
+                d.SpaceCalculation.Text.Contains("底本和成品采用稀疏存储"),"retain the selected capacity and show the GPT budget");
+            Arm();
+            Need(!d.SpaceDetails.IsExpanded && d.SpaceDetails.Visibility==Visibility.Visible &&
+                d.SizeHint.Text.Contains("10.54 GiB") && d.SizeHint.Text.Contains("75.47 GiB") &&
+                !d.SizeHint.Text.Contains("4096") && !d.SizeHint.Text.Contains("MiB") &&
+                AutomationProperties.GetHelpText(d.Capacity)==d.SizeHint.Text,"file and host limits before details");
+            await Render("whole-disk-64");
+            d.SpaceDetails.IsExpanded=true;
+            await Render("whole-disk-detail",small:true,bottom:true);
+            Need(d.Confirm.IsChecked==true && d.Apply.IsEnabled && calls==0 &&
+                d.SpaceCalculation.ActualHeight>20,"revealing the calculation does not change consent or probe paths");
+            d.SpaceDetails.IsExpanded=false;
+            d.Capacity.SelectedIndex=Array.IndexOf(sizes,16384);
+            Need(d.SpaceCalculation.Text.Contains("19461 MiB") && d.SizeHint.Text.Contains("使用副本"),
+                "wide partition includes both outer regions");
+            Arm();
+            d.Capacity.SelectedIndex=Array.IndexOf(sizes,192);
+            Need(d.SpaceCalculation.Text.Contains("成品采用稀疏存储") && !d.SpaceCalculation.Text.Contains("底本和成品"),
+                "only the working disk is sparse at 192 MiB");
+            Arm();
             d.Capacity.SelectedIndex=Array.IndexOf(sizes,4096);
-            Need(d.Capacity.SelectedItem?.ToString()=="4 GiB" && d.SizeHint.Text.Contains("4992 MiB") &&
-                d.SizeHint.Text.Contains("稀疏存储") && d.SizeHint.Text.Contains("172287 × 4096"),
+            Need(d.Capacity.SelectedItem?.ToString()=="4 GiB" && d.SpaceCalculation.Text.Contains("4992 MiB") &&
+                d.SpaceCalculation.Text.Contains("稀疏存储") && d.SpaceCalculation.Text.Contains("172287 × 4096"),
                 "4 GiB partition, sparse starter and both outer regions");
             Arm();
             d.Capacity.SelectedIndex=1;
@@ -158,28 +179,34 @@ internal static partial class Program
                 d.Capacity.SelectedIndex=i;
                 int seed=sizes[i] switch{65536=>128,16384=>64,4096=>32,_=>sizes[i]};
                 Need(d.Capacity.SelectedItem?.ToString()==(sizes[i]<1024?sizes[i]+" MiB":(sizes[i]/1024)+" GiB") &&
-                    d.SizeHint.Text.Contains(pages[i]+" × 4096") && d.SizeHint.Text.Contains("4 KiB") &&
-                    d.SizeHint.Text.Contains((sizes[i]+seed+146+(pages[i]+pages[i]/16+256)/256)+" MiB 可用空间") &&
-                    d.SizeHint.Text.Contains("稀疏存储")==(sizes[i]>=4096),
+                    d.SpaceCalculation.Text.Contains(pages[i]+" × 4096") && d.SpaceCalculation.Text.Contains("4 KiB") &&
+                    d.SpaceCalculation.Text.Contains((sizes[i]+seed+146+(pages[i]+pages[i]/16+256)/256)+" MiB 可用空间") &&
+                    d.SpaceCalculation.Text.Contains("稀疏存储")==(sizes[i]>=4096),
                     "file budget and local disk preflight");
+                long limit=(pages[i]-1)*4096L;
+                long host=Apfs.Reader.NativeVolumes.MinimumFreeBytes(sizes[i]);
+                Need(d.SizeHint.Text.Contains(DriveSpace.Binary(limit)) &&
+                    d.SizeHint.Text.Contains(DriveSpace.Binary(host,required:true)) &&
+                    !d.SizeHint.Text.Contains("4096") && !d.SpaceDetails.IsExpanded,
+                    "advertised file fits after its own filename and PC space rounds up");
                 Arm();
                 if(sizes[i]==4096)
                 {
                     await Render("four-gib");
-                    Need(d.SizeHint.Text.Contains("4990 MiB") && d.SizeHint.Text.Contains("未压缩、未加密"),
+                    Need(d.SpaceCalculation.Text.Contains("4990 MiB") && d.SizeHint.Text.Contains("未压缩、未加密"),
                         "4 GiB advice and complete disk reservation");
                 }
                 if(sizes[i]==16384)
                 {
                     await Render("sixteen-gib");
-                    Need(d.SizeHint.Text.Contains("19459 MiB") && d.SizeHint.Text.Contains("底本和成品采用稀疏存储") &&
-                        d.SizeHint.Text.Contains("未压缩、未加密") && d.SizeHint.Text.Contains($"{690249d/262144:0.##} GiB") &&
+                    Need(d.SpaceCalculation.Text.Contains("19459 MiB") && d.SpaceCalculation.Text.Contains("底本和成品采用稀疏存储") &&
+                        d.SizeHint.Text.Contains("未压缩、未加密") && d.SizeHint.Text.Contains("2.63 GiB") &&
                         d.SizeHint.ActualHeight<=3*d.SizeHint.FontSize*1.5,"16 GiB usable space, sparse image and full stage reservation");
                 }
             }
             await Render("sixty-four-gib");
-            Need(d.SizeHint.Text.Contains("77279 MiB") && d.SizeHint.Text.Contains("底本和成品采用稀疏存储") &&
-                d.SizeHint.Text.Contains("未压缩、未加密") && d.SizeHint.Text.Contains($"{2763303d/262144:0.##} GiB") &&
+            Need(d.SpaceCalculation.Text.Contains("77279 MiB") && d.SpaceCalculation.Text.Contains("底本和成品采用稀疏存储") &&
+                d.SizeHint.Text.Contains("未压缩、未加密") && d.SizeHint.Text.Contains("10.54 GiB") &&
                 d.SizeHint.Text.Contains("使用副本"),"large capacity guidance and full stage reservation");
             d.Letters.SelectedIndex=-1;
             Need(!d.Apply.IsEnabled && d.Confirm.IsChecked==false && !d.Confirm.IsEnabled,"empty letter disarmed");

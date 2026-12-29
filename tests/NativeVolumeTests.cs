@@ -45,7 +45,7 @@ internal static partial class Suite
             "starter allowance is not reused for the working image");
         Require(FreshImageFile.SparseStage(wide) && FreshImageFile.SparseStage(16L<<30) &&
             !FreshImageFile.SparseStage(4L<<30),"qualified sparse stage sizes");
-        Reject<ArgumentException>(()=>NativeVolumes.MinimumDiskFreeBytes(65536),"no 64 GiB GPT drive");
+        Require(NativeVolumes.MinimumDiskFreeBytes(65536)==needed+(2L<<20),"full 64 GiB GPT budget");
         long free=new DriveInfo(root[..3]).AvailableFreeSpace;
         if(free<needed-4096)
             Reject<IOException>(()=>NativeVolumes.Preview(selected,65536),"no large drive without full host space");

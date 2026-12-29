@@ -105,7 +105,7 @@ internal static partial class Suite
                 }
                 Require(ChunkActiveImage.Supports(layout.Length) && NativeVolumes.SizesMiB.Contains(layout.MiB) &&
                     NativeVolumes.MaxFileBytes(layout.MiB)==length+17 &&
-                    !NativeVolumes.DiskSizesMiB.Contains(layout.MiB),"import limit and flat-image drive agree");
+                    NativeVolumes.DiskSizesMiB.Contains(layout.MiB),"import limit matches both image types");
             }
             Require(new FileInfo(path).Length==0,"journal stayed in memory");
             Console.WriteLine($"PASS  wide import and replay SHA-256 {expected} in {watch.Elapsed.TotalSeconds:F2} s");

@@ -10,7 +10,7 @@ public static partial class SetupText
     public static string ImageCapacity => UiLanguage.English ? "Image size" : "镜像容量";
     internal static string DiskDestination =>
         UiLanguage.English ?
-            "Choose a new .img file on a fixed local NTFS drive. The partition table and alignment require 2 MiB extra." :
+            "Use a new .img on a fixed NTFS drive. Allow 2 MiB for the partition table." :
             "选择本机固定 NTFS 盘上的新 .img 文件。分区表和对齐空间另占 2 MiB。";
     public static string ImageDestination =>
         UiLanguage.English ?
@@ -21,6 +21,15 @@ public static partial class SetupText
             "Shorten the filename or path to allow for the .base.apfs suffix." :
             "底本需要追加 .base.apfs 后缀。请缩短文件名或保存路径。";
     internal static string SelectSize => UiLanguage.English ? "Choose the image size." : "选择镜像容量。";
+    public static string CapacityDetails => UiLanguage.English ? "How space is calculated" : "容量计算明细";
+    internal static string FileLimit(string size,string needed) =>
+        UiLanguage.English ?
+            $"One file can use up to {size}. Keep at least {needed} free on this PC." :
+            $"单个文件最大约 {size}。电脑至少需要 {needed} 可用空间。";
+    internal static string RemainingSpace(string size,string needed) =>
+        UiLanguage.English ?
+            $"About {size} left for edits. Keep at least {needed} free on this PC." :
+            $"编辑还可用约 {size}。电脑至少需要 {needed} 可用空间。";
     internal static string SpaceAfter(object? value0,object? value1,object? value2) =>
         UiLanguage.English ?
             $"About {value1} free after {value0} ({value2} × 4,096 bytes)." :
@@ -223,5 +232,5 @@ public static partial class SetupText
     internal static string FolderHint =>
         UiLanguage.English ?
             " Choose a folder without compression or encryption." :
-            " 请选择未启用压缩或加密的文件夹。";
+            " 请选择未压缩、未加密的文件夹。";
 }

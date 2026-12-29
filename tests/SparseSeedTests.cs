@@ -38,7 +38,7 @@ internal static partial class Suite
         if(mib==65536)
         {
             Require(NativeVolumes.SizesMiB.Contains(mib) && ChunkActiveImage.Supports(length) &&
-                FreshImageFile.SparseStage(length) && !NativeVolumes.DiskSizesMiB.Contains(mib) &&
+                FreshImageFile.SparseStage(length) && NativeVolumes.DiskSizesMiB.Contains(mib) &&
                 NativeVolumes.MinimumFreeBytes(mib)==81_032_683_520,"full flat stage and journal budget");
             foreach(long delta in new[]{-4096L,4096L})
                 Reject<InvalidOperationException>(()=>WorkspaceFileGuard.StageSparse(target,length+delta,

@@ -43,7 +43,7 @@ public static partial class SetupText
             "我会保留原件、安全卸载，并避免同时挂载新旧镜像。";
     public static string ConsentExperiment =>
         UiLanguage.English ?
-            "I understand the experimental limits and will keep the original and disconnect safely." :
+            "I understand the limits, will keep the original and disconnect safely." :
             "我了解实验限制，会保留原件并安全卸载。";
     internal static string SourcePath => UiLanguage.English ? "Source image path" : "来源镜像路径";
     public static string BasePath => UiLanguage.English ? "Base image path" : "底本路径";

@@ -81,6 +81,29 @@ internal static partial class Program
                 "failed measurement never uses a partial result");
         }
         finally{create.Close();}
+        var advanced=new NewVolumeDialog(null,NativeVolumes.CapacityBytes,(_,_)=>attempts++);
+        try
+        {
+            advanced.DiskMode.IsChecked=true;
+            advanced.Capacity.SelectedIndex=9;
+            Need(advanced.SizeHint.Text.Contains("10.54 GiB") && advanced.SizeHint.Text.Contains("75.47 GiB") &&
+                advanced.SizeHint.Text.Contains("Use copies") && !advanced.SizeHint.Text.Contains("bytes") &&
+                advanced.SpaceCalculation.Text.Contains("77281 MiB") && !advanced.SpaceDetails.IsExpanded &&
+                advanced.SpaceDetails.Header as string=="How space is calculated","visible limits and optional math");
+            await Render(advanced,advanced.Viewport,advanced.Apply,"disk-capacity",596,640);
+            var consent=advanced.Confirm.TranslatePoint(new(),advanced.Viewport);
+            Need(consent.Y>=0 && consent.Y+advanced.Confirm.ActualHeight<=advanced.Viewport.ViewportHeight+1,
+                "the confirmation fits above the footer at the ordinary window size");
+            Need(advanced.JournalCaption.ActualHeight<=advanced.OriginCaption.ActualHeight+1,
+                "workspace label fits without a mid-word line break");
+            advanced.SpaceDetails.IsExpanded=true;
+            await Render(advanced,advanced.Viewport,advanced.Apply,"disk-capacity-detail",412,360,true);
+            advanced.Capacity.SelectedIndex=0;
+            Need(advanced.SizeHint.Text.Contains("540 KiB") && !advanced.SizeHint.Text.Contains("Use copies") &&
+                !advanced.SpaceCalculation.Text.Contains("77281 MiB") && !advanced.Apply.IsEnabled,
+                "small profile clears all wide figures without granting approval");
+        }
+        finally{advanced.Close();}
         var resume=new NewVolumeDialog(null,NativeVolumes.CapacityBytes,(_,_)=>attempts++,simple:true);
         try
         {

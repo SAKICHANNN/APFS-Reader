@@ -401,16 +401,21 @@ against independently specified limits on all six layouts.
 | 16 GiB | 2,827,255,808 bytes | 20,404,035,584 bytes |
 | 64 GiB | 11,318,484,992 bytes | 81,032,683,520 bytes |
 
-The 64 GiB size is experimental and applies only to a new flat image
-on local NTFS. It uses 2,763,303 payload pages per slot and 22 bits for
-each retained slot length in the history receipt. The image writer
-never opens a physical disk for editing.
+The experimental 64 GiB layout uses 2,763,303 payload pages per slot.
+A flat image uses 22 bits for each retained slot length in the history
+receipt. The writer only creates new images on local NTFS.
 
-The experimental 4 GiB GPT option uses the same APFS file limits as
-the flat 4 GiB image. It adds 1 MiB at each end for a disk file of
-4,297,064,448 bytes and a minimum host budget of 5,233,504,256 bytes.
-A sparse starter keeps its own allocation limit. The final image is
-charged in full. The two headers and both partition arrays follow
+The GPT disk option adds 1 MiB at each end. It has the same APFS file
+limits. These larger profiles are experimental.
+
+| APFS partition | Disk file length in bytes | Minimum free bytes on the PC |
+| --- | ---: | ---: |
+| 4 GiB | 4,297,064,448 | 5,233,504,256 |
+| 16 GiB | 17,181,966,336 | 20,406,132,736 |
+| 64 GiB | 68,721,573,888 | 81,034,780,672 |
+
+The budget includes the full disk length and the sparse starter's
+allocation limit. The two headers and both partition arrays follow
 [UEFI 2.11, chapter 5](https://uefi.org/specs/UEFI/2.11/05_GUID_Partition_Table_Format.html).
 Both 512-byte and 4096-byte sectors are supported. The reader checks
 all bytes outside the partition, including alignment space, and verifies
@@ -455,7 +460,7 @@ compared SHA-256 covers every logical byte, including the zero-filled tail.
 | --- | --- | --- |
 | 4 GiB | 32 MiB | Yes |
 | 16 GiB | 64 MiB | Yes |
-| 64 GiB | 128 MiB | Experimental flat image |
+| 64 GiB | 128 MiB | Experimental flat and GPT images |
 
 These bounds apply to the starter alone. A writable drive still checks for
 space for the full image and a journal. The logical size of a [sparse file](https://learn.microsoft.com/en-us/windows/win32/fileio/sparse-files)

@@ -34,8 +34,9 @@ versions and verification. Use copies and keep your originals. See the
 [exact limits and test coverage](docs/Architecture.md#large-files-across-checkpoints).
 
 If another tool needs a partition table, choose **Include partition table
-(.img)** in the advanced drive setup. The experimental 4 GiB partition
-fits a file just under 673 MiB. Keep the receipt for the entire image.
+(.img)** in the advanced drive setup. It adds 2 MiB and has the same
+file limits as a plain APFS image. The 4, 16 and 64 GiB disk options are
+experimental. Keep the receipt for the entire image.
 
 ### Open as a folder
 

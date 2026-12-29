@@ -170,8 +170,46 @@ public partial class NewVolumeDialog:Window
         catch(EncoderFallbackException){return false;}
     }
 
-    static string Usable(long bytes)=>bytes>=1L<<30?$"{bytes/(double)(1L<<30):0.##} GiB":
-        bytes>=1L<<20?$"{bytes/(double)(1L<<20):0.##} MiB":$"{bytes/1024} KiB";
+    string? SparseHint(int mib)
+    {
+        if(SavingDisk && mib>=192)
+            return (mib>=4096?SetupText.BaseAndFinal:SetupText.FinalOnly)+SetupText.Sparse;
+        if(mib is 16384 or 65536)
+            return (Continuing?SetupText.FinalOnly:SetupText.BaseAndFinal)+SetupText.Sparse;
+        return mib==4096 && !Continuing?SetupText.SparseBase:null;
+    }
+
+    void ShowSpace(SizeChoice? size)
+    {
+        if(simple || size==null)
+        {
+            SizeHint.Text=simple?SpaceSummary(size):SetupText.SelectSize;
+            SpaceDetails.Visibility=Visibility.Collapsed;
+            SpaceDetails.IsExpanded=false;
+            SpaceCalculation.Text="";
+        }
+        else
+        {
+            // File and folder names consume one page each. The empty drive
+            // must fit the first filename as well as the advertised payload.
+            long needed=RequiredSpace(size.MiB);
+            string minimum=DriveSpace.Binary(needed,required:true);
+            string? sparse=SparseHint(size.MiB);
+            bool experimental=size.MiB==65536 || SavingDisk && size.MiB>=4096;
+            SizeHint.Text=(ResumePlan is {} plan?
+                SetupText.RemainingSpace(DriveSpace.Binary(plan.RemainingBytes),minimum):
+                SetupText.FileLimit(DriveSpace.Binary(size.Bytes-4096),minimum))+
+                (sparse!=null?"\n"+SetupText.FolderHint.TrimStart():"")+(experimental?SetupText.LargeImageHint:"");
+            SpaceCalculation.Text=(ResumePlan is {} source?
+                SetupText.SpaceAfter(Continuing?SetupText.Continuation:SetupText.Import,
+                    DriveSpace.Binary(source.RemainingBytes),source.RemainingBytes/4096):
+                SetupText.Usable(DriveSpace.Binary(size.Bytes),size.Bytes/4096))+
+                SetupText.EntryCost+SetupText.Required(Math.Ceiling(needed/(1024d*1024)))+
+                (sparse??SetupText.Growth);
+            SpaceDetails.Visibility=Visibility.Visible;
+        }
+        AutomationProperties.SetHelpText(Capacity,SizeHint.Text);
+    }
 
     void ValidateFields()
     {
@@ -179,14 +217,7 @@ public partial class NewVolumeDialog:Window
         selection=null;
         string path=FullPath.Text,label=LabelInput.Text;
         var size=Capacity.SelectedItem as SizeChoice;
-        SizeHint.Text=simple?SpaceSummary(size):size==null?SetupText.SelectSize:
-            (ResumePlan is {} source?SetupText.SpaceAfter((Continuing?SetupText.Continuation:SetupText.Import),Usable(source.RemainingBytes),source.RemainingBytes/4096):
-                SetupText.Usable(Usable(size.Bytes),size.Bytes/4096))+
-            SetupText.EntryCost+
-            SetupText.Required(Math.Ceiling(RequiredSpace(size.MiB)/(1024d*1024)))+
-            (size.MiB is 16384 or 65536?(Continuing?SetupText.FinalOnly:SetupText.BaseAndFinal)+SetupText.Sparse:
-             size.MiB==4096 && !Continuing?SetupText.SparseBase:
-                SetupText.Growth)+(size.MiB==65536?SetupText.LargeImageHint:"");
+        ShowSpace(size);
         string? error=null;
         if(path.Length!=0)
         {
