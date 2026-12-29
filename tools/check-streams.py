@@ -32,7 +32,7 @@ def run(*args, code=0, error=None):
     return result.stdout.decode("utf-8")
 
 
-help_text = run("help")
+help_text = run("help", "--lang", "zh")
 assert all(word in help_text for word in (flag, "AFP_Resource", "默认关闭", "压缩文件", "apfs copy"))
 for command in ("tree", "stat", "hash", "copy", "verify-local", "diff", "check"):
     assert not run(command, flag, code=2, error="未知或不适用的选项 "+flag)

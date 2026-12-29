@@ -203,6 +203,7 @@ def main():
         test("map-budget")
         test("access-transition")
         test("volume-choice")
+        python("check-help",exe)
         check("offline-start","--offline-start")
         if args.profile=="build":
             test("sample")

@@ -35,6 +35,7 @@ internal static partial class Program
     {
         if(DriveController.IsWorker(args))return await DriveController.RunWorkerAsync(args);
         Console.OutputEncoding=new UTF8Encoding(false);
+        if(CommandHelp.TryRun(args) is int helpResult)return helpResult;
         Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;Stop.Cancel();};
         var exit=new HelperExitCli(message=>Console.Error.WriteLine(Safe(message)));
         var indexDevice=new IndexDeviceCommand();
@@ -48,7 +49,6 @@ internal static partial class Program
         try
         {
             opt=new(args);
-            if(opt.Command=="help"){Options.Usage();return 0;}
             if(opt.Command is "create-image" or "save-image")return ImageCommand();
             if(opt.Command is "attach" or "drives" or "detach" or "new-drive" or "resume-drive" or "continue-drive")return await DriveCommand();
             if(opt.Command=="workspace-recover")return RecoverWorkspace();

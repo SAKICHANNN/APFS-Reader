@@ -7,183 +7,6 @@ namespace Apfs.Cli;
 
 internal sealed class Options
 {
-    static string Help=>$"""
-    APFS Reader    Windows x64
-    只读访问 APFS 设备与镜像。支持的来源可用独立的本地工作区保存编辑。
-
-    apfs list [--json]
-    apfs check [--json]
-    apfs inspect --image FILE [--snapshots] [--json]
-    apfs image-check --image FILE [--expected SHA256] [--logical SHA256] [--json]
-    apfs image-check --image FIRST.dmg --segment SECOND.dmgpart [--segment NEXT.dmgpart ...]
-    apfs create-image --to NEW.apfs --size-mib N [--label NAME] [--json] [--quiet]
-    apfs new-drive --to NEW.apfs --size-mib N --drive T [--label NAME] [--json] [--quiet]
-    apfs new-drive --disk-image --to NEW.img --size-mib N --drive T [--sector-size 512|4096] [--label NAME]
-    apfs continue-drive --image PREVIOUS.apfs --expected SHA256 [--history-key KEY] --to NEW.apfs --drive T [--json] [--quiet]
-    apfs resume-drive --image PREVIOUS.apfs --expected SHA256 --to NEW.apfs --drive T [--json] [--quiet]
-    apfs resume-drive --disk-image --image PREVIOUS.img --expected DISK_SHA256 --to NEW.img --drive T
-    apfs save-image --image SOURCE.apfs --workspace EXISTING.apfswork --to NEW.apfs
-                    [--size-mib N] [--expected-workspace SHA256] [--json] [--quiet]
-    apfs space --image FILE [--within-budget] [--json]
-    apfs tree --image FILE [--path PATH] [--recursive] [--find TEXT]
-    apfs stat --image FILE [--path PATH] [--limit N] [--json]
-    apfs tags --image FILE --path PATH [--allow-partial] [--json]
-    apfs index --image FILE --to DIR [--json]
-    apfs index-device --device UUID --volume UUID --to NEW.apfsidx [--expected-partition SHA256] [--json] [--quiet]
-    apfs browse --index FILE [--expected SHA256] [--path PATH] [--recursive] [--find TEXT] [--kind images] [--limit N]
-    apfs diff --image FILE (--from-checkpoint N | --from-snapshot N | --from-volume) [--rows all] [--find TEXT] [--report DIR]
-    apfs diff --image FILE --from-checkpoint N --hash-pair PATH [--allow-partial]
-    apfs hash --image FILE --path PATH [--attribute NAME] [--expected SHA256]
-    apfs verify --image FILE --path DIR --manifest LIST [--expected SHA256] [--preview | --repeat] [--report DIR]
-    apfs verify-local --image FILE --path PATH --local FILE_OR_DIR [--read [--repeat]] [--rows all] [--report DIR]
-    apfs verify-local --image FILE --path PATH --local FILE_OR_DIR --read --save missing|different|both --to DIR [--attributes]
-    apfs candidates --image FILE --path DIR --manifest LIST [--items 2,5-8] [--preview] [--report DIR]
-    apfs candidates --image FILE --path DIR --manifest LIST --read --expected SHA256 --allow-partial [--items 2,5-8] [--to DIR]
-    apfs copy --image FILE --path PATH --to DIR [--attributes] [--against BATCH [--expected SHA256]]
-    apfs compare --image FILE --path PATH --against BATCH [--expected SHA256] [--attributes]
-    apfs audit --folder DIR [--expected SHA256]
-    apfs coverage --against DIR [--expected SHA256] ... [--baseline N] [--read [--repeat] [--all-copies]] [--rows all] [--report DIR] [--json]
-    apfs mount --image FILE [--drive R] [--resource-streams]
-    apfs mount --demo --drive R --from-checkpoint 16 --reference-drive S --allow-partial [--resource-streams]
-    apfs attach (--demo | --image FILE [--segment FILE ...] | --device UUID) [--drive R] [--json]
-    apfs attach (--image FILE | --device UUID) --volume-name NAME [--drive R] [--json]
-                [--partition N] [--volume UUID] [--checkpoint XID] [--snapshot XID]
-                [--allow-partial] [--resource-streams] [--check-space]
-    apfs attach (--demo | --image FILE) (--create-workspace NEW.apfswork | --workspace EXISTING.apfswork)
-                [--drive T] [--partition N] [--volume UUID] [--json]
-    apfs attach --device UUID --volume UUID --partition-index FILE.apfsidx --expected-index SHA256
-                (--create-workspace NEW.apfswork | --workspace PREV.apfswork --expected-workspace SHA256)
-                [--drive T] [--json] [--quiet]
-    apfs attach --device UUID --volume UUID --partition-index FILE.apfsidx
-                --workspace PREV.apfswork --device-receipt CODE [--drive T] [--json] [--quiet]
-    apfs recover-device --device UUID --volume UUID --partition-index FILE.apfsidx --expected-index SHA256
-                        --workspace PREV.apfswork (--preview [--to NEW.apfswork] |
-                        --to NEW.apfswork --expected-workspace SHA256) [--json] [--quiet]
-    apfs workspace-check (--demo | --image FILE) --workspace EXISTING.apfswork [--workspace-digest] [--json]
-    apfs workspace-compact (--demo | --image FILE) --workspace EXISTING.apfswork --to NEW.apfswork [--json]
-    apfs workspace-recover (--demo | --image FILE) --workspace EXISTING.apfswork --to NEW.apfswork
-                           [--preview | --expected-workspace SHA256] [--json]
-    apfs drives [--json]
-    apfs detach --drive R [--session UUID] [--json]
-    apfs detach --drive R --session UUID --save-image NEW.apfs [--size-mib N] [--json]
-
-    --demo                     使用随附的合成示例
-    --image FILE               本机原始镜像、DMG、sparseimage 文件或 .sparsebundle 文件夹
-    --device ID                用 list 列出的分区 UUID 代替 --image。会请求 UAC
-    --partition N              选择镜像中的第几个 APFS 分区，从 1 开始
-    --checkpoint XID           指定容器检查点
-    --volume UUID              选择 APFS 卷
-    --snapshot XID             选择 APFS 具名快照对应的版本号
-    --check-space             在列目录、核对、复制或挂载前核对分配位图，排除有冲突的数据流
-    --within-budget           仅用于 space 提示可限额核对的大卷，按实际所需位图计算，仍限 512 MiB
-    --allow-partial            明确接受历史检查点或索引缺损风险
-    --attribute NAME           计算指定的 Mac 扩展属性的摘要
-    --attributes               另存其他 Mac 扩展属性，可能包含个人信息
-    --resource-streams         用于 mount 或 attach，以只读命名流 AFP_Resource 提供独立资源分支，默认关闭
-    --json                     用 JSON 行输出，进度和警告发送至标准错误
-    --quiet                    不显示过程信息
-
-    copy 和 compare 可重复使用 --path。路径从卷根开始，/ 代表全部。
-    --path-mode auto（默认）按 Windows 显示路径查找，忽略大小写，遇到原名冲突时停止。
-    --path-mode virtual 精确匹配 tree 或 browse 的 JSON 字段 path，分隔符可用 \ 或 /。
-    --path-mode original 精确匹配 originalPath，只有 / 是分隔符，\ 是原名字符。请使用 JSON 解码后的值。
-    两种精确模式都区分大小写及 Unicode 拼写。一次命令的所有 --path 或 diff --hash-pair 共用同一模式。
-    diff 比较同卷目录字段。--from-checkpoint 可与 --from-snapshot 合用，未指定检查点时沿用当前检查点。
-    --from-volume 从快照对照本检查点的普通卷。--rows 可选 all、attention、reference、current、fields、issues。
-    默认仅汇总。--find 检索两个版本的显示路径或原名。--report 始终保存全部路径，请保护隐私。
-    --hash-pair 指定当前版的一个文件路径，按原名匹配对照版，对两侧正文各读两遍，不含扩展属性。
-    读取历史或受限目录须加 --allow-partial。仅一侧列出不能证明删除。两次复读不能证明历史数据未变。
-    verify 从所选目录按 APFS 原始路径核对 SHA256SUMS 或迁移 JSON 中列出的文件正文。
-    verify-local 核对已有的普通副本。文件需指定对应文件，目录需指定对应目录，按 Windows 显示名逐层匹配。
-    默认只预检。--read 对照两端正文，--repeat 两边各读两遍。历史或受限目录读正文需 --allow-partial。
-    --rows 可选 issues（默认）、all、different、summary。--report 始终保存本次完整范围。
-    不检查本地多余文件，不核对资源分支和扩展属性。正文相符不能证明过去的原件完整。
-    --save 将缺少、大小或正文不同的 APFS 文件另存到本地副本之外的新批次。保留原核对结果和退出码。
-    只另存符合条件的普通文件。资源分支会一并保存，可用 --attributes 加上其他扩展属性。
-    --expected 指清单本身的 SHA-256。--preview 只检查路径和已知大小，不读取文件内容。
-    默认读取一遍，--repeat 复读一遍。历史或部分目录实际核对需要 --allow-partial。
-    --report 在独立的本地位置新建含路径与摘要的 JSONL 报告。请注意保护隐私。
-    candidates 对照迁移 JSON 里的未定位项，默认只预检。--items 用清单原编号，起始为 1。
-    --read 需可信清单指纹和 --allow-partial。读取两次，只有都与清单相符才能另存。
-    --to 另存到独立批次。只确认文件正文，不还原原始路径。返回码 3 仍表示目录有缺口。
-    compare 仅核对旧批次与本次选择。copy --against 只把未匹配的项目另存到新批次。
-    --against 要求同一卷版本和快照，可按优先次序重复至多 16 次。
-    旧记录摘要可选，写在对应的 --against 后。例如 --against A --expected HASH_A --against B。
-    每项采用首个与来源一致的副本。其后的重复项不复读。请保留所有旧批次。
-    copy 自动保留独立资源分支，附加数据与正文分别保存，映射见核对记录。
-    audit 只读复核已导出的批次。--expected 可传入当时单独保存的核对记录摘要。
-    coverage 离线检查 1 到 16 批记录中列出的路径，不连接原盘。--expected 写在对应的 --against 后。
-    默认取并集。--baseline N 仅检查第 N 批列出的路径，从 1 开始，仍按指定顺序选用副本。
-    默认只读记录。--read 核对到首份合格副本，--all-copies 检查所有无冲突的合格候选，--repeat 每份正文读两遍。
-    --rows 可选 issues（默认）、all、summary。--report 在全部批次之外新建逐项报告，包含路径和摘要。
-    退出码 3 表示尚未全面核对或仍有警告，4 表示记录冲突、副本差异或核对停止。
-    check 不提权、不挂载，仅检查随附的示例、读取助手、解码器和本机依赖。
-    分段 DMG 请以 --image 指定第一段，之后按段号依次用 --segment 指定所有其余段。合计至多 64 段。
-    image-check 读取全部选定文件或稀疏包成员，再按需还原并遍历每个逻辑扇区。
-    continue-drive 以独立保存的 SHA-256 复核来源，在新文件接续本程序生成的 {NativeSizes} MiB 卷。
-    检查点从 8 起还需 --history-key，使用上次成功卸载后单独保存的 208 字符接续凭据。检查点 2 至 7 不使用凭据。
-    新旧文件共享卷标识，请勿同时挂载。请保留原件和新工作区，安全卸载后再使用新文件。
-    resume-drive 用上次卸载时另行保存的完整镜像 SHA-256 核对本程序的成品，再向新卷导入最新版本。
-    保留旧镜像，沿用容量和卷标。只接收已提交改动的受支持卷，旧的检查点历史不迁入新卷。
-    resume-drive --disk-image 需要上次卸载后独立保存的整盘 SHA-256。新整盘沿用扇区大小和分区容量。
-    new-drive --disk-image 将一个新分区保存在新的本机 .img 文件中。分区容量可选 {DiskSizes} MiB。
-        默认 512 字节扇区。完整文件比分区多 2 MiB。不会打开物理盘进行写入。
-    new-drive 新建实验性可写盘符，支持 {NativeSizes} MiB 的本地新镜像。请选择固定 NTFS 上的新路径。
-    应用刷新时回读 APFS 检查点，关闭文件后使用 detach 安全卸载才生成指定镜像。请保留同目录下的
-    .base.apfs 底本和 .apfswork 日志。仅支持普通文件和文件夹，测试请用副本，不能直接写入物理盘。
-    六个轮换区域保留最近版本，可能含已删除的内容。每项需 4 KiB，各文件按 4 KiB 进位，盘符显示净预算。
-    create-image 创建空白 APFS 单卷镜像，默认卷标为 APFS。--size-mib 可选 {Sizes}，单位为 MiB。
-    save-image 仅支持本程序创建的标准卷。请先卸载工作区，再将最新已提交的普通文件和文件夹另存为独立镜像。
-    未指定容量时沿用原镜像大小。--expected-workspace 核对整个 .apfswork 文件的 SHA-256。
-    若底本是多次提交的可写卷成品，须提供工作区摘要。只复制当前版本，另存为独立新卷，无需接续凭据。
-    新镜像会重新生成容器和卷 UUID、文件编号及根目录时间，Windows 归档标记不保留。
-    两个命令均须使用本机绝对路径，只新建 .apfs 文件，不覆盖已有文件。保留源镜像和改动文件，不写入物理盘。
-    index 另存整个已打开的目录清单。包含文件名，不包含文件正文。只在独立位置保存。
-    index-device 只读核对整个物理分区两遍，可能耗时较长。--expected-partition 核对整个分区的 SHA-256。
-    请在另一块固定 NTFS 磁盘上指定新 .apfsidx 的绝对路径，另行保管索引摘要。索引不能代替备份。
-    stat 查看四种原始时间、Unix 属性及同一文件对象的可见路径。默认最多列 250 条。
-    tags 只查看一个文件或文件夹自身的 Finder 标签。历史或受限目录读取标签需 --allow-partial。
-    仅比对两遍标签原文，不读文件正文。色码来自属性记录，可能与 Finder 当前显示不同。
-    browse 离线浏览 .apfsindex，不接入原盘。--find 会在所选目录和子目录中搜索。
-    --kind 可选 all / images / videos / audio / documents / files / folders / issues / aliases / gaps / conflicts。
-    --limit 默认列出前 250 条，0 只看摘要。条数限制不影响总数。图片和视频仅按后缀识别。
-    --expected 比对单文件、按段号拼接的全部原文件或稀疏包成员摘要。--logical 比对含填零的逻辑扇区。
-    仅凭稀疏包目录无法区分空白和此前丢失的分片。请用可信的原始镜像 SHA-256 核对 --logical。
-    list 仅查 Windows 设备清单，未开放的 APFS 分区只列编号和原因，不提供 --device 参数。
-    inspect 列出可用空间和核对预算。space 按选定卷对照容器位图、已知索引引用和文件区段。
-    space 及 --check-space 最多额外读取 512 MiB 管理数据，另有来源稳定性检查。
-    空间结果只适用于本次视图。核对没有完成时，--check-space 会阻止后续动作。
-    attach 在当前 Windows 登录会话中启动独立挂载，默认只读。成功后可以关闭命令窗口。
-    --create-workspace 在本机固定 NTFS 盘上新建改动文件。请给出完整路径，已有文件不会被覆盖。
-    --workspace 打开之前保存的改动文件。示例或单个平面镜像的当前卷每次都会重读完整原镜像。
-    设备工作区为实验功能。需先用 index-device 生成索引，提供当时独立保存的 --expected-index 摘要。
-    索引及日志须位于与源盘独立的本机固定 NTFS 盘上。使用未更改的当前卷，不能同时从别处写入来源。
-    设备仅按访问位置复核，不会再次双读整个分区。编辑只存入工作区，Windows 盘符显示本地可用空间。
-    保留源盘、索引、改动文件和独立摘要。卸载设备工作区必须指定 --session，重开需要本次卸载的工作区摘要。
-    继续编辑时可用上次卸载的 --device-receipt 一次提供两项摘要。请单独保存最新回执，注意命令行历史。
-    回执无法证明来源或排除回退。仍须选择原分区与卷，重开时核对索引及日志，不能与手填摘要混用。
-    recover-device --preview 只读预览设备工作区。原工作区完整摘要包含未提交尾部，无法排除旧版本回退。
-    另存时用 --expected-workspace 提供此次预览的原件摘要，用 --to 指定新工作区。仅保留完整提交。
-    保留原件，复核后再用副本及副本摘要重开。预览、另存均不挂载，不修改原件。
-    卸载工作区后，workspace-check 核对当前提交和所有有效数据块，估算另存大小。
-    加 --workspace-digest 会读取完整日志并报告当前 SHA-256，不能证明日志未回退。优先使用独立保存的卸载回执。
-    workspace-compact 将当前版本另存到全新的改动文件，并逐块核验。原文件保留，新文件仍需要原镜像。
-    workspace-recover 仅处理末尾有可识别未提交记录的离线工作区。--preview 完整读回检查并列出可恢复的部分，
-    不创建文件。执行时可用 --expected-workspace 核对含尾部的原件 SHA-256。副本保留历史，可能缺少最后的编辑。
-    drives 列出本程序可核实的后台挂载。卸载前请先关闭正在使用该盘的文件，并确认复制已完成。
-    --save-image 会先检查目标，再卸载指定会话并核对最终改动。仅适用于本程序创建的标准新卷。
-    另存失败时盘符可能已卸载，请保留原镜像和工作区。可使用 save-image 单独重试。
-    detach 只卸载本程序的后台盘符。脚本请传入 attach 返回的 --session UUID，避免盘符复用时卸载其他会话。
-    卸载盘符后，请按 Windows 提示安全移除外接设备。
-    mount 只在该进程存活时保持挂载。按 Enter 或 Ctrl+C 卸载。
-    双盘模式用 --reference-drive 指定对照盘符，对照版本选法与 diff 相同，两个只读盘成组卸载。
-    --resource-streams 对两个盘符同时生效。仅显示可读普通文件的独立可读分支，压缩文件只提供正文。
-    复制工具或目标文件系统可能不保留命名流。需要单独保存并核对资源分支时，请使用 apfs copy。
-    历史或受限版本需要 --allow-partial。--check-space 仅适用于单盘挂载。
-    此工具不修复、不写入源分区，也不跟随卷内的符号链接。
-    WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos
-    https://github.com/winfsp/winfsp
-    """;
     readonly Dictionary<string,string> values=new(StringComparer.Ordinal);
     public List<string> Paths {get;}=[];
     public List<string> Segments {get;}=[];
@@ -196,15 +19,11 @@ internal sealed class Options
     public bool Quiet=>Has("quiet");
     public bool Accept=>Has("allow-partial");
     public PathMode LookupMode {get;}
-    static string DiskSizes=>string.Join("、",NativeVolumes.DiskSizesMiB);
     static string NativeSizes=>string.Join("、",NativeVolumes.SizesMiB);
     static string Sizes=>string.Join("、",NativeImages.SizesMiB);
-    public static void Usage()=>Console.WriteLine(Help);
-    public Options(string[] args)
+    internal static HashSet<string> Allowed(string command,out bool writingImage,out bool maintenance)
     {
-        Command=args.Length==0?"help":args[0];
-        if(Command is "help" or "--help" or "-h"){Command="help";return;}
-        var commandOptions=Command switch
+        var commandOptions=command switch
         {
             "list" or "check" or "drives"=>"",
             "detach"=>"drive session save-image size-mib",
@@ -241,16 +60,24 @@ internal sealed class Options
         };
         var allowed=new HashSet<string>(("quiet json "+commandOptions).Split(' ',StringSplitOptions.RemoveEmptyEntries));
         if(allowed.Contains("path") || allowed.Contains("hash-pair"))allowed.Add("path-mode");
-        bool writingImage=Command is "create-image" or "save-image" or "new-drive" or "resume-drive" or "continue-drive";
-        if(!writingImage && Command is not ("list" or "audit" or "coverage" or "check" or "image-check" or "index-device" or "recover-device" or "browse" or "drives" or "detach"))
+        writingImage=command is "create-image" or "save-image" or "new-drive" or "resume-drive" or "continue-drive";
+        if(!writingImage && command is not ("list" or "audit" or "coverage" or "check" or "image-check" or "index-device" or "recover-device" or "browse" or "drives" or "detach"))
         {
             allowed.UnionWith("device image demo partition checkpoint volume".Split(' '));
-            if(Command!="inspect")allowed.Add("snapshot");
-            if(Command is not ("inspect" or "space" or "diff"))allowed.Add("check-space");
+            if(command!="inspect")allowed.Add("snapshot");
+            if(command is not ("inspect" or "space" or "diff"))allowed.Add("check-space");
         }
         if(!writingImage && allowed.Contains("image"))allowed.Add("segment");
-        bool maintenance=Command is "workspace-check" or "workspace-compact" or "workspace-recover";
+        maintenance=command is "workspace-check" or "workspace-compact" or "workspace-recover";
         if(maintenance)allowed.ExceptWith(["device","snapshot","segment","check-space"]);
+        return allowed;
+    }
+
+    public Options(string[] args)
+    {
+        if(args.Length==0)throw new ArgumentException("Missing command.",nameof(args));
+        Command=args[0];
+        var allowed=Allowed(Command,out var writingImage,out var maintenance);
         string? beforeFolder=null;
         for(int i=1;i<args.Length;i++)
         {

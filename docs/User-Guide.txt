@@ -150,7 +150,16 @@ check installed components without mounting a drive.
     .\apfs.exe inspect --demo --json
     .\apfs.exe tree --demo --json
     .\apfs.exe stat --demo --json
-    .\apfs.exe help
+    .\apfs.exe help start --lang en
+    .\apfs.exe help copy --lang en
+    .\apfs.exe help --lang en
+
+Run apfs.exe without arguments for a short introduction. Use help followed
+by a command name, or put --help after the command. For example, both
+"apfs help attach" and "apfs attach --help" show instructions without
+starting a drive. Help uses English or Chinese according to your Windows
+display language. Add --lang en or --lang zh to select a help language.
+The flag only affects help. Command names and JSON keys stay the same.
 
 For a catalog you already saved, substitute its actual local path.
 
