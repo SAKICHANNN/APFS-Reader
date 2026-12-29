@@ -30,12 +30,27 @@ internal static partial class Suite
             readonly List<byte[]> pages=[];
             readonly byte[]?[] templates=new byte[17][];
             readonly HashSet<byte[]> shared=[];
+            // A dense test varies the first eight bytes of each logical
+            // page. Retain its complete framing, digest and counter when
+            // every other byte matches the stored, immutable template.
+            const int Prefix=16+36+8;
+            bool frozen;
             internal bool FailWrite;
+            public override bool CanWrite=>!frozen && base.CanWrite;
+            internal MemoryLog FreezeTo(string path)
+            {
+                var next=new MemoryLog(path){frozen=true};
+                next.pages.AddRange(pages);
+                templates.CopyTo(next.templates,0);
+                next.shared.UnionWith(shared);
+                return next;
+            }
             public override long Length=>4096L*pages.Count;
             public override long Position {get;set;}
             public override void Flush(bool flushToDisk){}
             public override void Write(ReadOnlySpan<byte> bytes)
             {
+                if(frozen)throw new InvalidOperationException("Frozen journal");
                 if(FailWrite)throw new IOException("simulated log write failure");
                 Require(Position==Length && bytes.Length%4096==0,"append aligned test records");
                 bool record=bytes.StartsWith("BLOCK001"u8);
@@ -49,6 +64,11 @@ internal static partial class Suite
                     {
                         Require(BinaryPrimitives.ReadInt64LittleEndian(page[8..])==Position,"log address");
                         pages.Add(repeated);
+                    }
+                    else if(index==0 && repeated!=null && page[Prefix..].SequenceEqual(repeated.AsSpan(Prefix)))
+                    {
+                        Require(BinaryPrimitives.ReadInt64LittleEndian(page[8..])==Position,"saved prefix address");
+                        pages.Add(page[..Prefix].ToArray());
                     }
                     else
                     {
@@ -71,6 +91,7 @@ internal static partial class Suite
                 while(!buffer.IsEmpty && Position<Length)
                 {
                     var page=pages[(int)(Position/4096)];
+                    if(page.Length==Prefix)templates[0]!.AsSpan(Prefix).CopyTo(buffer[Prefix..]);
                     page.CopyTo(buffer);
                     if(shared.Contains(page))BinaryPrimitives.WriteInt64LittleEndian(buffer[8..],Position);
                     buffer=buffer[4096..];Position+=4096;

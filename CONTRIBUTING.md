@@ -89,6 +89,31 @@ a sparse write past 16 GiB, replay and a nearly full 32 MiB manifest.
 The test uses the installed WinFsp interface without attaching a volume.
 Its backing stream shares repeated pages in memory.
 
+### Full local file transfer
+
+Run `local-dense` for a continuous transfer through the managed WinFsp
+callbacks. Start in a fresh PowerShell window at the checkout root.
+Allow several GiB of free memory and several minutes. The test creates
+a small private starter under `artifacts/scratch` on NTFS.
+
+```powershell
+$env:APFS_BUILD_OFFLINE = "1"
+$env:APFS_LAB_CHECKOUT = (Get-Location).Path
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe local-dense
+```
+
+The test writes 34,359,734,272 bytes in 64 MiB requests with a shorter
+last request. It refuses a one-byte overrun and reopens the complete
+journal from a separate read-only stream. Each 64 KiB page starts with
+its file offset. The test compares every byte and SHA-256, then checks
+the APFS catalog, allocation accounting and data in a fitted 64 GiB
+image. Repeated bytes share memory only after an exact comparison.
+
+These are managed callback and image checks. They skip drive attachment,
+physical allocation and hardware flush timing.
+
+### Large transaction import
+
 For a separate large import check, run the following after a Release build
 from the checkout root in a fresh PowerShell session. It requires a fixed
 NTFS checkout. Allow a few GiB of available RAM.

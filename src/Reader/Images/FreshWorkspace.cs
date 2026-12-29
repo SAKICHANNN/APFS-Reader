@@ -46,7 +46,8 @@ internal static class FreshWorkspace
             cancel.ThrowIfCancellationRequested();
             if(tree.Failed || tree.Generation!=generation || tree.StoredBytes!=bytes ||
                 tree.CommittedLog.RecoveredTailBytes!=0 || tree.CommittedLog.Fingerprint==null ||
-                tree.AdmissionSpace is not {CapacityBytes:LocalDrives.CapacityBytes} ||
+                tree.LocalItems==null ||
+                tree.AdmissionSpace is not {CapacityBytes:LocalDrives.CapacityBytes or LocalDrives.WideCapacityBytes} ||
                 tree.Catalog.Capacity!=((long)LocalDrives.StarterMiB<<20) || tree.Catalog.Root.Children.Count!=0)
                 throw new IOException("The local drive changed. Refresh it and try again.");
         }
