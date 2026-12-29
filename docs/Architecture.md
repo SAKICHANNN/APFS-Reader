@@ -48,6 +48,18 @@ file. See [size selection](../src/Reader/NativeVolumes.cs) and
 [workspace operations](../src/Mount/WorkspaceData.cs). Larger experimental
 layouts in tests do not establish Windows or macOS compatibility.
 
+### What a successful edit commits
+
+A local write appends file data and a complete manifest or a delta against
+a checkpoint. The journal flushes before and after the commit record.
+Only then can the new version replace the previous in-memory view. A
+prepared save cannot be used twice or applied to a later log position.
+
+For a dense page table the encoder reuses unchanged groups of 256 entries.
+A rewrite invalidates every group it touches. A gap or a resize discards
+the cached encoding. Every commit still checks all physical ranges across
+files, hashes the entire manifest and preserves the active checkpoint.
+
 ### Large files in a local workspace
 
 A workspace stores a replacement for each changed 64 KiB page. Unchanged

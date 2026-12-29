@@ -9,7 +9,7 @@ internal delegate void WorkspaceBaseRead(long offset,Span<byte> destination);
 // Blocks 的键是从 0 开始的逻辑页号。存在本地块的页完全取代源页，
 // 块只存有效前缀，其后为零。缺页只在 SourceLimit 以内继承源文件。
 // JSON 构造时冻结输入，导出时提供副本。派生版本只复制修改路径上的树节点。
-internal sealed record WorkspaceData(long Length,long SourceLimit,SortedDictionary<long,WorkspaceChunk> Blocks)
+internal sealed partial record WorkspaceData(long Length,long SourceLimit,SortedDictionary<long,WorkspaceChunk> Blocks)
 {
     internal const int Page=65536;
     // Count local overrides, not inherited pages or zero-filled holes.
@@ -214,7 +214,7 @@ internal sealed record WorkspaceData(long Length,long SourceLimit,SortedDictiona
                 offset+=n;
                 bytes=bytes[n..];
             }
-            return new(Math.Max(Length,end),SourceLimit,index.ToImmutable());
+            return AfterWrite(Math.Max(Length,end),index.ToImmutable(),first,last);
         }
         finally{if(scratch!=null)ArrayPool<byte>.Shared.Return(scratch,true);}
     }

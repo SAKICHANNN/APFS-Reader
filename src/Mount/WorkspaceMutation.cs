@@ -46,12 +46,11 @@ internal sealed partial class WorkspaceTree
             var space=tree.AdmissionSpace;
             if(tree.admission!=null)
                 space=(space!.Value.CapacityBytes,admitted??tree.admission.Check(plan));
-            var bytes=plan.Encode();
-            if(bytes.Length!=size)throw Invalid();
+            var pending=new WorkspaceLog.Pending(tree.log,plan,size);
             if(tree.Failed || tree.Catalog.Faulted)throw new WorkspaceRefused(STATUS_DEVICE_NOT_CONNECTED);
             try
             {
-                tree.log.Commit(bytes,tree.Catalog);
+                pending.Publish(tree.Catalog);
                 if(tree.Catalog.Faulted)throw WorkspaceRefused.Disconnected();
             }
             catch{tree.Failed=true;throw;}

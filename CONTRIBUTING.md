@@ -50,6 +50,13 @@ benchmark hardware. Run the `workspace-limits` group for compact boundary
 checks or `workspace-dense` for the continuous transfer after building
 and fetching fixtures.
 
+The optional `workspace-write-meter` group measures 64 KiB appends
+against three initial page counts. It reports the median, 90th percentile
+and managed allocation per operation. It also compares the final manifest
+to a full encoding, checks the seal count and reads every appended byte.
+Compare multiple runs on the same machine. The stream is memory-backed,
+so these figures do not measure a drive's flush latency.
+
 ### Live integration
 
 Use the `windows` profile only in a dedicated test environment. It creates

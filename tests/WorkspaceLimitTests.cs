@@ -162,6 +162,7 @@ internal static partial class Suite
             }
 
             CrossLegacyLimit(dir,source);
+            RowChecks(dir,source);
 
             using(var file=new MemoryLog(Path.Combine(dir,"pages")))
             using(var log=new WorkspaceLog(file,Pin,true))

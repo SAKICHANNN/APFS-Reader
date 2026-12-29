@@ -16,7 +16,8 @@ internal sealed record WorkspaceContent(ulong Key,uint Attributes,ulong Creation
 internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,WorkspaceContent[] Contents)
 {
     internal const int Limit=16*1024*1024,Envelope=24+32,NameBytes=19,ContentBytes=45;
-    const int DataBytes=20,BlockBytes=52;
+    const int DataBytes=20;
+    internal const int BlockBytes=52;
     const ulong NewKey=1UL<<63;
     // Small tables retain the original byte-for-byte encoding. A larger
     // per-file count gets an explicit version so older readers reject it.
@@ -93,7 +94,7 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
 
     // 物理位置按 4096 对齐。仅在内存中借用低 12 位存储占用页数 (1..17)。
     // 只有通过 ValidateBlock 的区间才可参与比较；不同文件共享同一张区间表。
-    static long Range(WorkspaceChunk chunk)=>chunk.Offset|WorkspaceData.LogPages(chunk.Length);
+    internal static long Range(WorkspaceChunk chunk)=>chunk.Offset|WorkspaceData.LogPages(chunk.Length);
 
     static void CheckRanges(Span<long> ranges)
     {
@@ -112,7 +113,10 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         }
     }
 
-    internal byte[] Encode()
+    internal byte[] Encode()=>Encode(null,0);
+    internal void EncodeForCommit(byte[] buffer,int expected)=>Encode(buffer,expected);
+
+    byte[] Encode(byte[]? target,int expected)
     {
         if(Names==null || Contents==null)throw Invalid();
         Header(NextKey,Names.Length,Contents.Length,Limit);
@@ -147,8 +151,11 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         }
         if(size>Limit)throw new InvalidDataException("本地工作区清单超过 16 MiB 上限。");
         Pair(names,contents);
-        byte[] result=new byte[size];
-        using var output=new MemoryStream(result,0,result.Length-32,true);
+        bool reuse=target!=null;
+        if(reuse && (expected!=size || target!.Length<expected))throw Invalid();
+        byte[] result=target??new byte[size];
+        int bodyLength=(int)size-32;
+        using var output=new MemoryStream(result,0,bodyLength,true);
         using var writer=new BinaryWriter(output,Utf8,true);
         writer.Write(extended?Extended:Signature);
         writer.Write(NextKey);
@@ -168,7 +175,7 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         Span<long> ranges=blocks<=128?stackalloc long[blocks]:(rented=ArrayPool<long>.Shared.Rent(blocks)).AsSpan(0,blocks);
         try
         {
-            WriteContents(writer,contents,ranges);
+            WriteContents(writer,contents,ranges,result,reuse);
             if(output.Position!=size-32)throw Invalid();
             CheckRanges(ranges);
         }
@@ -180,11 +187,11 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
                 ArrayPool<long>.Shared.Return(rented);
             }
         }
-        SHA256.HashData(result.AsSpan(0,result.Length-32),result.AsSpan(^32));
+        SHA256.HashData(result.AsSpan(0,bodyLength),result.AsSpan(bodyLength,32));
         return result;
     }
 
-    static void WriteContents(BinaryWriter writer,WorkspaceContent[] contents,Span<long> ranges)
+    static void WriteContents(BinaryWriter writer,WorkspaceContent[] contents,Span<long> ranges,byte[] result,bool reuse)
     {
         Span<byte> row=stackalloc byte[BlockBytes];
         int count=0;
@@ -201,6 +208,14 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
             writer.Write(data.Length);
             writer.Write(data.SourceLimit);
             writer.Write(data.BlockCount);
+            var rows=result.AsSpan(checked((int)writer.BaseStream.Position),data.BlockCount*BlockBytes);
+            var positions=ranges.Slice(count,data.BlockCount);
+            if(reuse && data.TryWriteRows(rows,positions))
+            {
+                writer.BaseStream.Position+=rows.Length;
+                count+=data.BlockCount;
+                continue;
+            }
             foreach(var (number,chunk) in data.PageIndex)
             {
                 data.ValidateBlock(number,chunk,row[20..]);

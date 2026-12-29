@@ -36,10 +36,12 @@ internal sealed class WorkspaceLog:IDisposable
     readonly byte[] buffer=new byte[RecordPages*Page];
     long length,generation,lastSeal;
     readonly long initialGeneration;
-    byte[] lastDigest=[],metadata=[];
+    byte[] lastDigest=[];
+    ArraySegment<byte> metadata=Array.Empty<byte>();
+    byte[]? spare;
     long checkpointAt;
     int deltaCount;
-    byte[] checkpoint=[];
+    ArraySegment<byte> checkpoint=Array.Empty<byte>();
     volatile bool disposed,faulted;
     IncrementalHash? fingerprint;
     bool scanning,writing;
@@ -51,7 +53,7 @@ internal sealed class WorkspaceLog:IDisposable
     internal bool Faulted {get{lock(gate)return faulted || disposed;}}
     internal long FileBytes {get{lock(gate)return length;}}
     internal long Generation {get{lock(gate)return generation;}}
-    internal byte[]? Metadata {get{lock(gate)return generation==0?null:(byte[])metadata.Clone();}}
+    internal byte[]? Metadata {get{lock(gate)return generation==0?null:metadata.AsSpan().ToArray();}}
     internal long RecoveredTailBytes {get;}
 
     internal WorkspaceLog(FileStream owned,string sourceId,bool create,CancellationToken cancel=default,
@@ -311,8 +313,8 @@ internal sealed class WorkspaceLog:IDisposable
                     checkpointAt=at;
                     deltaCount=run;
                     checkpoint=VerifiedRecord(at,size,Snapshot,page.AsSpan(68,32));
-                    metadata=newestPatch==null?checkpoint:WorkspaceDelta.Decode(checkpoint,newestPatch,restoredLength);
-                    if(newestPatch!=null && !SHA256.HashData(metadata).AsSpan().SequenceEqual(restoredDigest))
+                    metadata=newestPatch==null?checkpoint:WorkspaceDelta.Decode(checkpoint.AsSpan(),newestPatch,restoredLength);
+                    if(newestPatch!=null && !SHA256.HashData(metadata.AsSpan()).AsSpan().SequenceEqual(restoredDigest))
                         throw new InvalidDataException("还原后的本地改动快照校验失败，已停止加载。");
                 }
                 basis=0;
@@ -462,10 +464,61 @@ internal sealed class WorkspaceLog:IDisposable
         if(source?.Faulted==true)throw new IOException("提交期间来源已断开，不能确认本次改动。");
     }
 
+    // Build directly into memory private to this journal. The prepared
+    // object never exposes a writable buffer and can be published only once.
+    // A pending commit is not a checkpoint, even if encoding is complete.
+    internal sealed class Pending
+    {
+        readonly WorkspaceLog owner;
+        readonly int count;
+        readonly long version,end;
+        byte[]? buffer;
+        internal Pending(WorkspaceLog owner,WorkspaceManifest value,long expected)
+        {
+            this.owner=owner;
+            if(expected is <1 or >MaxMetadata)throw new InvalidDataException("Invalid manifest size.");
+            count=(int)expected;
+            lock(owner.gate)
+            {
+                version=owner.generation;
+                end=owner.length;
+                buffer=owner.TakeSpare(count);
+            }
+            value.EncodeForCommit(buffer,count);
+        }
+
+        internal void Publish(Catalog source)
+        {
+            byte[] bytes=Interlocked.Exchange(ref buffer,null)??throw new InvalidOperationException();
+            lock(owner.gate)
+            {
+                if(version!=owner.generation || end!=owner.length)
+                    throw new InvalidOperationException("The workspace changed before publication.");
+                owner.CommitCore(new ArraySegment<byte>(bytes,0,count),source);
+            }
+        }
+    }
+
+    byte[] TakeSpare(int size)
+    {
+        byte[]? cached=spare;
+        spare=null;
+        if(cached!=null && cached.Length>=size && cached.Length<=Math.Max(65536,size*2))return cached;
+        // Round capacity only. A checksum or disk record always uses Count.
+        int unit=size<65536?4096:65536;
+        return new byte[(size+unit-1)&-unit];
+    }
+
     internal void Commit(ReadOnlySpan<byte> metadata,Catalog? source=null)
     {
         if(metadata.Length is <1 or >MaxMetadata)
             throw new ArgumentOutOfRangeException(nameof(metadata),"本地改动快照限 1 字节至 16 MiB。");
+        // Test and import callers retain ownership of their input.
+        CommitCore(new ArraySegment<byte>(metadata.ToArray()),source);
+    }
+
+    void CommitCore(ArraySegment<byte> nextImage,Catalog? source)
+    {
         lock(gate)
         {
             try
@@ -473,13 +526,13 @@ internal sealed class WorkspaceLog:IDisposable
                 writing=true;
                 Ready();
                 if(!file.CanWrite)throw new InvalidOperationException("不能提交只读工作区。");
-                byte[] copy=metadata.ToArray();
+                ReadOnlySpan<byte> copy=nextImage.AsSpan();
                 long next=checked(generation+1);
                 // 至少节省一页。大幅缩小时切换检查点，避免为小快照长期回读大快照。
                 byte[]? patch=checkpointAt!=0 && deltaCount<WorkspaceDelta.MaxRun &&
-                    copy.Length>Body && checkpoint.Length<=2*copy.Length
-                    ? WorkspaceDelta.Encode(checkpoint,copy,(copy.Length-1)/Body*Body) : null;
-                byte[] payload=patch??copy;
+                    copy.Length>Body && checkpoint.Count<=2*copy.Length
+                    ? WorkspaceDelta.Encode(checkpoint.AsSpan(),copy,(copy.Length-1)/Body*Body) : null;
+                ReadOnlySpan<byte> payload=patch==null?copy:patch;
                 CheckSource(source);
                 WriteRecord(patch==null?Snapshot:Delta,payload,[]);
                 CheckSource(source);
@@ -507,10 +560,15 @@ internal sealed class WorkspaceLog:IDisposable
                 file.Flush(true);
                 verifyWrite?.Invoke();
                 CheckSource(source);
-                if(patch==null){checkpointAt=at;checkpoint=copy;deltaCount=0;}
+                if(patch==null){checkpointAt=at;checkpoint=nextImage;deltaCount=0;}
                 else deltaCount++;
                 lastDigest=seal[DigestAt..^8];
-                this.metadata=copy;
+                byte[]? prior=metadata.Array;
+                metadata=nextImage;
+                // Never recycle the live checkpoint used to decode deltas,
+                // even if it is no longer the most recent manifest.
+                if(prior!=checkpoint.Array && prior!=metadata.Array)
+                    spare=prior;
                 lastSeal=at;
                 generation=next;
             }
@@ -548,7 +606,7 @@ internal sealed class WorkspaceLog:IDisposable
 
     internal string SourceIdentity=>Convert.ToHexString(identity);
     internal bool Owns(FileStream stream)=>ReferenceEquals(file,stream);
-    internal int MetadataSize {get{lock(gate)return metadata.Length;}}
+    internal int MetadataSize {get{lock(gate)return metadata.Count;}}
     internal bool SameSource(WorkspaceLog other)=>identity.AsSpan().SequenceEqual(other.identity);
 
     // Re-read the same exclusively held handle. An uncommitted append in the
@@ -573,7 +631,8 @@ internal sealed class WorkspaceLog:IDisposable
                 if(length!=probe.length || generation!=probe.generation || lastSeal!=probe.lastSeal ||
                     validTail!=probe.RecoveredTailBytes || deltaCount!=probe.deltaCount ||
                     checkpointAt!=probe.checkpointAt || !lastDigest.AsSpan().SequenceEqual(probe.lastDigest) ||
-                    !metadata.AsSpan().SequenceEqual(probe.metadata) || !checkpoint.AsSpan().SequenceEqual(probe.checkpoint))
+                    !metadata.AsSpan().SequenceEqual(probe.metadata.AsSpan()) ||
+                    !checkpoint.AsSpan().SequenceEqual(probe.checkpoint.AsSpan()))
                     throw new InvalidDataException("工作区最新提交或日志尾部已改变，无法继续。");
                 Ready();
             }
