@@ -229,9 +229,28 @@ public partial class DriveCenter
             await RevealChecked(expected,cancel);
             return;
         }
+        var similar=PossibleConnections(request,active);
+        if(similar.Length!=0)
+        {
+            int choice=await ChooseConnection(request,similar,FreeHomeLetter(active)!=default,cancel);
+            await Populate(cancel);
+            cancel.ThrowIfCancellationRequested();
+            active=Cards.Items.Cast<DriveCard>().Select(c=>c.Status).ToArray();
+            var current=PossibleConnections(request,active);
+            if(current.Length!=similar.Length ||
+                !similar.Zip(current,DriveController.SameConnection).All(same=>same))
+                throw new IOException("已打开的磁盘连接发生变化。请刷新并重新选择。");
+            if(choice<similar.Length)
+            {
+                // The user selected a particular drive. A name match does not
+                // establish the identity of the new input or grant edit access.
+                EndHomeSelection();
+                await RevealChecked(similar[choice],cancel);
+                return;
+            }
+        }
         if(MountRuntime.Version==null)throw new IOException("此电脑缺少 WinFsp，暂时无法分配盘符。可先用「浏览与核对」查看文件。");
-        char letter=letters().FirstOrDefault(c=>c is >= 'D' and <= 'Z' && !unverified.Contains(c) &&
-            !active.Any(v=>v.Letter==c));
+        char letter=FreeHomeLetter(active);
         if(letter==default)throw new IOException("没有空闲盘符。请先卸载不再使用的磁盘。");
         request=request with{Letter=letter};
         Say(disk==null?"正在打开文件…":"Windows 请求读取许可时，请确认是本程序的 Apfs.Bridge.exe。");

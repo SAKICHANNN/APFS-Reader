@@ -341,15 +341,15 @@
       </StackPanel>
     </ScrollViewer>
     <ScrollViewer x:Name="Volumes" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="选择要打开的卷">
-      <StackPanel Margin="26,23,26,14" MaxWidth="1060">
+                  HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="选择要打开的内容">
+      <StackPanel Margin="26,11,26,0" MaxWidth="1060">
         <TextBlock Style="{StaticResource H1}" Foreground="{DynamicResource DriveInk}" Text="要打开哪一个？" Margin="0,0,0,6"/>
-        <TextBlock x:Name="VolumePrompt" Style="{DynamicResource DriveNote}" Margin="0,0,0,10"
+        <TextBlock x:Name="VolumePrompt" Style="{DynamicResource DriveNote}" Margin="0,0,0,8"
                    AutomationProperties.LiveSetting="Polite"/>
-        <ItemsControl x:Name="VolumeRows" AutomationProperties.Name="这块磁盘上的卷">
+        <ItemsControl x:Name="VolumeRows" AutomationProperties.Name="可选的卷或盘符">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Border Style="{DynamicResource DriveSection}" Padding="20,18" Margin="0,0,0,10">
+              <Border Style="{DynamicResource DriveSection}" Padding="19,9" Margin="0,0,0,7">
                 <DockPanel>
                   <Button DockPanel.Dock="Right" Content="{Binding ButtonLabel}" IsEnabled="{Binding Available}"
                           Style="{DynamicResource DrivePrimary}" Click="ChooseVolumeClick" VerticalAlignment="Center"
@@ -357,7 +357,7 @@
                           MinWidth="96" Margin="16,0,0,0" Padding="16,7"/>
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock Style="{DynamicResource DriveH2}" Text="{Binding Title}" TextWrapping="Wrap"/>
-                    <TextBlock Style="{DynamicResource DriveNote}" Text="{Binding Summary}" Margin="0,4,0,0"/>
+                    <TextBlock Style="{DynamicResource DriveNote}" Text="{Binding Summary}" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
               </Border>

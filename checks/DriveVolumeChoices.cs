@@ -2,7 +2,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
 using System.Windows.Threading;
 using Apfs.Desktop;
 using Apfs.Reader;
@@ -51,16 +50,7 @@ internal static partial class Program
         win.EnableBrowser(()=>throw new Exception("unexpected navigation"));
         win.ShowHome(true);
         var image=new DriveRequest{Images=[Path.Combine(Root,"scratch","not-opened-multiple.apfs")]};
-        static IEnumerable<Button> All(DependencyObject parent)
-        {
-            for(int i=0;i<VisualTreeHelper.GetChildrenCount(parent);i++)
-            {
-                var child=VisualTreeHelper.GetChild(parent,i);
-                if(child is Button button)yield return button;
-                foreach(var deeper in All(child))yield return deeper;
-            }
-        }
-        Button Row(int i)=>All(win.VolumeRows).Single(c=>AutomationProperties.GetAutomationId(c)=="OpenVolume"+i);
+        Button Row(int i)=>VolumeChoiceButtons(win.VolumeRows).Single(c=>AutomationProperties.GetAutomationId(c)=="OpenVolume"+i);
         async Task Show()
         {
             await Until(()=>win.Volumes.IsVisible && win.VolumeRows.Items.Count==offer.Length,"volume chooser");

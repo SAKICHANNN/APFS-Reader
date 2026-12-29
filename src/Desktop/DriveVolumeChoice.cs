@@ -6,11 +6,11 @@ using Apfs.Reader;
 
 namespace Apfs.Desktop;
 
-internal sealed record HomeVolume(int Index,string Title,string Summary,string? Reason)
+internal sealed record HomeVolume(int Index,string Title,string Summary,string? Reason,string? Button=null)
 {
     public bool Available=>Reason==null;
-    public string ButtonLabel=>Available?"打开":"不可用";
-    public string Action=>Available?$"打开 {Title}，{Summary}":$"{Title}，{Reason}";
+    public string ButtonLabel=>Available?Button??"打开":"不可用";
+    public string Action=>Available?$"{ButtonLabel} {Title}，{Summary}":$"{Title}，{Reason}";
     public string Id=>"OpenVolume"+Index;
     internal static HomeVolume[] Describe(IReadOnlyList<ReadOnlyVolume> volumes)
     {
@@ -44,12 +44,14 @@ public partial class DriveCenter
             DispatcherPriority.Normal,cancel).Task.Unwrap();
     }
 
-    async Task<int?> PresentVolumes(IReadOnlyList<ReadOnlyVolume> offers,CancellationToken cancel)
+    Task<int?> PresentVolumes(IReadOnlyList<ReadOnlyVolume> offers,CancellationToken cancel)=>
+        PresentChoices(HomeVolume.Describe(offers),null,cancel);
+
+    async Task<int?> PresentChoices(HomeVolume[] choices,string? reusePrompt,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
         if(selection!=null || !Everyday || running==null || closing)
             throw new IOException("窗口状态已变化。请重新选择硬盘。");
-        var choices=HomeVolume.Describe(offers);
         var pending=new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
         selection=pending;
         try
@@ -60,15 +62,15 @@ public partial class DriveCenter
             Busy.Visibility=Visibility.Collapsed;
             Volumes.ScrollToTop();
             bool any=choices.Any(c=>c.Available);
-            VolumePrompt.Text=any?"这块磁盘分为几部分。请选择要查看的内容，原件保持只读。":
-                "这些卷暂时都无法打开。请查看下方说明，点「取消」返回。";
-            Say(any?"请按名称选择。取消后不会打开新的盘符。":"没有可打开的卷。",!any);
+            VolumePrompt.Text=reusePrompt??(any?"这块磁盘分为几部分。请选择要查看的内容，原件保持只读。":
+                "这些卷暂时都无法打开。请查看下方说明，点「取消」返回。");
+            Say(reusePrompt!=null?"取消会保留当前连接。":any?"请按名称选择。取消后不会打开新的盘符。":"没有可打开的卷。",!any);
             Cancel.Focus();
             int? selected=await pending.Task.WaitAsync(cancel);
             cancel.ThrowIfCancellationRequested();
             if(selected is not int index || (uint)index>=(uint)choices.Length || !choices[index].Available)
                 throw new IOException("还未确认要打开的卷，请重新选择。");
-            Say("正在读取所选内容…");
+            Say(reusePrompt==null?"正在读取所选内容…":"正在重新核对盘符…");
             return index;
         }
         finally
