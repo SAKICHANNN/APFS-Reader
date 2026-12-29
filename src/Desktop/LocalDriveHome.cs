@@ -8,13 +8,13 @@ namespace Apfs.Desktop;
 // Tests supply a journal creator and a connector with no Windows drive.
 internal sealed record LocalDriveOperations(
     Func<string,string,CancellationToken,Task<CreatedLocalDrive>> Create,
-    Func<DriveRequest,string,CancellationToken,Task<DriveStatus>> Connect,
-    Func<string,string?,char,CancellationToken,Task<DriveStatus>> View)
+    Func<DriveRequest,string,CancellationToken,IProgress<string>,Task<DriveStatus>> Connect,
+    Func<string,string?,char,CancellationToken,IProgress<string>,Task<DriveStatus>> View)
 {
     internal static LocalDriveOperations Local {get;}=new(
         (workspace,label,cancel)=>Task.Run(()=>LocalDrives.Create(workspace,label,cancel),cancel),
-        (request,digest,cancel)=>Task.Run(()=>DriveController.ReopenImageWorkspaceAsync(request,digest,cancel),cancel),
-        (workspace,digest,letter,cancel)=>Task.Run(()=>DriveController.PreviewLocalAsync(workspace,digest,letter,cancel),cancel));
+        (request,digest,cancel,updates)=>Task.Run(()=>DriveController.ReopenImageWorkspaceAsync(request,digest,cancel,updates),cancel),
+        (workspace,digest,letter,cancel,updates)=>Task.Run(()=>DriveController.PreviewLocalAsync(workspace,digest,letter,cancel,updates),cancel));
 }
 
 public partial class DriveCenter
@@ -180,8 +180,7 @@ public partial class DriveCenter
         }
         else digest=plan.Expected!;
         cancel.ThrowIfCancellationRequested();
-        Say(LocalDriveText.Opening);
-        var drive=await LocalOps.Connect(request,digest,cancel);
+        var drive=await WatchLocalOpening(letter,false,cancel,updates=>LocalOps.Connect(request,digest,cancel,updates));
         await ShowNewLocal(drive,letter,cancel,()=>
         {
             if(!drive.LocalDrive || !NativeImages.CanDetachAndSave(drive) ||
@@ -194,6 +193,25 @@ public partial class DriveCenter
         });
     });
 
+    async Task<DriveStatus> WatchLocalOpening(char letter,bool preview,CancellationToken cancel,
+        Func<IProgress<string>,Task<DriveStatus>> connect)
+    {
+        string pending=preview?LocalDriveText.CheckingPreview:LocalDriveText.Opening;
+        Say(pending);
+        var owner=running;
+        bool complete=false;
+        var progress=new Progress<string>(message=>
+        {
+            if(complete || owner!=running || cancel.IsCancellationRequested)return;
+            if(NativeVolumes.TryReadPreparation(message,out var step,out int percent) &&
+                (step==NativePreparationStep.CheckingEdits || preview && step==NativePreparationStep.RecheckingEdits))
+                Say(DriveText.OpeningPass(letter,step,percent),passPercent:percent);
+            else Say(pending);
+        });
+        try{return await connect(progress);}
+        finally{complete=true;}
+    }
+
     async Task ShowNewLocal(DriveStatus drive,char letter,CancellationToken cancel,Action remember)
     {
         try
@@ -201,6 +219,7 @@ public partial class DriveCenter
             if(drive.Letter!=letter || drive.Errors!=0 || !DriveController.SameConnection(drive,drive))
                 throw new IOException(DriveText.SourceChanged);
             remember();
+            if(!cancel.IsCancellationRequested)Say(DriveText.ConfirmingDrive(letter));
             await Populate(CancellationToken.None);
             var card=Cards.Items.OfType<DriveCard>().SingleOrDefault(c=>DriveController.SameConnection(drive,c.Status));
             if(card==null || unverified.Contains(letter))throw new IOException(DriveText.LetterUnconfirmed);

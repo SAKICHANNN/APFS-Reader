@@ -11,7 +11,10 @@ public static partial class LocalDrives
     /// The session owns both input handles. Dispose it before resuming edits.
     /// </summary>
     public static Session OpenReadOnly(string workspace,string? expectedWorkspace,CancellationToken cancel=default,
-        IProgress<ScanProgress>? progress=null)
+        IProgress<ScanProgress>? progress=null)=>OpenPreview(workspace,expectedWorkspace,cancel,progress,progress);
+
+    static Session OpenPreview(string workspace,string? expectedWorkspace,CancellationToken cancel,
+        IProgress<ScanProgress>? progress,IProgress<ScanProgress>? recheck)
     {
         // After preparation, cancellation of a progress window must not
         // invalidate the file reader retained by the active session.
@@ -20,7 +23,7 @@ public static partial class LocalDrives
         var plan=NativeImages.PreparePreview(workspace,expectedWorkspace,token,progress);
         try
         {
-            plan.Verify(token,progress);
+            plan.Verify(token,recheck);
             opening.Dispose(); // detach before the last cancellation check
             token.ThrowIfCancellationRequested();
             cancel.ThrowIfCancellationRequested();
@@ -28,6 +31,26 @@ public static partial class LocalDrives
             return new Session(source,Path.GetFileName(workspace),workspace);
         }
         catch{plan.Dispose();throw;}
+    }
+
+    internal static async Task<Session> OpenPreviewAsync(string workspace,string? expected,
+        Func<string,Task> report,CancellationToken cancel)
+    {
+        Session? opened=null;
+        try
+        {
+            await NativeVolumes.DuringPreparation(report,cancel,(meter,token)=>
+                opened=OpenPreview(workspace,expected,token,meter.Journal(false),meter.Journal(true)))
+                .ConfigureAwait(false);
+            return opened??throw new InvalidDataException("The preview did not open.");
+        }
+        catch
+        {
+            // A late cancellation or failed progress send can race the
+            // successful open. The caller has no session to dispose yet.
+            opened?.Dispose();
+            throw;
+        }
     }
 }
 

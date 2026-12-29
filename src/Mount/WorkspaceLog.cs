@@ -106,7 +106,9 @@ internal sealed partial class WorkspaceLog:IDisposable
     }
 
     // 仅启动时读取已有前缀，随后累计交给文件的字节。它不是刷盘后的回读校验。
-    internal void StartFingerprint(CancellationToken cancel=default)
+    // publishBytes is an internal, nonblocking counter update. Never call
+    // a user callback or perform pipe I/O from inside the journal lock.
+    internal void StartFingerprint(CancellationToken cancel=default,Action<long,long>? publishBytes=null)
     {
         lock(gate)
         {
@@ -119,6 +121,7 @@ internal sealed partial class WorkspaceLog:IDisposable
             scanning=true;
             try
             {
+                publishBytes?.Invoke(0,total);
                 var window=new byte[Math.Min(1<<20,total)];
                 try
                 {
@@ -129,6 +132,7 @@ internal sealed partial class WorkspaceLog:IDisposable
                         ReadAt(at,part);
                         pending.AppendData(part);
                         at+=part.Length;
+                        publishBytes?.Invoke(at,total);
                     }
                 }
                 finally{Array.Clear(window);file.Position=saved;}

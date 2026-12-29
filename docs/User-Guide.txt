@@ -261,6 +261,8 @@ Create a drive on your PC
 5. To return, choose Resume drive (继续编辑本机盘) on Home and select
    your .apfswork. Choose Use check on this PC (使用本机记录) or select
    your latest saved check. The same window remembers a clean disconnect.
+   While opening, the percentage shows how much of the local changes
+   file has been read. Wait for Windows to confirm the drive after 100%.
    If the check fails, keep all three files and review your backups.
 
 A check saved on this PC belongs to your Windows profile and the exact
@@ -290,8 +292,9 @@ To copy individual files without saving a whole image, choose Resume drive,
 select the .apfswork file and choose Preview files read-only. If you have
 the latest check, select it first. A mismatch stops the preview. You can
 also preview without a check. The warning then stays visible because this
-could be an earlier version. The app reads through the files before opening
-Explorer. Both inputs stay locked until you disconnect the preview. You
+could be an earlier version. For a read-only preview the app reads the
+local changes twice. The percentage starts again for the second pass.
+Both inputs stay locked until you disconnect the preview. You
 can copy files out, but cannot change them or create a new check this way.
 
 If the check is lost, choose Save a copy for a separate image. An earlier version can

@@ -62,6 +62,9 @@ internal static partial class Program
         var inventory=new List<DriveStatus>();
         bool stale=false,wrongVolume=false,fail=false;
         char[] free=[];
+        IProgress<string>? connectProgress=null,previewProgress=null;
+        var resumed=new TaskCompletionSource<DriveStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var rejected=new TaskCompletionSource<DriveStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
         var window=new DriveCenter(list:_=>Task.FromResult<IReadOnlyList<DriveStatus>>(inventory.ToArray()),letters:()=>free)
         {
             HomeOps=new(_=>{scans++;throw new InvalidOperationException();},
@@ -74,8 +77,9 @@ internal static partial class Program
                 var image=new ImageResult(LocalDrives.StarterPath(file),label,4<<20,new string('C',64),
                     end.ContainerId,end.VolumeId,0,0,0,0,null,null,null);
                 return Task.FromResult(new CreatedLocalDrive(image,file,header));
-            },(request,expected,_)=>
+            },(request,expected,_,updates)=>
             {
+                connectProgress=updates;
                 connects++;
                 if(fail)throw new IOException("Simulated startup failure");
                 if(!request.LocalDrive || request.Images.Single()!=LocalDrives.StarterPath(requested) ||
@@ -83,11 +87,12 @@ internal static partial class Program
                     expected!=(active.WorkspaceGeneration==0?header:final))throw new InvalidDataException();
                 var drive=wrongVolume?active with{VolumeId=Guid.NewGuid()}:active;
                 inventory.Add(drive);
-                return Task.FromResult(drive);
-            },(file,expected,letter,_)=>
+                return connects==3?resumed.Task:Task.FromResult(drive);
+            },(file,expected,letter,_,updates)=>
             {
+                previewProgress=updates;
                 views++;
-                if(failedView)throw new IOException("Simulated preview refusal");
+                if(failedView)return rejected.Task;
                 if(letter!='U' || expected!=null && expected!=final)throw new InvalidDataException();
                 bool verified=(expected!=null)!=swapMode;
                 var view=end with{SessionId=Guid.NewGuid(),Letter=letter,ReadOnly=true,LocalDrive=false,
@@ -190,7 +195,21 @@ internal static partial class Program
             await window.StartLocal(new(path,null,header));
             Need(connects==2 && opened.Count==2,"reject stale plans");
             active=end with{SessionId=Guid.NewGuid(),WorkspaceSha256=null};
-            await window.StartLocal(new(path,null,final));
+            var connecting=window.StartLocal(new(path,null,final));
+            await Until(()=>connects==3 && connectProgress!=null,"waiting for edited drive");
+            connectProgress!.Report("正在读取本机改动  ·  36%");
+            await Until(()=>window.Busy.Value==36 && !window.Busy.IsIndeterminate,"checking local changes");
+            Need(!window.Actions.IsEnabled && window.Notice.Text==
+                DriveText.OpeningPass('U',NativePreparationStep.CheckingEdits,36),"local check phase");
+            connectProgress.Report("正在再次读取本机改动  ·  92%");
+            await Until(()=>window.Busy.IsIndeterminate && window.Notice.Text==LocalDriveText.Opening,
+                "editing never shows the second preview pass");
+            resumed.SetResult(active);
+            await connecting;
+            string afterConnect=window.Notice.Text;
+            connectProgress!.Report("正在读取本机改动  ·  94%");
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            Need(window.Notice.Text==afterConnect && !window.Busy.IsVisible,"ignore late editing progress");
             Need(connects==3 && opened.Count==3 && creates==1,"fresh checked session");
             inventory.Clear();
             active=active with{SessionId=Guid.NewGuid(),WorkspaceGeneration=0,WorkspaceBytes=4096};
@@ -209,7 +228,24 @@ internal static partial class Program
             Need(views==0 && opened.Count==3,"no preview without a free letter");
             free=['U','V'];
             failedView=true;
-            await window.ViewLocal(pair);
+            var preview=window.ViewLocal(pair);
+            await Until(()=>views==1 && previewProgress!=null,"waiting for preview");
+            previewProgress!.Report("正在读取本机改动  ·  100%");
+            await Until(()=>window.Busy.IsIndeterminate && window.Notice.Text.EndsWith("100%"),"first read ended");
+            Need(!preview.IsCompleted && opened.Count==3,"a full pass does not open a drive");
+            previewProgress.Report("正在再次读取本机改动  ·  28%");
+            await Until(()=>window.Busy.Value==28 && !window.Busy.IsIndeterminate,"second read in progress");
+            Need(window.Notice.Text==DriveText.OpeningPass('U',NativePreparationStep.RecheckingEdits,28),
+                "preview names the second pass");
+            previewProgress.Report("unrecognized text  ·  77%");
+            await Until(()=>window.Busy.IsIndeterminate && window.Notice.Text==LocalDriveText.CheckingPreview,
+                "a preview does not display raw progress text");
+            rejected.SetException(new IOException("Simulated preview refusal"));
+            await preview;
+            string refused=window.Notice.Text;
+            previewProgress!.Report("正在再次读取本机改动  ·  100%");
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            Need(window.Notice.Text==refused && !window.Busy.IsVisible,"late preview progress cannot hide refusal");
             Need(views==1 && opened.Count==3 && connects==4 && inventory.Count==0,
                 "failed preview cannot open the starter or switch to editing");
             failedView=false;

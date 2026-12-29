@@ -8,6 +8,8 @@ namespace Apfs.Reader;
 // 核对历史回滚需要外部保存的预期摘要。完整文件指纹不替代目录重放及活动数据块校验。
 internal sealed record WorkspaceReceipt(string SourceId,long Generation,long Bytes,string Sha256)
 {
+    internal const string ProgressLabel="核对完整工作区日志 SHA-256";
+
     internal static WorkspaceReceipt Capture(WorkspaceLog log,FileStream stream,string sourceId,
         string? expected=null,CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)
     {
@@ -33,7 +35,7 @@ internal sealed record WorkspaceReceipt(string SourceId,long Generation,long Byt
         void Report(long count)
         {
             Current();
-            progress?.Report(new("核对完整工作区日志 SHA-256",count,length));
+            progress?.Report(new(ProgressLabel,count,length));
             Current();
         }
 

@@ -98,7 +98,8 @@ internal sealed class HostedDrive
         }
         if(request.PreviewWithCheck!=null)
             await report(LocalPreviewOpen.Checking).ConfigureAwait(false);
-        var opened=request.PreviewWithCheck!=null?LocalDrives.OpenReadOnly(request.Images.Single(),imageCheck,cancel):
+        var opened=request.PreviewWithCheck!=null?
+            await LocalDrives.OpenPreviewAsync(request.Images.Single(),imageCheck,report,cancel).ConfigureAwait(false):
             liveDevice!=null?await Session.PhysicalAsync(liveDevice,cancel).ConfigureAwait(false):
             request.Demo?Session.Demo(cancel):request.Images.Length>1?Session.SegmentedImage(request.Images,cancel):
                 Session.Image(request.Images.Single(),cancel);
@@ -262,7 +263,11 @@ internal sealed class HostedDrive
                 await report(imageCheck==null?"正在读取完整工作区日志，建立卸载时用于比对的 SHA-256 指纹…":
                     MountRuntime.EnglishLabels?"Checking your edits against the last saved version…":
                     "正在核对工作区是否与上次保存的版本一致…").ConfigureAwait(false);
-                OpeningImageDigest=ImageWorkspaceOpen.Observe(log,imageCheck,cancel);
+                if(request.LocalDrive)
+                    await NativeVolumes.DuringPreparation(report,cancel,(meter,token)=>
+                        OpeningImageDigest=ImageWorkspaceOpen.Observe(log,imageCheck,token,
+                            meter.Track(NativePreparationStep.CheckingEdits))).ConfigureAwait(false);
+                else OpeningImageDigest=ImageWorkspaceOpen.Observe(log,imageCheck,cancel);
                 if(request.LocalDrive)LocalDrives.Bind(request,session,tree,OpeningImageDigest,cancel);
             }
             if(request.NativeTarget is {} path)

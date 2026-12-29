@@ -69,9 +69,10 @@ internal static class ImageWorkspaceOpen
 
     // Called on the exclusively held log before any WinFsp mount. Read
     // the same bytes once for the opening check and the running digest.
-    internal static string? Observe(WorkspaceLog log,string? expected,CancellationToken cancel)
+    internal static string? Observe(WorkspaceLog log,string? expected,CancellationToken cancel,
+        Action<long,long>? publishBytes=null)
     {
-        log.StartFingerprint(cancel);
+        log.StartFingerprint(cancel,publishBytes);
         if(expected==null)return null;
         string? observed=log.Fingerprint;
         if(log.RecoveredTailBytes!=0 || observed==null || !string.Equals(expected,observed,StringComparison.Ordinal))

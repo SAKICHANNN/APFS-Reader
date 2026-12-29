@@ -34,12 +34,12 @@ internal static partial class Program
                     if(fail)throw new IOException();
                 }),
                 LocalOps=new((_,_,_)=>throw new InvalidOperationException(),
-                    (request,digest,_)=>
+                    (request,digest,_,_)=>
                     {
                         if(request.Workspace!=path || !request.LocalDrive || digest!=header)throw new IOException();
                         inventory.Add(started);
                         return Task.FromResult(started);
-                    },(_,_,_,_)=>throw new InvalidOperationException()),
+                    },(_,_,_,_,_)=>throw new InvalidOperationException()),
                 HomeOps=new(_=>throw new InvalidOperationException(),(_,_,_,_)=>throw new InvalidOperationException(),
                     (current,_)=>Task.FromResult(current),_=>reveals++),
                 ShowActivated=false,ShowInTaskbar=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,

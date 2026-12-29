@@ -8,7 +8,8 @@ namespace Apfs.Reader;
 public enum NativePreparationStep
 {
     WritingStarter,ReadingStarter,CheckingSource,CheckingLayout,
-    RecheckingLayout,CheckingWorkspace,WritingImage,ReadingImage,ComparingImage
+    RecheckingLayout,CheckingWorkspace,WritingImage,ReadingImage,ComparingImage,
+    CheckingEdits,RecheckingEdits
 }
 
 public static partial class NativeVolumes
@@ -25,7 +26,9 @@ public static partial class NativeVolumes
         (NativePreparationStep.CheckingWorkspace,"核对工作区来源"),
         (NativePreparationStep.WritingImage,"写入独立的新镜像"),
         (NativePreparationStep.ReadingImage,"回读新镜像并核对 SHA-256"),
-        (NativePreparationStep.ComparingImage,"比对新镜像与来源")
+        (NativePreparationStep.ComparingImage,"比对新镜像与来源"),
+        (NativePreparationStep.CheckingEdits,"读取本机改动"),
+        (NativePreparationStep.RecheckingEdits,"再次读取本机改动")
     ];
 
     static string Text(NativePreparationStep step,int percent)=>
@@ -72,6 +75,9 @@ public static partial class NativeVolumes
         internal Action<long,long> Track(NativePreparationStep step)=>(done,total)=>Report(step,done,total);
         internal IProgress<ScanProgress> Source(bool workspace)=>new Pass(this,workspace?
             NativePreparationStep.CheckingWorkspace:NativePreparationStep.CheckingSource,"读取镜像文件",true);
+        internal IProgress<ScanProgress> Journal(bool again)=>new Pass(this,again?
+            NativePreparationStep.RecheckingEdits:NativePreparationStep.CheckingEdits,
+            WorkspaceReceipt.ProgressLabel,false);
         internal IProgress<ScanProgress> Readback()=>new Pass(this,
             NativePreparationStep.ReadingImage,"回读新镜像并核对 SHA-256",false);
 

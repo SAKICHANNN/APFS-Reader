@@ -340,7 +340,11 @@ internal static partial class Program
         finally{release.Set();}
         Need(await validation==null && slow.Plan==null && !slow.FixedImage &&
             folder.GetFiles().Select(f=>f.FullName).SequenceEqual(new[]{check}),"a closed dialog cannot start a drive");
-        await LocalDriveHome(workspace,end);
+        foreach(var language in new[]{"en","zh"})
+        {
+            UiLanguage.Start(["--lang",language],CultureInfo.CurrentUICulture);
+            await LocalDriveHome(workspace,end);
+        }
         await ComputerCheckWindow(workspace,end);
         await WorkspaceCloseChecks(folder.FullName,end);
         await LocalDriveCopyDialogs(folder.FullName,check);

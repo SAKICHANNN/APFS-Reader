@@ -114,6 +114,7 @@ internal static partial class Suite
             Decode(values.Last())==(ComparingImage,100),"bounded nonblocking reader with a final drain");
 
         await CheckOpeningFailures();
+        await LocalOpeningTests(folder.Folder);
         Console.WriteLine($"PASS  {count-before} native opening progress checks");
     }
 

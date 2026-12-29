@@ -43,9 +43,12 @@ public partial class DriveCenter
         char letter=FreeHomeLetter(active);
         if(letter==default)throw new IOException(DriveText.NoFreeLetters);
         EndHomeSelection();
-        Say(LocalDriveText.CheckingPreview);
         DriveStatus drive;
-        try{drive=await LocalOps.View(input.Workspace,input.Expected,letter,cancel);}
+        try
+        {
+            drive=await WatchLocalOpening(letter,true,cancel,updates=>
+                LocalOps.View(input.Workspace,input.Expected,letter,cancel,updates));
+        }
         catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
             if(!UiLanguage.English)throw;

@@ -93,6 +93,10 @@ public static partial class DriveText
             (NativePreparationStep.ReadingImage,false) => "正在回读新副本",
             (NativePreparationStep.ComparingImage,true) => "Comparing the copy with the source",
             (NativePreparationStep.ComparingImage,false) => "正在比对新副本和来源",
+            (NativePreparationStep.CheckingEdits,true) => "Reading local changes",
+            (NativePreparationStep.CheckingEdits,false) => "正在读取本机改动",
+            (NativePreparationStep.RecheckingEdits,true) => "Reading local changes again",
+            (NativePreparationStep.RecheckingEdits,false) => "正在再次读取本机改动",
             _ => UiLanguage.English?"Preparing the drive":"正在准备磁盘"
         };
         return $"{letter}:  ·  {action}  ·  {percent}%";
