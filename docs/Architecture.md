@@ -204,6 +204,21 @@ stricter admission rule. The `standalone-names` test includes unequal
 UTF-8 lengths, multiple folders, independent payloads and a multi-page
 catalog. Local readback cannot establish macOS interoperability.
 
+### Large files across checkpoints
+
+The [offline readback test](../CONTRIBUTING.md#large-file-readback-without-reserving-64-gib)
+uses the transaction writer's complete 64 GiB layout. An empty checkpoint
+is followed by a file near the single-file capacity of the next checkpoint.
+The generator compares the full file through the internal reader before
+serving any bytes. A second APFS implementation sees only a seekable byte
+stream. Its own directory lookup, extent parsing and reads must reproduce
+the file, including the final partial block. The pipe exchanges byte ranges,
+never filenames, catalog entries or a map of extents.
+
+This isolates layout and offset handling. Storage allocation, Windows
+application behavior and restart after interrupted writes need separate
+tests.
+
 ### Sparse images on NTFS
 
 A new, empty starter file can leave its unused tail unallocated. The

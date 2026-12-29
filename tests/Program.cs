@@ -1,4 +1,13 @@
 using Apfs.Tests;
+if(args is ["interop-wide-stream"])
+{
+    try{Suite.WideInteropStream();return 0;}
+    catch(Exception ex) when(ex is InvalidDataException or IOException or InvalidOperationException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 1;
+    }
+}
 if(args is ["directory-drive"]){Suite.DirectoryDriveTests();return 0;}
 if(args is ["new-drive-space"]){Suite.NewDriveSpaceTests();return 0;}
 if(args is ["recovery-scan"]){Suite.DeviceRecoveryMemoryTests();return 0;}

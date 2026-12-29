@@ -156,6 +156,25 @@ volume capacity is outside the test because the pinned reader's
 is unfinished. This test does not establish macOS mount compatibility,
 allocation correctness or durability after a power failure.
 
+### Large-file readback without reserving 64 GiB
+
+Use the same optional Python environment after the regular build.
+
+```powershell
+& $python -I -B -X utf8 tools/check-wide-interop.py
+```
+
+This check generates a second checkpoint in a 64 GiB test container.
+A read-only pipe serves ranges of that image to libfsapfs. The generator
+stores neither the image nor the file on disk. It accepts no paths.
+Every 4 KiB block of the generated file starts with its 64-bit byte offset.
+
+The second reader checks the folder listing and exact lookup, jumps across
+the 2, 4 and 8 GiB boundaries and reads the last byte. It then compares
+all 11,318,484,975 bytes in order and checks a fixed SHA-256. Allow several
+minutes for the two readers. This exercises the offline transaction writer.
+It does not enable 64 GiB writable drives or test device writes.
+
 ### Windows file operations without drive letters
 
 This opt-in test exercises the installed WinFsp driver. First run the
