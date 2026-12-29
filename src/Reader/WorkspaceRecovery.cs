@@ -195,7 +195,7 @@ public static class WorkspaceRecovery
                     {
                         delta=tag.SequenceEqual("DELTA001"u8);
                         Need(delta?generation>0 && body.Length>=3:
-                            tag.SequenceEqual("SNAP0001"u8) && body.StartsWith("APFSMAN1"u8));
+                            tag.SequenceEqual("SNAP0001"u8) && WorkspaceManifest.HasSignature(body));
                     }
                     else
                     {

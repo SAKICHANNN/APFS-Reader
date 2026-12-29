@@ -18,7 +18,13 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
     internal const int Limit=16*1024*1024,Envelope=24+32,NameBytes=19,ContentBytes=45;
     const int DataBytes=20,BlockBytes=52;
     const ulong NewKey=1UL<<63;
+    // Small tables retain the original byte-for-byte encoding. A larger
+    // per-file count gets an explicit version so older readers reject it.
+    // The field widths, log records and total metadata limit are unchanged.
     static ReadOnlySpan<byte> Signature=>"APFSMAN1"u8;
+    static ReadOnlySpan<byte> Extended=>"APFSMAN2"u8;
+    internal static bool HasSignature(ReadOnlySpan<byte> body)=>
+        body.StartsWith(Signature) || body.StartsWith(Extended);
     static readonly UTF8Encoding Utf8=new(false,true);
 
     // v1 的准确编码长度。删除标记仍有固定表头，文件即使为空也有数据描述。
@@ -125,9 +131,15 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         }
         previous=0;
         int blocks=0;
+        bool extended=false;
         foreach(var item in contents)
         {
-            if(item.Data is {} data)size+=DataBytes+(long)BlockBytes*data.BlockCount;
+            if(item.Data is {} data)
+            {
+                if(data.BlockCount>WorkspaceData.MaxBlocks)throw Invalid();
+                extended|=data.BlockCount>WorkspaceData.LegacyBlocks;
+                size+=DataBytes+(long)BlockBytes*data.BlockCount;
+            }
             if(size>Limit)throw new InvalidDataException("本地工作区清单超过 16 MiB 上限。");
             CheckContent(item,previous,NextKey,encoding:true);
             blocks+=item.Data?.BlockCount??0;
@@ -138,7 +150,7 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         byte[] result=new byte[size];
         using var output=new MemoryStream(result,0,result.Length-32,true);
         using var writer=new BinaryWriter(output,Utf8,true);
-        writer.Write(Signature);
+        writer.Write(extended?Extended:Signature);
         writer.Write(NextKey);
         writer.Write(names.Length);
         writer.Write(contents.Length);
@@ -228,8 +240,11 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
 
     internal static WorkspaceManifest Decode(byte[] input)
     {
-        if(input is not {Length:>=Envelope and <=Limit} || !input.AsSpan(0,8).SequenceEqual(Signature))
+        if(input is not {Length:>=Envelope and <=Limit} || !HasSignature(input))
             throw Invalid();
+        bool extended=input.AsSpan().StartsWith(Extended);
+        int blockLimit=extended?WorkspaceData.MaxBlocks:WorkspaceData.LegacyBlocks;
+        bool largeTable=false;
         var body=input.AsSpan(0,input.Length-32);
         if(!SHA256.HashData(body).AsSpan().SequenceEqual(input.AsSpan(^32)))
             throw new InvalidDataException("本地工作区清单摘要不匹配。");
@@ -265,8 +280,10 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
             {
                 long length=reader.Signed(),limit=reader.Signed();
                 int count=reader.Count();
-                if(count is <0 or >65536 || count*BlockBytes+(contents.Length-i-1)*ContentBytes>reader.Remaining)
+                if(count<0 || count>blockLimit ||
+                    (long)count*BlockBytes+(contents.Length-i-1L)*ContentBytes>reader.Remaining)
                     throw Invalid();
+                largeTable|=count>WorkspaceData.LegacyBlocks;
                 var pages=new SortedDictionary<long,WorkspaceChunk>();
                 long last=-1;
                 for(int j=0;j<count;j++)
@@ -286,7 +303,8 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
             contents[i]=item;
             previous=key;
         }
-        if(reader.Remaining!=0)throw Invalid();
+        // Require one canonical representation for a given page table.
+        if(reader.Remaining!=0 || largeTable!=extended)throw Invalid();
         Pair(names,contents);
         CheckRanges(CollectionsMarshal.AsSpan(ranges));
         return new(next,names,contents);

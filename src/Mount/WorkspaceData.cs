@@ -12,7 +12,11 @@ internal delegate void WorkspaceBaseRead(long offset,Span<byte> destination);
 internal sealed record WorkspaceData(long Length,long SourceLimit,SortedDictionary<long,WorkspaceChunk> Blocks)
 {
     internal const int Page=65536;
-    internal const int MaxBlocks=65536;
+    // Count local overrides, not inherited pages or zero-filled holes.
+    // At the largest table, 262,144 x 52 bytes leaves 3 MiB of the
+    // existing 16 MiB manifest for other files and metadata.
+    internal const int LegacyBlocks=1<<16;
+    internal const int MaxBlocks=1<<18;
     public long Length {get;}=Length;
     public long SourceLimit {get;}=SourceLimit;
     readonly ImmutableSortedDictionary<long,WorkspaceChunk> pages=Freeze(Blocks);
@@ -174,7 +178,7 @@ internal sealed record WorkspaceData(long Length,long SourceLimit,SortedDictiona
             int count=pages.Count;
             for(long i=first;i<=last;i++)
                 if(!pages.ContainsKey(i) && ++count>MaxBlocks)
-                    throw new IOException("本地改动超过每个文件 65536 个数据块的上限。");
+                    throw new IOException($"本地改动超过每个文件 {MaxBlocks} 个数据块的上限。");
         }
 
         var index=pages.ToBuilder();

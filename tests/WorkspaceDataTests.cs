@@ -196,12 +196,13 @@ internal static partial class Suite
         {
             var refs=new SortedDictionary<long,WorkspaceChunk>();
             WorkspaceChunk one=log.Append([1]);
-            for(int i=0;i<65536;i++)refs.Add(i,one);
-            var full=new WorkspaceData(65536L*page,0,refs);
+            const int capacity=WorkspaceData.MaxBlocks;
+            for(int i=0;i<capacity;i++)refs.Add(i,one);
+            var full=new WorkspaceData((long)capacity*page,0,refs);
             full.Validate(0);
-            Require(full.Write(log,null,0,[2]).BlockCount==65536,"replacement at block budget");
+            Require(full.Write(log,null,0,[2]).BlockCount==capacity,"replacement at block budget");
             Reject<IOException>(()=>full.Write(log,null,full.Length,[1]),"new page over budget");
-            refs.Add(65536,one);
+            refs.Add(capacity,one);
             Reject<InvalidDataException>(()=>new WorkspaceData(full.Length+1,0,refs),"oversized JSON index");
         }
         Console.WriteLine("PASS local workspace data: immutable sparse writes, resize, JSON, faults and limits");

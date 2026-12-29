@@ -48,6 +48,26 @@ file. See [size selection](../src/Reader/NativeVolumes.cs) and
 [workspace operations](../src/Mount/WorkspaceData.cs). Larger experimental
 layouts in tests do not establish Windows or macOS compatibility.
 
+### Large files in a local workspace
+
+A workspace stores a replacement for each changed 64 KiB page. Unchanged
+pages can still come from a much larger source file. A new, fully written
+file can use up to 262,144 pages (16 GiB). Editing one byte in many
+different pages can reach that limit with much less data. The workspace
+also needs local disk space for every revision and a shared 16 MiB metadata
+budget. A full file table costs 13 MiB before the file header and names.
+
+The manifest keeps the original `APFSMAN1` encoding through 65,536 pages
+per file. A larger per-file table requires `APFSMAN2`. The record widths,
+digest coverage and total metadata budget stay the same. Earlier readers
+reject an extended manifest. A commit that no longer needs a larger table
+uses the original encoding again. Keep a current reader with the journal
+because recovery can also encounter earlier extended records.
+
+These limits concern the local changes file. They do not raise the
+capacity of a new APFS image, change the native import profile or enable
+writes to a physical disk.
+
 ## Checks you can use
 
 - A **catalog** (`.apfsindex`) is a searchable directory listing. It can expose private names and cannot serve file bytes.

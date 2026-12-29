@@ -102,6 +102,12 @@ The workspace stores changes. It needs the same source to reconstruct the
 view. Save a separate verified copy of important edited documents too.
 Workspace compaction makes a new change file and still needs the source.
 
+An ordinary local workspace can hold up to 16 GiB of changed pages for
+one file, subject to free space and shared metadata limits. Earlier builds
+can refuse a workspace with more than 4 GiB of pages for one file. Keep
+the app version you used for editing. The source can contain larger files.
+New APFS images have their own, usually smaller limits.
+
 A supported physical-device workspace also uses a matching partition index
 (.apfsidx) and a device receipt (.apfsdevice). This can require multiple
 full reads. Avoid it on an unstable disk. If an identity or digest changes,

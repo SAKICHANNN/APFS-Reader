@@ -362,6 +362,14 @@ if(args.Length==1 && args[0]=="workspace-mount")
     Suite.WorkspaceMountTests("artifacts");
     return 0;
 }
+if(args is ["workspace-dense"]){Suite.DenseWorkspace("artifacts");return 0;}
+if(args is ["workspace-limits"])
+{
+    Suite.WorkspaceLimitTests("artifacts");
+    Suite.WorkspaceEncodingTests("artifacts");
+    Suite.WorkspaceManifestTests("artifacts");
+    return 0;
+}
 if(args.Length==1 && args[0]=="workspace-data")
 {
     Suite.WorkspaceLogTests("artifacts");

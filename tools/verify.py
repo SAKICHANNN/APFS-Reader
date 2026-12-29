@@ -216,6 +216,7 @@ def main():
             test("lab-checkpoint")
             test("fresh-image")
             test("workspace-data")
+            test("workspace-dense")
             test("image-revision")
             test("active-image")
             test("workspace-close")

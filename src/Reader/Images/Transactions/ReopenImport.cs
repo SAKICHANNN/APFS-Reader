@@ -111,7 +111,7 @@ file static class ReopenImport
             Need(row.Name is {Length:>0 and <=120} && WorkspaceManifest.ValidName(row.Name) &&
                 set.Add(row.Name),"invalid or ambiguous name");
             if(parent==1)empty.Destination("\\"+row.Name); // Also rejects reserved Windows root folders.
-            Need(row.Length>=0 && row.Length<=(long)Page*WorkspaceData.MaxBlocks && (!folder || row.Length==0),
+            Need(row.Length>=0 && row.Length<=(long)Page*WorkspaceData.LegacyBlocks && (!folder || row.Length==0),
                 "invalid length or file block limit");
             ulong key=keys[row.Id];
             names[i]=new(key,parent,row.Name,folder,false);

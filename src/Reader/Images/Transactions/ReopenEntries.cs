@@ -61,8 +61,10 @@ internal static class ReopenEntries
         return row;
     }
 
+    // Native writable image admission has a separate, narrower profile.
+    // Larger local workspaces must not silently widen native image imports.
     internal static ChunkItem[] Extract(Selection selection,Catalog catalog,CancellationToken cancel=default)=>
-        ExtractBounded(selection,catalog,(long)WorkspaceData.Page*WorkspaceData.MaxBlocks,cancel);
+        ExtractBounded(selection,catalog,(long)WorkspaceData.Page*WorkspaceData.LegacyBlocks,cancel);
 
     // Offline replay has no writable workspace page table. Its largest
     // contiguous file is bounded by one slot minus the catalog reserve

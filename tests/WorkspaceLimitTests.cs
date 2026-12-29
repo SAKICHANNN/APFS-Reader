@@ -15,7 +15,7 @@ internal static partial class Suite
         LimitCases.Run(root);
     }
 
-    static class LimitCases
+    static partial class LimitCases
     {
         const string Pin="8E7AE7CB2B6D27C48F465635D000AA4A5004CBC21CF5777B681F7369C414CCC2";
         const int Page=65536,Limit=16*1024*1024;
@@ -23,12 +23,13 @@ internal static partial class Suite
         const long Free=1L<<30;
 
         // The production log receives a seekable FileStream. All I/O here
-        // stays in memory. Identical one-byte records share a page template
-        // with only the actual physical offset restored on each read.
+        // stays in memory. Repeating block pages share a template, but
+        // every address and all other bytes are checked before sharing.
         sealed class MemoryLog(string path):FileStream(path,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,1)
         {
             readonly List<byte[]> pages=[];
-            byte[]? repeated;
+            readonly byte[]?[] templates=new byte[17][];
+            readonly HashSet<byte[]> shared=[];
             internal bool FailWrite;
             public override long Length=>4096L*pages.Count;
             public override long Position {get;set;}
@@ -37,9 +38,12 @@ internal static partial class Suite
             {
                 if(FailWrite)throw new IOException("simulated log write failure");
                 Require(Position==Length && bytes.Length%4096==0,"append aligned test records");
+                bool record=bytes.StartsWith("BLOCK001"u8);
+                int index=0;
                 while(!bytes.IsEmpty)
                 {
                     var page=bytes[..4096];
+                    byte[]? repeated=record?templates[index]:null;
                     if(repeated!=null && page[..8].SequenceEqual(repeated.AsSpan(0,8)) &&
                         page[16..].SequenceEqual(repeated.AsSpan(16)))
                     {
@@ -49,10 +53,15 @@ internal static partial class Suite
                     else
                     {
                         var copy=page.ToArray();
-                        if(repeated==null && page[..8].SequenceEqual("BLOCK001"u8))repeated=copy;
+                        if(record && repeated==null)
+                        {
+                            Require(BinaryPrimitives.ReadInt64LittleEndian(page[8..])==Position,"template address");
+                            templates[index]=copy;
+                            shared.Add(copy);
+                        }
                         pages.Add(copy);
                     }
-                    bytes=bytes[4096..];Position+=4096;
+                    bytes=bytes[4096..];Position+=4096;index++;
                 }
             }
             public override int Read(Span<byte> buffer)
@@ -63,7 +72,7 @@ internal static partial class Suite
                 {
                     var page=pages[(int)(Position/4096)];
                     page.CopyTo(buffer);
-                    if(page==repeated)BinaryPrimitives.WriteInt64LittleEndian(buffer[8..],Position);
+                    if(shared.Contains(page))BinaryPrimitives.WriteInt64LittleEndian(buffer[8..],Position);
                     buffer=buffer[4096..];Position+=4096;
                 }
                 return bytes-buffer.Length;
@@ -152,14 +161,18 @@ internal static partial class Suite
                 Require(tree.Failed,"faulted log remains terminal");
             }
 
+            CrossLegacyLimit(dir,source);
+
             using(var file=new MemoryLog(Path.Combine(dir,"pages")))
             using(var log=new WorkspaceLog(file,Pin,true))
             {
                 var original=new WorkspaceTree(source,log,()=>Free);
                 var info=original.Find(@"\empty")!.Info;
                 var pages=new SortedDictionary<long,WorkspaceChunk>();
-                for(int i=0;i<65536;i++)pages.Add(i,log.Append([5]));
-                var full=new WorkspaceData(65536L*Page,0,pages);
+                const int capacity=WorkspaceData.MaxBlocks;
+                Require(capacity==262_144 && (long)capacity*Page==16L<<30,"16 GiB page budget");
+                for(int i=0;i<capacity;i++)pages.Add(i,log.Append([5]));
+                var full=new WorkspaceData((long)capacity*Page,0,pages);
                 log.Commit(new WorkspaceManifest(First,[],[info with{Data=full}]).Encode());
                 var tree=new WorkspaceTree(source,log,()=>Free);
                 var node=tree.Find(@"\empty")!;
@@ -168,11 +181,17 @@ internal static partial class Suite
                 byte[] read=[0];
                 Require(tree.Read(node,node.Length-Page,read)==1 && read[0]==5,"last committed page readable");
                 tree.Write(node,0,[7]);
-                Require(node.Info.Data!.BlockCount==65536 && tree.Read(node,0,read)==1 && read[0]==7,
+                Require(node.Info.Data!.BlockCount==capacity && tree.Read(node,0,read)==1 && read[0]==7,
                     "full table supports replacement");
                 tree.Resize(node,node.Length-Page);
                 tree.Write(node,node.Length,[8]);
-                Require(node.Info.Data!.BlockCount==65536,"truncation made room for a page");
+                Require(node.Info.Data!.BlockCount==capacity,"truncation made room for a page");
+                log.VerifyCommitted();
+                var report=WorkspaceRecovery.ScanRecords(file,log.Generation,log.FileBytes,default,null);
+                Require(report.Original==report.Prefix && report.Prefix.Length==64,"full v2 recovery snapshot scan");
+                var replay=tree.Replay(source);
+                Require(replay.Read(replay.Find(node.Path)!,full.Length-Page,read)==1 && read[0]==8,
+                    "last page survives replay at capacity");
             }
 
             using(var file=new MemoryLog(Path.Combine(dir,"metadata")))
