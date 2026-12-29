@@ -7,9 +7,11 @@ using Apfs.Mount;
 // Compile the identical low-level writer into the tests for fault injection.
 // In Reader it is file-local and can only be called through the lease below.
 using Apfs.Reader.Transactions;
+using ImportGuard=Apfs.Tests.ImportFixtureGuard;
 namespace Apfs.Tests;
 internal static class ReopenImportFixture
 #else
+using ImportGuard=Apfs.Reader.WorkspaceFileGuard;
 namespace Apfs.Reader.Transactions;
 
 internal sealed partial class ReopenSource
@@ -85,6 +87,10 @@ file static class ReopenImport
     static (ChunkItem[] Rows,WorkspaceManifest Manifest,int Metadata,long Total) Plan(
         WorkspaceTree empty,BlankVolumeAdmission policy,IReadOnlyList<ChunkItem> entries,CancellationToken cancel)
     {
+        // Existing published profiles retain their legacy import bound.
+        // Only the larger offline geometry can use an extended page table.
+        // The public lease still rejects importing a review-only source.
+        int maxBlocks=empty.Catalog.Capacity==64L<<30?WorkspaceData.MaxBlocks:WorkspaceData.LegacyBlocks;
         int count=entries.Count;
         Need(count is >=0 and <=1536,"entry count");
         var unique=new SortedDictionary<ulong,ChunkItem>();
@@ -111,7 +117,7 @@ file static class ReopenImport
             Need(row.Name is {Length:>0 and <=120} && WorkspaceManifest.ValidName(row.Name) &&
                 set.Add(row.Name),"invalid or ambiguous name");
             if(parent==1)empty.Destination("\\"+row.Name); // Also rejects reserved Windows root folders.
-            Need(row.Length>=0 && row.Length<=(long)Page*WorkspaceData.LegacyBlocks && (!folder || row.Length==0),
+            Need(row.Length>=0 && row.Length<=(long)Page*maxBlocks && (!folder || row.Length==0),
                 "invalid length or file block limit");
             ulong key=keys[row.Id];
             names[i]=new(key,parent,row.Name,folder,false);
@@ -129,7 +135,7 @@ file static class ReopenImport
         return (rows,manifest,(int)metadata,(pages+(metadata+4071)/4072)*Block);
     }
 
-    internal static void CheckNew(WorkspaceLog log,WorkspaceFileGuard guard,string verifiedSourceId)
+    internal static void CheckNew(WorkspaceLog log,ImportGuard guard,string verifiedSourceId)
     {
         Need(guard.PartialPath.Length==0 && guard.Stream.CanWrite && log.Owns(guard.Stream) &&
             !log.Faulted && log.Generation==0 && log.RecoveredTailBytes==0 && log.FileBytes==Block &&
@@ -138,7 +144,7 @@ file static class ReopenImport
     }
 
     internal static WorkspaceReceipt ImportVerified(Catalog blank,string verifiedSourceId,WorkspaceLog log,
-        WorkspaceFileGuard guard,int pageBudget,IReadOnlyList<ChunkItem> entries,
+        ImportGuard guard,int pageBudget,IReadOnlyList<ChunkItem> entries,
         Action beforeSeal,Action afterReplay,CancellationToken cancel=default)
     {
         cancel.ThrowIfCancellationRequested();

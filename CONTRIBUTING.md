@@ -73,6 +73,21 @@ benchmark hardware. Run the `workspace-limits` group for compact boundary
 checks or `workspace-dense` for the continuous transfer after building
 and fetching fixtures.
 
+For a separate large import check, run the following after a Release build
+from the checkout root in a fresh PowerShell session. It requires a fixed
+NTFS checkout. Allow a few GiB of available RAM.
+
+```powershell
+$env:APFS_BUILD_OFFLINE = "1"
+$env:APFS_LAB_CHECKOUT = (Get-Location).Path
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe workspace-import-wide
+```
+
+This check sends 11,318,484,975 bytes through the offline import writer
+twice and replays the full file from a memory-backed journal. A distinct
+offset in each page and an independently computed digest detect incorrect
+ordering. The 64 GiB test layout remains unavailable as a writable drive.
+
 The optional `workspace-write-meter` group measures 64 KiB appends
 against three initial page counts. It reports the median, 90th percentile
 and managed allocation per operation. It also compares the final manifest
