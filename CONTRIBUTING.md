@@ -20,6 +20,29 @@ The first run can download pinned native sources. The second uses the
 local cache. Do not use optimized Python. Assertions are part of the tests.
 Use an independent checkout for each concurrent build.
 
+## Portable preview
+
+From a clean Git checkout, use a new label for each build.
+
+```powershell
+python -I -B -X utf8 tools/verify.py build --fetch --preview first
+```
+
+The command restores the Windows x64 runtime packs and runs the normal
+`build` checks. Omit `--fetch` when the packs and decoder sources are cached.
+The label can contain lowercase letters, numbers and hyphens. Look under
+`artifacts\previews\first` for the unpacked app, an unsigned ZIP and a
+`receipt.json` with the commit and SHA-256 digest. Extract the full folder
+before running the app. Keep the runtime directory beside the launchers.
+
+Both launchers must load the packaged runtime. The desktop renders the
+built-in sample off-screen. The command line verifies all 11 files twice
+and walks the four folders. The packager checks the staged contents again,
+then opens and hashes every ZIP entry. This process uses no drive letters.
+It gives no assurance about live WinFsp, device access or safe removal.
+Use `windows --package TAG` only in a dedicated integration environment.
+Preview artifacts stay separate from those release candidates.
+
 ## Pick the smallest relevant test
 
 | Profile | Exercises | Temporary Windows drive letters |

@@ -36,11 +36,16 @@ def fingerprint(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream,"sha256").hexdigest()
 
+def valid_tag(tag):
+    return (re.fullmatch("[a-z0-9][a-z0-9-]{0,45}",tag) is not None
+            and not re.fullmatch("con|prn|aux|nul|(?:com|lpt)[1-9]",tag))
+
 def main():
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("profile",choices=("build","fixtures","windows"),nargs="?",default="build",
         help="build + synthetic checks, add public data, or also test temporary WinFsp drive letters")
     cli.add_argument("--fetch",action="store_true",help="allow retrieving missing source and fixture files")
+    cli.add_argument("--preview",metavar="TAG",help="build an unsigned sample-tested portable ZIP without mounting a drive")
     cli.add_argument("--package",metavar="TAG",help="create a fresh portable build after the windows profile")
     cli.add_argument("--media",action="store_true",help="check the two pinned synthetic media volumes and explicitly refresh only their Shell thumbnails")
     cli.add_argument("--view",action="store_true",help="exercise an embedded hidden Windows folder view only on the pinned synthetic timeline")
@@ -50,7 +55,7 @@ def main():
     args=cli.parse_args()
     if sys.flags.optimize or not sys.flags.isolated or not sys.flags.dont_write_bytecode:
         cli.error("Run python -I -B tools/verify.py without optimization")
-    if args.profile!="build":
+    if args.profile!="build" or args.preview is not None:
         # The chosen test profile binds only this root. Never inherit another
         # checkout or run a fixture writer from a directory reached by a link.
         if (Path(__file__).absolute().parents[1]!=ROOT or Path.cwd()!=ROOT or
@@ -67,13 +72,18 @@ def main():
         cli.error("--view requires the windows profile")
     if args.media and args.profile!="windows":
         cli.error("--media requires the windows profile")
-    if args.package and (args.profile!="windows" or not re.fullmatch("[a-z0-9][a-z0-9-]{0,45}",args.package)):
-        cli.error("--package requires windows and a new lowercase alphanumeric or hyphen label")
+    for tag,profile,option in ((args.package,"windows","--package"),(args.preview,"build","--preview")):
+        if tag is not None and (args.profile!=profile or not valid_tag(tag)):
+            cli.error(f"{option} requires {profile} and a new lowercase alphanumeric or hyphen label")
     if os.name!="nt" or sys.version_info<(3,11):
         cli.error("Use x64 Windows with Python 3.11 or newer")
     for tool in ("dotnet","git"):
         if not shutil.which(tool):
             cli.error("Missing build tool: "+tool)
+    if args.preview:
+        validate_path(ART/"previews"/args.preview)
+        if (ART/"previews"/args.preview).exists():
+            cli.error("The preview label is already in use")
     if args.package and (ART/"releases"/args.package).exists():
         cli.error("The staging label is already in use")
     for sub in ("native","assets","sample","lzfse","third-party","fixtures","bitmap-tests","udif-tests",
@@ -101,13 +111,13 @@ def main():
             revision=head.stdout.strip()
         elif head.returncode!=1:
             raise RuntimeError("Unable to resolve the checkout revision")
-    if args.package and not revision:
+    if (args.package or args.preview) and not revision:
         cli.error("Packaging requires a clean, committed Git checkout")
     env=os.environ.copy()
     env.update(APFS_BUILD_OFFLINE="0" if args.fetch else "1",DOTNET_CLI_TELEMETRY_OPTOUT="1",
         DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE="1",GIT_TERMINAL_PROMPT="0",
         DOTNET_NOLOGO="1",PYTHONUTF8="1")
-    meta=dict(utc=now.isoformat(),profile=args.profile,fetch=args.fetch,package=args.package,media=args.media,view=args.view,stress=args.stress,driverLab=args.driver_lab,
+    meta=dict(utc=now.isoformat(),profile=args.profile,fetch=args.fetch,package=args.package,previewTag=args.preview,media=args.media,view=args.view,stress=args.stress,driverLab=args.driver_lab,
         version=ElementTree.parse(ROOT/"Directory.Build.props").findtext("PropertyGroup/Version"),
         git=revision,python=sys.version.split()[0],steps=[],passed=False)
     print("Verification record",folder.relative_to(ROOT),flush=True)
@@ -144,7 +154,7 @@ def main():
         run(label,["dotnet","run","--project","checks","-c","Release","--no-build","--",*args])
 
     try:
-        if args.package and revision:
+        if (args.package or args.preview) and revision:
             python("source-scope",revision)
         sdk=run("sdk",["dotnet","--version"]).read_text("utf-8-sig").strip()
         meta["sdk"]=sdk
@@ -168,7 +178,7 @@ def main():
             empty=folder/"empty-feed"
             empty.mkdir()
             feed=str(empty)
-        if args.package:
+        if args.package or args.preview:
             run("restore-runtime",["dotnet","restore","src/Desktop","-r","win-x64","-p:SelfContained=true","--source",feed])
         run("restore",["dotnet","restore","--source",feed])
         # Fetch permissions end after restore. Keep the child environment
@@ -383,6 +393,18 @@ def main():
                 test("udif")
                 test("sparse")
                 check("desktop","--render-only")
+        if args.preview:
+            python("preview",args.preview,revision)
+            receipt=ART/"previews"/args.preview/"receipt.json"
+            validate_path(receipt)
+            info=json.loads(receipt.read_bytes())
+            if (info.get("git")!=revision or info.get("version")!=meta["version"] or
+                    info.get("channel")!="preview" or info.get("liveWindowsIntegration") is not False or
+                    info.get("signed") is not False or info.get("zip")!="APFS Reader "+meta["version"]+" Preview-win-x64.zip"
+                    or fingerprint(receipt.parent/info["zip"])!=info.get("sha256")):
+                raise RuntimeError("Unexpected preview receipt")
+            meta["preview"]=info
+            print("Preview",receipt.parent.relative_to(ROOT)/info["zip"],info["sha256"],flush=True)
         if args.package:
             python("stage",args.package)
             receipt=ART/"releases"/args.package/"receipt.json"

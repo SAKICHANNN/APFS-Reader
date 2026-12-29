@@ -54,6 +54,10 @@ $cli = ".\src\Cli\bin\Release\net10.0-windows\apfs.exe"
 
 To use a drive letter, start the same app without `--demo`. Use `APFSReader.exe --lang en` for the English manager or `--lang zh` for Chinese. The home screen's **Try demo** (试用示例) opens a read-only drive in Explorer. Close your files and unmount it in APFS Reader when finished. Closing the manager window alone leaves the drive available.
 
+### Build a portable preview
+
+For a self-contained folder and ZIP, run `python -I -B -X utf8 tools/verify.py build --fetch --preview first` in a clean checkout. Find the result in `artifacts\previews\first`. The preview checks both launchers against the included sample without mounting a drive. It is unsigned and skips live Windows drive tests. [Preview checks and limitations](CONTRIBUTING.md#portable-preview)
+
 ## What can I open?
 
 - **Disks** — Supported unencrypted APFS data volumes on GPT disks. The physical reader uses a separate elevated helper. Review the selected device and partition before approving it.
