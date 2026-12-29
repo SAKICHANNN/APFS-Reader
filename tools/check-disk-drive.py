@@ -4,10 +4,9 @@ from hashlib import sha256
 import importlib.util
 import json
 from pathlib import Path
-from struct import unpack_from
+import runpy
 import sys
 from uuid import UUID
-from zlib import crc32
 
 
 def check(ok, reason):
@@ -16,6 +15,7 @@ def check(ok, reason):
 
 
 PAD = 1 << 20
+frame = runpy.run_path(str(Path(__file__).with_name("check-gpt-interop.py")))["frame"]
 
 
 class Disk:
@@ -68,32 +68,8 @@ class Disk:
         sec = self.sector
         check(len(blob) == self.size + 2 * PAD and sha256(blob).hexdigest().upper() == end["nativeDiskSha256"],
               "whole disk mismatch")
-        last, tables = len(blob) // sec - 1, 16384 // sec
-        h, s, c = blob[451:454]
-        check(blob[:446] == bytes(446) and blob[446:451] == b"\0\0\2\0\xee" and
-              (((c + (s & 192) * 4) * 255 + h) * 63 + (s & 63) - 1) == last and
-              unpack_from("<II", blob, 454) == (1, last) and
-              blob[462:sec] == bytes(48) + b"\x55\xaa" + bytes(sec - 512), "protective MBR")
-        entries = []
-        for here, other, table in ((1, last, 2), (last, 1, last - tables)):
-            header = blob[here*sec:(here+1)*sec]
-            sig, rev, n, crc, reserved, at, alt, start, stop, uid, pos, count, length, array_crc = unpack_from(
-                "<8sIIIIQQQQ16sQIII", header)
-            check((sig, rev, n, reserved, at, alt, start, stop, pos, count, length) ==
-                  (b"EFI PART", 65536, 92, 0, here, other, tables+2, last-tables-1, table, 128, 128),
-                  "wrong GPT header")
-            check(not any(header[92:]) and crc32(header[:16] + bytes(4) + header[20:92]) == crc and
-                  UUID(bytes_le=uid) == UUID(plan["diskId"]), "GPT header checksum or identity")
-            data = blob[pos*sec:pos*sec+count*length]
-            kind, part, first, final, flags, name = unpack_from("<16s16sQQQ72s", data)
-            check(crc32(data) == array_crc and not any(data[128:]) and
-                  UUID(bytes_le=kind) == UUID("7c3457ef-0000-11aa-aa11-00306543ecac") and
-                  UUID(bytes_le=part) == UUID(plan["partitionId"]) and first*sec == PAD and
-                  (final+1)*sec == PAD+self.size and not flags and name == "APFS".encode("utf-16le") + bytes(64),
-                  "GPT entry identity or extent")
-            entries.append(data)
-        check(entries[0] == entries[1] and not any(blob[(tables+2)*sec:PAD]) and
-              not any(blob[PAD+self.size:(last-tables)*sec]), "outside partition changed")
+        identities = frame(blob[:PAD], blob[-PAD:], sec, self.size)
+        check(identities == (UUID(plan["diskId"]), UUID(plan["partitionId"])), "unexpected GPT identities")
         data = blob[PAD:-PAD]
         check(sha256(data).hexdigest().upper() == end["nativeSha256"], "partition digest")
         return data

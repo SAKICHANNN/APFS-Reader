@@ -267,6 +267,26 @@ volume capacity is outside the test because the pinned reader's
 is unfinished. This test does not establish macOS mount compatibility,
 allocation correctness or durability after a power failure.
 
+### Independent GPT and file readback
+
+In that environment, run the following command for the 192 MiB staging
+case. An optional size in MiB selects a larger [offline disk test](#whole-disk-images).
+
+```powershell
+& $python -I -B -X utf8 tools/check-gpt-interop.py
+& $python -I -B -X utf8 tools/check-gpt-interop.py 16384
+```
+
+The allowed sizes are 192, 4096, 16384 and 65536. The script runs the
+chosen generator and only reads its two new files. It checks the protective
+MBR, primary and backup tables, padding, identifiers and both SHA-256
+digests before handing each partition to libfsapfs. It also checks that
+seven altered regions per disk are refused in memory. At 64 GiB, expect
+several minutes of CPU time. Every byte of the 11,318,484,975-byte test
+file is compared, including the markers crossing 2, 4 and 8 GiB. The
+generator and verifier leave their files under `artifacts/scratch`.
+No drive letters or administrator access are used.
+
 ### Large-file readback without reserving 64 GiB
 
 Use the same optional Python environment after the regular build.
