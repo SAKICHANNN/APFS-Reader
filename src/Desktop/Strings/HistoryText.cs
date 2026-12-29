@@ -22,6 +22,12 @@ public static class HistoryText
     public static string DeviceSaved=>Pick(
         "Your current edits are unchanged. Choose this copy to review it with the same disk and index. The original receipt belongs to the original changes file.",
         "当前编辑保持不变。选用副本后可搭配原盘和原索引核对文件。原凭证只对应原改动文件。");
+    public static string KeptSelection=>Pick(
+        "The copy was saved. The original changes file is still selected. Keep the copy’s verification details.",
+        "副本已保存。当前仍选中原改动文件，请保留副本的校验信息。");
+    public static string ConfirmCopy=>Pick(
+        "You’re opening an earlier copy. Check the files in Explorer. Further edits stay in this copy on your PC.",
+        "即将打开早期副本。请在资源管理器中核对文件，后续编辑只保存在电脑上的这份副本里。");
     public static string ChooseCopy=>Pick("Choose this copy","选用此副本");
     public static string Index=>Pick("Disk index","磁盘索引");
     public static string Volume=>Pick("Volume","卷");

@@ -202,6 +202,26 @@ If a file is still in use, close it and try again. Save a separate device
 receipt each time. Closing the manager clears the shortcut. The original
 disk remains read-only.
 
+Find an earlier edit made on this PC with a Mac disk
+----------------------------------------------------
+
+1. Disconnect the editable drive in APFS Reader. Leave the Mac disk
+   connected. Follow the Resume steps above, including the device receipt.
+2. Choose Earlier versions (早期版本), then Check disk (检查磁盘).
+   A new check may require administrator approval. Avoid repeated reads
+   on an unstable disk. No drive is mounted at this step.
+3. Choose Older or jump to a step. The examples are earlier names and
+   sizes. One document save may span several steps. Open the document
+   before deciding whether that step contains the copy you need.
+4. Choose Save a copy and a new .apfswork name on a separate fixed NTFS
+   drive. Wait for Copy verified. Select Choose this copy (选用此副本),
+   check the path and confirm again to open it. Changes stay in that copy.
+
+Keep the Mac disk and original index. The original device receipt still
+belongs to the original changes file. Save another receipt when you
+disconnect the copy. If its name differs from the index, use Advanced
+to select the original index, the copy and its own receipt.
+
 Save an earlier workspace version
 ----------------------------------
 

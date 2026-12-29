@@ -56,7 +56,7 @@ public partial class DeviceWorkspaceDialog
 {
     long editVersion;
     string? loadedName;
-    bool CanSelectCode=>!Running && !closed && Paired && Selected!=null &&
+    bool CanSelectCode=>!Running && !closed && Paired && chosenCopy==null && Selected!=null &&
         IndexFile.Text.Length>0 && LogFile.Text.Length>0;
 
     async void PickCodeClick(object sender,RoutedEventArgs e)

@@ -164,6 +164,10 @@
                        TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="105"/>
             </Border>
           </StackPanel>
+          <Button x:Name="Versions" Visibility="Collapsed" Margin="0,12,0,0" HorizontalAlignment="Left"
+                  Content="{x:Static word:HistoryText.Title}" Tag="&#xE81C;" Padding="12,6" MinHeight="34"
+                  ToolTip="{x:Static word:HistoryText.DeviceIntro}" AutomationProperties.AutomationId="EarlierDeviceVersions"
+                  Click="VersionsClick"/>
           <StackPanel x:Name="DestinationField" Margin="0,14,0,0">
             <TextBlock x:Name="DestinationCaption" Style="{StaticResource Caption}" Text="{x:Static word:SetupText.NewRecoveryPath}"/>
             <DockPanel>

@@ -135,7 +135,7 @@ public partial class DeviceWorkspaceDialog
 
     async void ApplyClick(object sender,RoutedEventArgs e)
     {
-        if(Running || closed || completed || !Apply.IsEnabled || Selected is not {} volume)return;
+        if(Running || closed || reviewing!=null || completed || !Apply.IsEnabled || Selected is not {} volume)return;
         try
         {
             if(guided){await ApplyGuide(volume);return;}
@@ -268,6 +268,12 @@ public partial class DeviceWorkspaceDialog
 
     void ClosingDialog(object? sender,CancelEventArgs e)
     {
+        if(reviewing is {} history)
+        {
+            e.Cancel=true;
+            history.Close();
+            return;
+        }
         if(!Running)return;
         e.Cancel=true;
         closeAfter=true;

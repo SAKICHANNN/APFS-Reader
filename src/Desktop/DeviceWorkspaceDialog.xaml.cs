@@ -20,11 +20,16 @@ internal sealed record DeviceDialogOperations(long IndexBytes,
     Func<DeviceRecoveryRequest,DeviceVolume,CancellationToken,IProgress<ScanProgress>,Task<WorkspaceRecoveryResult>> Recover)
 {
     internal Action<DeviceVolume,string>? PreviewNew {get;init;}
+    internal DeviceHistoryOperations? History {get;init;}
     internal static DeviceDialogOperations For(Target target)
     {
         var service=new DeviceWorkspaces(target);
         return new(service.IndexBytes,service.VolumesAsync,(v,path,c,p)=>service.CaptureAsync(v,path,null,c,p),
-            service.PreviewAsync,service.RecoverAsync){PreviewNew=service.PreviewNewPair};
+            service.PreviewAsync,service.RecoverAsync)
+        {
+            PreviewNew=service.PreviewNewPair,
+            History=new(service.PreviewEarlierAsync,service.SaveEarlierAsync)
+        };
     }
 }
 
@@ -103,7 +108,7 @@ public partial class DeviceWorkspaceDialog:Window
         }
         Resources["Sheet"]=high?SystemColors.WindowBrush:Brushes.White;
         Resources["IconTile"]=high?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(227,237,255));
-        foreach(var control in new Control[]{ReadVolumes,Volumes,ActionMode,GuideMode,UseRecent,IndexFile,PickIndexFile,IndexDigest,
+        foreach(var control in new Control[]{ReadVolumes,Volumes,ActionMode,GuideMode,UseRecent,Versions,IndexFile,PickIndexFile,IndexDigest,
             UsePair,PickCode,PasteCode,DeviceCode,LogFile,PickLogFile,LogDigest,Destination,PickDestination,Acknowledge,Receipt,Copy,Use,Apply,Back})
         {
             if(high)control.Style=new Style(control.GetType());
@@ -170,6 +175,7 @@ public partial class DeviceWorkspaceDialog:Window
             loadedName=null;
             fromWindow=null;
             prepared=null;
+            chosenCopy=null;
             ResetResult();
             Acknowledge.IsChecked=false;
             if(!keepCode)DeviceCode.Clear();
@@ -235,6 +241,7 @@ public partial class DeviceWorkspaceDialog:Window
     void Refresh()
     {
         if(!initialized || changing || closed)return;
+        Versions.Visibility=Visibility.Collapsed;
         if(guided){RefreshGuide();return;}
         bool index=Operation==Mode.Index,create=Operation==Mode.Create,review=Operation==Mode.Review;
         bool publishing=preview is {Result.Generation:>0,Source.Destination:not null};
@@ -295,6 +302,7 @@ public partial class DeviceWorkspaceDialog:Window
         try
         {
             if(!CanProceed())return;
+            OfferVersions();
             if(Acknowledge.Visibility==Visibility.Visible && Acknowledge.IsChecked!=true)
             {
                 Say(Paired?SetupText.MatchesVolume:SetupText.ConfirmAction);

@@ -92,9 +92,9 @@ public partial class DeviceWorkspaceDialog
             SetupText.FirstRead:
             SetupText.Identify:SetupText.ExplorerLetter(letter);
         LogFileField.IsEnabled=ready;
-        LogFileCaption.Text=again?SetupText.PreviousChanges:SetupText.SaveChanges;
+        LogFileCaption.Text=chosenCopy!=null?HistoryText.SavedAt:again?SetupText.PreviousChanges:SetupText.SaveChanges;
         PickLogFile.Content=again?SetupText.SelectFile:SetupText.PickLocation;
-        DeviceCodeField.Visibility=again?Visibility.Visible:Visibility.Collapsed;
+        DeviceCodeField.Visibility=again && chosenCopy==null?Visibility.Visible:Visibility.Collapsed;
         DeviceCodeField.IsEnabled=ready && LogFile.Text.Length>0;
         UseRecent.Visibility=CanResumeHere()?Visibility.Visible:Visibility.Collapsed;
         CodeLoaded.Visibility=loadedName!=null || fromWindow!=null?Visibility.Visible:Visibility.Collapsed;
@@ -103,7 +103,7 @@ public partial class DeviceWorkspaceDialog
         Acknowledge.Visibility=Visibility.Visible;
         Acknowledge.IsEnabled=false;
         Apply.IsEnabled=false;
-        Instructions.Text=fromWindow!=null?SetupText.ReviewRecent:again?
+        Instructions.Text=chosenCopy!=null?HistoryText.ConfirmCopy:fromWindow!=null?SetupText.ReviewRecent:again?
             SetupText.Reconnect:
             prepared!=null?SetupText.TwoReadsMatch:
             SetupText.FullRead(Display.Size(device.Size),Display.Size(2m*device.Size))+
@@ -121,7 +121,7 @@ public partial class DeviceWorkspaceDialog
         {
             try
             {
-                index=DeviceWorkspaces.CompanionIndex(v.VolumeId,LogFile.Text);
+                index=chosenCopy?.Source.PartitionIndex??DeviceWorkspaces.CompanionIndex(v.VolumeId,LogFile.Text);
                 GuideFiles.Text=(again?SetupText.AlsoVerify:SetupText.Companion)+DriveCenter.Label(Path.GetFileName(index));
             }
             catch(Exception ex){error=Display.Error(ex);}
@@ -139,12 +139,13 @@ public partial class DeviceWorkspaceDialog
             Say(CanResumeHere()?SetupText.RecentChoice(again):again?SetupText.SelectChanges:SetupText.SelectLocation);
             return;
         }
-        if(again && loadedName==null && fromWindow==null){Say(SetupText.SelectDeviceReceipt);return;}
+        if(again && chosenCopy==null && loadedName==null && fromWindow==null){Say(SetupText.SelectDeviceReceipt);return;}
         if(again || prepared!=null)
         {
             try{_=GuideRequest(v!);}
             catch(Exception ex){Say(Display.Error(ex),true);return;}
         }
+        OfferVersions();
         Acknowledge.IsEnabled=true;
         Apply.IsEnabled=Acknowledge.IsChecked==true;
         Say(Apply.IsEnabled?again || prepared!=null?SetupText.ReadOnlyDevice:
@@ -153,8 +154,10 @@ public partial class DeviceWorkspaceDialog
 
     DriveRequest GuideRequest(DeviceVolume volume)
     {
-        if(!guided || letter is not char drive || GuideMode.SelectedIndex is not (0 or 1) ||
-            DeviceWorkspaces.CompanionIndex(volume.VolumeId,LogFile.Text)!=IndexFile.Text)
+        if(!guided || letter is not char drive || GuideMode.SelectedIndex is not (0 or 1))
+            throw new IOException(SetupText.DeviceChanged);
+        if(chosenCopy!=null)return CheckChosenCopy(volume,drive,chosenCopy);
+        if(DeviceWorkspaces.CompanionIndex(volume.VolumeId,LogFile.Text)!=IndexFile.Text)
             throw new IOException(SetupText.DeviceChanged);
         if(GuideMode.SelectedIndex==1 && prepared==null)
         {
