@@ -21,6 +21,7 @@ internal static partial class Suite
                 !Directory.EnumerateFiles(directory,"*.apfscheck").Any(),"read-only sources and no minted check");
         }
         PreviewLocalPair(workspace,starter,previous,final,expected);
+        EarlierLocalPair(workspace,previous,final,generation);
         Sources();
         string review=FileAt("Review.apfs"),saved=FileAt("Checked.apfs");
         int countBefore=Directory.GetFiles(directory).Length;
@@ -66,6 +67,8 @@ internal static partial class Suite
         string blocked=FileAt("Refused.apfs");
         Reject<InvalidDataException>(()=>NativeImages.SaveLocalCopy(interrupted,blocked,null),"refuse incomplete tail");
         Reject<InvalidDataException>(()=>LocalDrives.OpenReadOnly(interrupted,null),"preview refuses tail too");
+        Reject<InvalidDataException>(()=>LocalDrives.OpenEarlierReadOnly(interrupted,hash,1),"matching tail digest refused");
+        Reject<WorkspaceHistoryUnavailable>(()=>WorkspaceHistory.PreviewLocal(interrupted,hash),"no steps on interrupted log");
         Require(!File.Exists(blocked) && Hash(interrupted)==hash,"no silent truncation");
         string mismatch=FileAt("Mismatch.apfswork");
         File.Copy(starter,LocalDrives.StarterPath(mismatch));
@@ -77,6 +80,7 @@ internal static partial class Suite
         }
         Reject<InvalidDataException>(()=>NativeImages.SaveLocalCopy(mismatch,blocked,null),"wrong starter stays blocked");
         Reject<InvalidDataException>(()=>LocalDrives.OpenReadOnly(mismatch,null),"preview refuses wrong starter");
+        Reject<InvalidDataException>(()=>LocalDrives.OpenEarlierReadOnly(mismatch,final,1),"no earlier view with changed starter");
         Require(!File.Exists(blocked),"no copy for a mismatched source");
         Sources();
         string ordinary=FileAt("Ordinary.apfswork");

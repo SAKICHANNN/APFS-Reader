@@ -34,7 +34,7 @@ internal static class LocalPreviewOpen
     {
         if(request.PreviewWithCheck==null && !session.IsLocalPreview)return;
         Validate(request);
-        if(!session.IsLocalPreview || selecting || session.Device!=null || session.Failed ||
+        if(!session.IsLocalPreview || session.LocalPreviewGeneration!=null || selecting || session.Device!=null || session.Failed ||
             !string.Equals(session.Location,request.Images[0],StringComparison.OrdinalIgnoreCase) ||
             session.LocalPreviewChecked!=request.PreviewWithCheck || session.LocalPreviewDigest!=expected)
             throw new InvalidDataException("The prepared view does not match this preview request.");

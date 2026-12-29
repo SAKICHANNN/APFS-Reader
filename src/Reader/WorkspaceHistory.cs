@@ -40,6 +40,13 @@ public static class WorkspaceHistory
         CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
         Inspect(request,workspace,generation,null,null,cancel,progress);
 
+    /// <summary>Review a prior step of a checked local drive. Only the
+    /// current full workspace digest is accepted, never a prefix digest.</summary>
+    public static WorkspaceVersion PreviewLocal(string workspace,string expectedWorkspace,long? generation=null,
+        CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
+        Inspect(LocalDrives.Connection(workspace),workspace,generation,null,null,cancel,progress,
+            ImageWorkspaceOpen.NormalizeDigest(expectedWorkspace));
+
     /// <summary>Check the entire source again and require the exact result the user reviewed.</summary>
     public static WorkspaceVersion SaveAs(DriveRequest request,string workspace,string destination,
         WorkspaceVersion expected,CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)
@@ -50,7 +57,7 @@ public static class WorkspaceHistory
     }
 
     static WorkspaceVersion Inspect(DriveRequest request,string workspace,long? generation,string? destination,
-        WorkspaceVersion? expected,CancellationToken cancel,IProgress<ScanProgress>? progress)
+        WorkspaceVersion? expected,CancellationToken cancel,IProgress<ScanProgress>? progress,string? localCheck=null)
     {
         var choice=WorkspaceRecovery.Offline(request,workspace,cancel);
         if(destination!=null)
@@ -68,21 +75,31 @@ public static class WorkspaceHistory
         string identity=session.WorkspaceIdentity(cancel,progress);
         using var current=new WorkspaceLog(pin.Stream,identity,false,cancel);
         if(current.RecoveredTailBytes!=0)throw new WorkspaceHistoryUnavailable(true);
-        if(current.Generation<2)throw new WorkspaceHistoryUnavailable(false);
+        if(current.Generation<2)
+        {
+            if(localCheck!=null)WorkspaceReceipt.Capture(current,pin.Stream,identity,localCheck,cancel,progress);
+            throw new WorkspaceHistoryUnavailable(false);
+        }
         if(expected!=null && (expected.SourceId!=identity || expected.CurrentGeneration!=current.Generation ||
             expected.SourceBytes!=current.FileBytes))
             throw Changed();
         long number=generation??(current.Generation-1);
         using var earlier=current.Earlier(number,cancel);
         var (original,prefix)=WorkspaceRecovery.Scan(pin.Stream,current,current.FileBytes,cancel,progress,earlier);
+        if(localCheck!=null && original!=localCheck)throw Changed();
         if(expected!=null && (original!=expected.SourceSha256 || prefix!=expected.TargetSha256))throw Changed();
 
         // A readable old snapshot must never excuse a damaged current one.
         WorkspaceManifest? latest=null;
         WorkspaceChanges? changes=null;
-        WorkspaceRecovery.Review(catalog,current,current.FileBytes,cancel,progress,(_,manifest)=>latest=manifest);
+        WorkspaceRecovery.Review(catalog,current,current.FileBytes,cancel,progress,(tree,manifest)=>
+        {
+            if(localCheck!=null)LocalDrives.CheckForExport(workspace,session,tree,cancel);
+            latest=manifest;
+        });
         var (blocks,payload)=WorkspaceRecovery.Review(catalog,earlier,earlier.FileBytes,cancel,progress,(tree,_)=>
         {
+            if(localCheck!=null)LocalDrives.CheckForExport(workspace,session,tree,cancel);
             var (total,picks)=tree.EarlierExamples(latest!,cancel);
             WorkspaceExample? At(int n)=>n>=picks.Length?null:
                 new(picks[n].Path,picks[n].Folder?null:picks[n].Length);

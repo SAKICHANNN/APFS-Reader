@@ -736,6 +736,22 @@ still depends on the image and can contain older, deleted data. Compacting a
 workspace can discard its history. A torn final write needs the separate
 interrupted-workspace recovery path.
 
+### Reading an earlier step of a local drive
+
+For a growing local drive, call `WorkspaceHistory.PreviewLocal` with the
+path to the closed workspace and the SHA-256 from its latest clean close.
+The review compares both directory states with the local drive limits.
+Use the selected step with `LocalDrives.OpenEarlierReadOnly`. This opens
+the original starter and entire workspace read-only, checks the current
+digest, then projects a bounded prefix into a temporary read-only session.
+It rechecks the whole workspace before handing out the session.
+
+`Session.LocalPreviewGeneration` identifies the selected step. A successful
+`LocalPreviewChecked` applies to the complete input. The digest of an
+earlier prefix cannot establish that the rest of the file is intact.
+Dispose the session to release both inputs. No disk image, new workspace
+or saved check is created by this operation.
+
 ## Remembering a device edit in one window
 
 `RecentDeviceEdits` keeps the exact changes file path in memory. A new

@@ -82,6 +82,7 @@ internal static partial class Suite
             Hash(workspace)==result.InitialWorkspaceSha256,"all failed attempts isolated from the first pair");
         MountRuntime.Prepare();
         CheckLocalConnection(result);
+        EarlierDeletedFile(Work("Past"));
         Console.WriteLine($"PASS  {count-before} local drive checks");
     }
 }

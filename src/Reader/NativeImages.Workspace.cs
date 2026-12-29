@@ -9,10 +9,11 @@ public static partial class NativeImages
     // Save and read-only preview use the same input locks and the same
     // fully checked, fitted image. Only Save creates a destination.
     internal sealed class PreparedWorkspace(WorkspaceFileGuard pin,Session session,WorkspaceLog log,
-        FreshImage image,string label,string sourceHash,WorkspaceReceipt receipt):IDisposable
+        FreshImage image,string label,string sourceHash,WorkspaceReceipt receipt,WorkspaceLog? earlier):IDisposable
     {
         internal FreshImage Image {get;}=image;
         internal string Label {get;}=label;
+        internal long? EarlierGeneration=>earlier?.Generation;
         internal string SourceHash {get;}=sourceHash;
         internal WorkspaceReceipt Receipt {get;}=receipt;
         bool disposed;
@@ -32,13 +33,17 @@ public static partial class NativeImages
         {
             if(disposed)return;
             disposed=true;
-            Release(pin,session,log,Image);
+            Release(pin,session,log,Image,earlier);
         }
     }
 
-    static void Release(WorkspaceFileGuard? pin,Session? session,WorkspaceLog? log,FreshImage? image)
+    static void Release(WorkspaceFileGuard? pin,Session? session,WorkspaceLog? log,FreshImage? image,WorkspaceLog? earlier)
     {
-        try{image?.Dispose();}
+        try
+        {
+            try{image?.Dispose();}
+            finally{earlier?.Dispose();}
+        }
         finally
         {
             try{log?.Dispose();}
@@ -51,21 +56,23 @@ public static partial class NativeImages
     }
 
     internal static PreparedWorkspace PreparePreview(string workspace,string? expected,CancellationToken cancel,
-        IProgress<ScanProgress>? progress)
+        IProgress<ScanProgress>? progress,long? earlierGeneration=null)
     {
         cancel.ThrowIfCancellationRequested();
+        if(earlierGeneration!=null && (earlierGeneration<1 || expected==null))
+            throw new ArgumentException("Choose an earlier step and the last saved local drive check.");
         var starter=LocalDrives.StarterPath(workspace);
         if(expected!=null)expected=ImageWorkspaceOpen.NormalizeDigest(expected);
-        return PrepareWorkspace(starter,workspace,null,expected,null,cancel,progress,true,true);
+        return PrepareWorkspace(starter,workspace,null,expected,null,cancel,progress,true,true,earlierGeneration);
     }
 
     static PreparedWorkspace PrepareWorkspace(string image,string workspace,int? sizeMiB,
         string? expectedWorkspace,DriveStatus? handoff,CancellationToken cancel,IProgress<ScanProgress>? progress,
-        bool fit,bool localPair)
+        bool fit,bool localPair,long? earlierGeneration=null)
     {
         WorkspaceFileGuard? pin=null;
         Session? session=null;
-        WorkspaceLog? log=null;
+        WorkspaceLog? log=null,earlier=null;
         FreshImage? output=null;
         try
         {
@@ -101,15 +108,25 @@ public static partial class NativeImages
             Report(progress,cancel,"重放已提交的工作区，核对目录和来源格式");
             var tree=new WorkspaceTree(catalog,log,static ()=>0,cancel,imageAttributes:true);
             if(localPair)LocalDrives.CheckForExport(workspace,session,tree,cancel);
+            if(earlierGeneration is {} step)
+            {
+                // Keep the current log as the owner and receipt source. The
+                // selected view borrows only the verified committed prefix.
+                if(!localPair || !fit || handoff!=null || expectedWorkspace==null || xid!=1)
+                    throw new InvalidOperationException("Earlier steps require a checked local preview.");
+                earlier=log.Earlier(step,cancel);
+                tree=new WorkspaceTree(catalog,earlier,static ()=>0,cancel,imageAttributes:true);
+                LocalDrives.CheckForExport(workspace,session,tree,cancel);
+            }
             // The caller's expected log digest binds the full source image and
             // selected volume through WorkspaceIdentity. A fresh export copies
-            // only the current namespace and does not reuse any allocation history.
+            // only the selected namespace and does not reuse any allocation history.
             output=FreshWorkspace.Export(session,tree,sizeMiB,cancel,xid>1?receipt:null,fit);
-            return new(pin,session,log,output,label,sourceHash,receipt);
+            return new(pin,session,log,output,label,sourceHash,receipt,earlier);
         }
         catch
         {
-            Release(pin,session,log,output);
+            Release(pin,session,log,output,earlier);
             throw;
         }
     }

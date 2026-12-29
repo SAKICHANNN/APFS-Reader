@@ -13,14 +13,21 @@ public static partial class LocalDrives
     public static Session OpenReadOnly(string workspace,string? expectedWorkspace,CancellationToken cancel=default,
         IProgress<ScanProgress>? progress=null)=>OpenPreview(workspace,expectedWorkspace,cancel,progress,progress);
 
+    /// <summary>Read one committed step of a disconnected local drive.
+    /// The check must cover the complete current workspace, including all
+    /// later steps. This never rolls back the drive or writes a new copy.</summary>
+    public static Session OpenEarlierReadOnly(string workspace,string expectedWorkspace,long generation,
+        CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
+        OpenPreview(workspace,expectedWorkspace,cancel,progress,progress,generation);
+
     static Session OpenPreview(string workspace,string? expectedWorkspace,CancellationToken cancel,
-        IProgress<ScanProgress>? progress,IProgress<ScanProgress>? recheck)
+        IProgress<ScanProgress>? progress,IProgress<ScanProgress>? recheck,long? earlierGeneration=null)
     {
         // After preparation, cancellation of a progress window must not
         // invalidate the file reader retained by the active session.
         using var opening=CancellationTokenSource.CreateLinkedTokenSource(cancel);
         var token=opening.Token;
-        var plan=NativeImages.PreparePreview(workspace,expectedWorkspace,token,progress);
+        var plan=NativeImages.PreparePreview(workspace,expectedWorkspace,token,progress,earlierGeneration);
         try
         {
             plan.Verify(token,recheck);
@@ -65,6 +72,7 @@ internal sealed class LocalPreviewSource(NativeImages.PreparedWorkspace plan,boo
     volatile bool failed;
     internal bool Failed=>failed;
     internal bool Verified=>verified;
+    internal long? EarlierGeneration {get;}=plan.EarlierGeneration;
     internal string? ComparedDigest=>verified?plan.Receipt.Sha256:null;
     public long Length=>plan.Image.Length;
 
@@ -102,5 +110,9 @@ public sealed partial class Session
 {
     internal string? LocalPreviewDigest=>(source as LocalPreviewSource)?.ComparedDigest;
     public bool IsLocalPreview=>source is LocalPreviewSource;
+    /// <summary>Selected earlier step, or null for the current view and other sources.</summary>
+    public long? LocalPreviewGeneration=>(source as LocalPreviewSource)?.EarlierGeneration;
+    /// <summary>The complete local drive matched the supplied check. See
+    /// LocalPreviewGeneration to distinguish a prior step from the latest.</summary>
     public bool LocalPreviewChecked=>source is LocalPreviewSource{Verified:true} && !Failed && !disposed;
 }
