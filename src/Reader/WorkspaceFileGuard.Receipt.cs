@@ -24,10 +24,10 @@ internal sealed partial class WorkspaceFileGuard
     internal static NativeVolumeReceipt LoadReceipt(string path,CancellationToken cancel)=>
         NativeVolumeReceipt.Decode(ReadReceipt(path,ReceiptKind.Image,cancel));
 
-    static byte[] ReadReceipt(string path,ReceiptKind kind,CancellationToken cancel)
+    static byte[] ReadReceipt(string path,ReceiptKind kind,CancellationToken cancel,FileKey? folder=null)
     {
         cancel.ThrowIfCancellationRequested();
-        using var file=new WorkspaceFileGuard(path,false,inspect:true,receiptKind:kind);
+        using var file=new WorkspaceFileGuard(path,false,inspect:true,receiptKind:kind,receiptFolder:folder);
         long size=file.Stream.Length;
         if(size is <=0 or >NativeVolumeReceipt.Limit || kind==ReceiptKind.Device && size!=DeviceWorkspaceReceipt.Length ||
             kind==ReceiptKind.Workspace && size!=ImageWorkspaceReceipt.Length)

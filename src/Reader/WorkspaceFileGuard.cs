@@ -103,15 +103,16 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
         return value.ToString();
     }
 
-    enum Mode { Parent,Destination,Probe,Create,Existing,Partial,Examine }
+    enum Mode { Parent,Destination,Probe,Create,Existing,Partial,Examine,NewCheckFolder }
 
     static SafeFileHandle Relative(SafeFileHandle parent,string name,Mode mode)
     {
         const uint Sync=0x100000,ReadAttributes=0x80,ListAndTraverse=0x21,GenericReadWrite=0xc0000000;
         const uint Directory=1,NonDirectory=0x40,Synchronous=0x20,NoRecall=0x400000,OpenReparse=0x200000;
         const uint FileOpen=1,FileCreate=2; // NT 对应 OPEN_EXISTING、CREATE_NEW，无覆盖分支。
-        bool directory=mode is Mode.Parent or Mode.Destination,create=mode is Mode.Create or Mode.Partial;
-        bool write=create || mode==Mode.Existing;
+        bool directory=mode is Mode.Parent or Mode.Destination or Mode.NewCheckFolder;
+        bool create=mode is Mode.Create or Mode.Partial or Mode.NewCheckFolder;
+        bool write=mode is Mode.Create or Mode.Partial or Mode.Existing;
         uint access=Sync|(write?GenericReadWrite:mode==Mode.Examine?0x80000000U:ReadAttributes|(directory?ListAndTraverse:0));
         if(mode==Mode.Destination)access|=2; // FILE_ADD_FILE on the held directory only.
         if(mode==Mode.Partial)access|=0x10000; // DELETE 仅用于同目录新建的 .partial 按句柄改名。
@@ -285,7 +286,8 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
                 throw new InvalidOperationException("GPT 输出只允许新建独立的本机磁盘镜像。");
             diskPlan=disk;
         }
-        if(receiptFolder!=null && (!create || !receipt))throw new InvalidOperationException("凭证目录仅用于新建凭证。");
+        if(receiptFolder!=null && (!receipt || !create && receiptKind!=ReceiptKind.Workspace))
+            throw new InvalidOperationException("This operation cannot use a pinned receipt folder.");
         if(receipt && (recovery || exclude!=null || indexPartitionBytes!=null || sparse!=ImageAllocation.Dense ||
             create==inspect || (create?imageBytes is not (>0 and <=NativeVolumeReceipt.Limit):imageBytes!=null)))
             throw new InvalidOperationException("无效的回执读写请求。");

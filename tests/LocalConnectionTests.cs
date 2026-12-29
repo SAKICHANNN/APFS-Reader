@@ -69,7 +69,9 @@ internal static partial class Suite
             LocalDrives.Bind(request,session,tree,observed,default);
             return tree;
         }
+        var profile=new LocalDriveChecks(Path.GetDirectoryName(workspace)!);
         string next;
+        DriveStatus firstEnd;
         using(var pin=WorkspaceFileGuard.Open(workspace,false))
         using(var log=new WorkspaceLog(pin.Stream,id,false))
         {
@@ -154,12 +156,17 @@ internal static partial class Suite
             Reject<OperationCanceledException>(()=>fs.DrainRevision(new(true),tree.Generation),"cancel before drain");
             Require(fs.GetVolumeInfo(out _)==0,"still active after canceled drain");
             next=log.Fingerprint!;
+            firstEnd=status with{WorkspaceGeneration=tree.Generation,WorkspaceBytes=tree.StoredBytes,
+                WorkspaceFreeBytes=LocalDrives.Remaining(tree),WorkspaceSha256=next};
             Require(next!=initial && next.Length==64 && tree.StoredBytes<1<<20,"sparse test stayed bounded");
         }
         using(var pin=WorkspaceFileGuard.Open(workspace,false))
         using(var log=new WorkspaceLog(pin.Stream,id,false))
             Reject<InvalidDataException>(()=>Prepare(log,initial),"initial check expires after an edit");
 
+        profile.Remember(workspace,initial,status,firstEnd);
+        var firstCheck=profile.Recall(workspace)!;
+        Require(firstCheck.WorkspaceSha256==next,"saved check for a real sparse workspace");
         const int end=5<<20;
         string final;
         DriveStatus measured;
@@ -167,7 +174,7 @@ internal static partial class Suite
         using(var pin=WorkspaceFileGuard.Open(workspace,false))
         using(var log=new WorkspaceLog(pin.Stream,id,false))
         {
-            var tree=Prepare(log,next);
+            var tree=Prepare(log,firstCheck.WorkspaceSha256);
             var node=tree.Find(@"\Movie.bin")!;
             var tail=new byte[4];
             Require(node.Length==wide && tree.Read(node,wide-4,tail)==4 &&
@@ -182,6 +189,18 @@ internal static partial class Suite
                 tree.Generation==measured.WorkspaceGeneration && tree.StoredBytes==measured.WorkspaceBytes,
                 "the matching revision drains exactly once");
             final=log.Fingerprint!;
+        }
+        var restart=firstEnd with{SessionId=Guid.NewGuid(),WorkspaceSha256=null};
+        profile.Remember(workspace,next,restart,measured with{SessionId=restart.SessionId,WorkspaceSha256=final});
+        using(var pin=WorkspaceFileGuard.Open(workspace,false))
+        using(var log=new WorkspaceLog(pin.Stream,id,false))
+        {
+            var retained=profile.Recall(workspace)!;
+            var verified=Prepare(log,retained.WorkspaceSha256);
+            var last=new byte[3];
+            Require(retained.WorkspaceSha256==final && verified.Generation==measured.WorkspaceGeneration &&
+                verified.Read(verified.Find(@"\Movie.bin")!,end,last)==3 && last.AsSpan().SequenceEqual(new byte[]{10,11,12}),
+                "reconnect from latest saved check after another session");
         }
         string output=Path.Combine(Path.GetDirectoryName(workspace)!,"Saved.apfs");
         Reject<InvalidDataException>(()=>NativeImages.SaveFitted(starter,workspace,output,true,next),"stale export");

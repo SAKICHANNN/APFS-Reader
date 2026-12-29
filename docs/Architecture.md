@@ -306,6 +306,36 @@ detects accidental changes. It cannot establish who created the file or
 whether a newer version exists. Select only an independently kept record.
 A record is never a backup of the edits themselves.
 
+### Remembering a local check on this PC
+
+`LocalDriveChecks` is optional. It keeps ordinary 192-byte check files in
+`APFS Reader Checks` under the current user's
+[local application data folder](https://learn.microsoft.com/en-us/dotnet/api/system.environment.specialfolder?view=net-10.0).
+Looking up a check does not create a directory or open either drive file.
+A clean disconnect from the same local session is required to save one.
+The manager's opening digest, the final digest, byte count and generation
+must describe a consistent transition.
+
+The store pins a fixed NTFS directory, rejects redirected or ambiguous
+paths and uses the same staged, no-replace publication as a manual check.
+A lookup uses the SHA-256 of the exact UTF-8 workspace path. Each filename
+contains that key, a sequence number and the preceding workspace digest.
+No drive label or literal workspace path is stored. Someone who knows a
+possible path could test it against the key. Treat the folder as private.
+
+The reader checks the sequence, links and contents before returning the
+last record. Gaps, repeated digests, a stale starting point or malformed
+records stop the operation. Unchanged workspaces reuse the last record.
+The limit is 4,096 records per path. Renaming or moving the workspace,
+changing Windows profiles or losing access to this directory requires a
+separately saved check. As with any local history, losing a complete suffix
+or restoring the entire profile from an older backup can hide a newer
+version. Keep the most recent check separately for important work.
+
+The `local-checks` suite uses isolated directories under the checkout.
+It does not use your profile. The `local-drive` suite also reopens an
+actual generated journal from two successive checks without mounting it.
+
 ### Publishing a compact workspace
 
 Compaction checks a supplied reference against the original journal

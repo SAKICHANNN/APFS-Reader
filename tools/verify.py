@@ -222,6 +222,7 @@ def main():
         test("image-reopen-check")
         test("standalone-names")
         test("local-drive")
+        test("local-checks")
         test("local-scale")
         test("workspace-maintenance")
         versions=test("workspace-versions").read_text("utf-8-sig").splitlines()

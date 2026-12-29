@@ -83,6 +83,7 @@ if(args is ["standalone-catalog"])
     Suite.WorkspaceAdmissionTests("artifacts");
     return 0;
 }
+if(args is ["local-checks"]){Suite.LocalDriveCheckTests("artifacts");return 0;}
 if(args is ["local-drive"]){Suite.LocalDriveTests("artifacts");return 0;}
 if(args is ["native-image-only"]){Suite.NativeImageTests("artifacts");return 0;}
 if(args is ["sparse-seed-64"]){Suite.SparseSeedTests(65536);return 0;}
