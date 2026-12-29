@@ -113,6 +113,8 @@ public partial class DeviceWorkspaceDialog
             SetupText.ReadConsent;
         AutomationProperties.SetName(Acknowledge,ConsentText.Text);
         Apply.Content=again || prepared!=null?SetupText.OpenEdit:SetupText.CheckDisk;
+        OtherIndex.Visibility=Visibility.Collapsed;
+        GuideFiles.ToolTip=null;
         GuideFiles.Text=again?SetupText.KeepNearby:
             SetupText.OtherDrive;
         string index="";
@@ -121,8 +123,13 @@ public partial class DeviceWorkspaceDialog
         {
             try
             {
-                index=chosenCopy?.Source.PartitionIndex??DeviceWorkspaces.CompanionIndex(v.VolumeId,LogFile.Text);
-                GuideFiles.Text=(again?SetupText.AlsoVerify:SetupText.Companion)+DriveCenter.Label(Path.GetFileName(index));
+                index=chosenCopy?.Source.PartitionIndex??GuideIndex(v);
+                bool showPath=alternateIndex!=null || chosenCopy!=null;
+                GuideFiles.Text=(again?SetupText.AlsoVerify:SetupText.Companion)+
+                    DriveCenter.Label(showPath?index:Path.GetFileName(index));
+                GuideFiles.ToolTip=DriveCenter.Label(index);
+                if(again && chosenCopy==null && fromWindow==null)
+                    OtherIndex.Visibility=Visibility.Visible;
             }
             catch(Exception ex){error=Display.Error(ex);}
         }
@@ -157,7 +164,7 @@ public partial class DeviceWorkspaceDialog
         if(!guided || letter is not char drive || GuideMode.SelectedIndex is not (0 or 1))
             throw new IOException(SetupText.DeviceChanged);
         if(chosenCopy!=null)return CheckChosenCopy(volume,drive,chosenCopy);
-        if(DeviceWorkspaces.CompanionIndex(volume.VolumeId,LogFile.Text)!=IndexFile.Text)
+        if(GuideIndex(volume)!=IndexFile.Text)
             throw new IOException(SetupText.DeviceChanged);
         if(GuideMode.SelectedIndex==1 && prepared==null)
         {

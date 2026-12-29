@@ -8,6 +8,9 @@ public static class HistoryText
         "查看已关闭工作区的早期版本，原文件保持不变。");
     public static string LocalHint=>Pick("Choose the latest saved check to browse earlier versions.",
         "选择最近保存的核对记录后，即可浏览早期版本。");
+    public static string OtherIndex=>Pick(
+        "Use the original .apfsidx if the changes file has another name or is in another folder. Choose its receipt again.",
+        "改动文件改名或移动后，可选择原来的 .apfsidx 索引。随后请重新选择凭证。");
     public static string ReadDisk=>Pick("Check disk","检查磁盘");
     public static string DeviceIntro=>Pick(
         "Find an earlier step in the edits saved on this PC. The Mac disk stays read-only. Windows may ask for permission to check it.",

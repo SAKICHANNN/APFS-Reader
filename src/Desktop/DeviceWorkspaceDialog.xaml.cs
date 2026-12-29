@@ -108,7 +108,7 @@ public partial class DeviceWorkspaceDialog:Window
         }
         Resources["Sheet"]=high?SystemColors.WindowBrush:Brushes.White;
         Resources["IconTile"]=high?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(227,237,255));
-        foreach(var control in new Control[]{ReadVolumes,Volumes,ActionMode,GuideMode,UseRecent,Versions,IndexFile,PickIndexFile,IndexDigest,
+        foreach(var control in new Control[]{ReadVolumes,Volumes,ActionMode,GuideMode,UseRecent,Versions,OtherIndex,IndexFile,PickIndexFile,IndexDigest,
             UsePair,PickCode,PasteCode,DeviceCode,LogFile,PickLogFile,LogDigest,Destination,PickDestination,Acknowledge,Receipt,Copy,Use,Apply,Back})
         {
             if(high)control.Style=new Style(control.GetType());
@@ -166,7 +166,7 @@ public partial class DeviceWorkspaceDialog:Window
         Change(()=>{IndexDigest.Clear();LogDigest.Clear();});
     }
 
-    void Change(Action change,bool keepCode=false)
+    void Change(Action change,bool keepCode=false,bool keepIndex=false)
     {
         editVersion++;
         changing=true;
@@ -176,6 +176,7 @@ public partial class DeviceWorkspaceDialog:Window
             fromWindow=null;
             prepared=null;
             chosenCopy=null;
+            if(!keepIndex)alternateIndex=null;
             ResetResult();
             Acknowledge.IsChecked=false;
             if(!keepCode)DeviceCode.Clear();

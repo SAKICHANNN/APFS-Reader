@@ -188,8 +188,10 @@ Continue editing with the original Mac disk
    The app checks the original disk and the local files again.
 3. If the shortcut is missing, choose Resume. Select the .apfswork file
    and the latest matching device receipt you saved separately. Keep the
-   .apfsidx file next to the changes file. If a check fails, stop and
-   verify which disk and files you selected.
+   .apfsidx file next to the changes file. If the two files have different
+   names or locations, use Choose index (选择索引) to select the
+   original .apfsidx before loading the receipt. Check the full path.
+   If a check fails, stop and verify which disk and files you selected.
 
 When you reopen, the app can show two percentages. The first tracks
 reading the disk index. The second tracks reading your local changes.
@@ -219,8 +221,8 @@ Find an earlier edit made on this PC with a Mac disk
 
 Keep the Mac disk and original index. The original device receipt still
 belongs to the original changes file. Save another receipt when you
-disconnect the copy. If its name differs from the index, use Advanced
-to select the original index, the copy and its own receipt.
+disconnect the copy. To resume it later, select the copy, choose the
+original index and load the receipt saved for the copy.
 
 Save an earlier workspace version
 ----------------------------------

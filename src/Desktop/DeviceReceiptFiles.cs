@@ -80,7 +80,7 @@ public partial class DeviceWorkspaceDialog
         if(!CanSelectCode || Selected is not {} volume)return;
         // Revoke the old selection even when the new file is missing,
         // canceled or belongs to a different disk. Never use its text as a path.
-        Change(()=>{});
+        Change(()=>{},keepIndex:true);
         long version=editVersion;
         string index=IndexFile.Text,log=LogFile.Text;
         await Run(async (cancel,_)=>
@@ -96,7 +96,7 @@ public partial class DeviceWorkspaceDialog
             {
                 DeviceCode.Text=receipt.Encode();
                 loadedName=Path.GetFileName(path);
-            });
+            },keepIndex:true);
         },receiptOnly:true);
     }
 

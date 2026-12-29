@@ -142,8 +142,14 @@
               </Border>
             </DockPanel>
           </StackPanel>
-          <TextBlock x:Name="GuideFiles" Visibility="Collapsed" Style="{StaticResource Hint}"
-                     Margin="0,7,0,0" AutomationProperties.LiveSetting="Polite"/>
+          <DockPanel>
+            <Button x:Name="OtherIndex" Visibility="Collapsed" Margin="10,5,0,0" DockPanel.Dock="Right"
+                    VerticalAlignment="Top" MinHeight="30" Padding="9,4" Click="OtherIndexClick"
+                    Content="{x:Static word:SetupText.ChooseIndex}" ToolTip="{x:Static word:HistoryText.OtherIndex}"
+                    AutomationProperties.AutomationId="ChooseOriginalIndex"/>
+            <TextBlock x:Name="GuideFiles" Visibility="Collapsed" Style="{StaticResource Hint}"
+                       Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>
+          </DockPanel>
           <StackPanel x:Name="DeviceCodeField" Visibility="Collapsed" Margin="0,14,0,0">
             <DockPanel Margin="0,0,0,6">
               <Button x:Name="PickCode" DockPanel.Dock="Right" Content="{x:Static word:SetupText.ChooseReceipt}" Click="PickCodeClick"

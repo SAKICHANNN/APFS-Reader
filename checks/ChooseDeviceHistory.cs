@@ -13,10 +13,12 @@ internal static partial class Program
         string pairPath,string log,string copy)
     {
         var receipt=DeviceWorkspaceReceipt.Load(pairPath);
-        foreach(var route in new[]{"guided","advanced","keep","edit"})
+        foreach(var route in new[]{"guided","advanced","keep","edit","moved","resume"})
         {
             bool guided=route!="advanced";
-            string index=Path.ChangeExtension(log,".apfsidx");
+            string companion=Path.ChangeExtension(log,".apfsidx");
+            string index=route is "moved" or "resume"?Path.Combine(Path.GetDirectoryName(log)!,"Archive",
+                Path.GetFileName(companion)):companion;
             var source=new DeviceHistoryRequest(volume,receipt,index,log);
             var step=EarlierDeviceStep(source,39);
             int checks=0,saves=0;
@@ -55,6 +57,36 @@ internal static partial class Program
                     await d.LoadDeviceReceipt(pairPath);
                     Need(d.Versions.IsVisible && d.Versions.Focusable && !d.Apply.IsEnabled && checks==0,
                         "paired history is independent from mount permission");
+                    if(route is "moved" or "resume")
+                    {
+                        Need(d.OtherIndex.IsVisible && d.OtherIndex.Focusable && d.IndexFile.Text==companion,
+                            "same-name index is still the default");
+                        d.Acknowledge.IsChecked=true;
+                        Need(d.Apply.IsEnabled,"ready for the original choice");
+                        d.ChooseGuideIndex(index);
+                        Need(d.IndexFile.Text==index && d.LogFile.Text==log && d.DeviceCode.Text=="" &&
+                            d.GuideFiles.Text.Contains(index) && !d.Apply.IsEnabled && !d.Versions.IsVisible &&
+                            d.Acknowledge.IsChecked!=true,"other folder with same name needs new receipt");
+                        await d.LoadDeviceReceipt(pairPath+".missing");
+                        Need(d.IndexFile.Text==index && d.DeviceCode.Text=="" && !d.Apply.IsEnabled,
+                            "receipt read failure retains only the selected paths");
+                        d.LogFile.Text=copy;
+                        Need(d.IndexFile.Text==Path.ChangeExtension(copy,".apfsidx") && d.DeviceCode.Text=="",
+                            "editing a path drops the index override");
+                        d.LogFile.Text=log;
+                        d.ChooseGuideIndex(index);
+                        await d.LoadDeviceReceipt(pairPath);
+                        Need(d.IndexFile.Text==index && d.Versions.IsVisible && d.DeviceCode.Text==receipt.Encode() &&
+                            d.Acknowledge.IsChecked!=true,"receipt selection does not replace the chosen index");
+                        if(route=="resume")
+                        {
+                            await CenterSnap(d,Path.Combine(run,"chosen-index"));
+                            d.Acknowledge.IsChecked=true;
+                            Click(d.Apply);
+                            return;
+                        }
+                    }
+                    else Need(d.OtherIndex.IsVisible==guided,"guide-only index choice");
                     if(route=="guided")await CenterSnap(d,Path.Combine(run,"guide-versions"));
                     d.Acknowledge.IsChecked=true;
                     Task? pick=null;
@@ -119,8 +151,15 @@ internal static partial class Program
             d.Loaded+=(_,_)=>job=Work();
             bool? accepted=d.ShowDialog();
             await (job??throw new Exception("missing device window"));
+            if(route=="resume")
+            {
+                Need(accepted==true && checks==0 && saves==0 && d.Request is {CreateWorkspace:false} resumed &&
+                    resumed.ExpectedIndex==receipt.IndexSha256 && resumed.ExpectedWorkspace==receipt.WorkspaceSha256 &&
+                    resumed.Workspace==log && resumed.PartitionIndex==index,"explicitly chosen paths on ordinary resume");
+                continue;
+            }
             Need(checks==1 && saves==1,"one preview and one save");
-            if(route is "guided" or "advanced")
+            if(route is "guided" or "advanced" or "moved")
                 Need(accepted==true && d.Request is {Letter:'U',CreateWorkspace:false,CheckSpace:true} request &&
                     request.Workspace==copy && request.ExpectedWorkspace==step.TargetSha256 &&
                     request.PartitionIndex==index && request.ExpectedIndex==receipt.IndexSha256 &&
