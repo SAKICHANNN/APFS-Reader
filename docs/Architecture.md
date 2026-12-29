@@ -249,6 +249,28 @@ produces both checksums. The first covers the body. The second also
 covers the 32-byte trailer. A delta still carries its own checksum.
 Reopening verifies the stored bytes independently.
 
+#### Large directory updates
+
+A single create can move two different regions of the manifest. The
+name list grows before the content list and the new file also adds a
+content record. Matching only the start or end of the checkpoint can
+therefore miss a large unchanged region in the middle.
+
+On local drives with more than 1,536 entries, the writer can walk both
+sorted tables by record type and key. These matches only suggest copy
+positions. Every reused 256-byte segment is compared byte for byte.
+When this saves at least one additional page, a `COMMIT03` seal allows
+a fourth instruction in the delta. Opcode 3 stores a 32-bit little-endian
+absolute byte offset into the same full checkpoint. The reader bounds
+each copy, requires at least one such instruction and checks the digest
+of the reconstructed manifest. The payload limit, 64-delta interval,
+flush barriers and checkpoint rules are unchanged.
+
+Older readers refuse a journal containing this seal. This reader still
+accepts both earlier formats. Ordinary workspaces and fixed-size
+volumes continue writing the earlier formats. Standalone APFS exports
+do not contain workspace records.
+
 ### Large files in a local workspace
 
 A workspace stores a replacement for each changed 64 KiB page. Unchanged

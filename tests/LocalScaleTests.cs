@@ -31,7 +31,8 @@ internal static partial class Suite
         string identity=session.WorkspaceIdentity();
         using var pipe=new AnonymousPipeServerStream(PipeDirection.Out);
         using var handle=new SafeFileHandle(pipe.SafePipeHandle.DangerousGetHandle(),ownsHandle:false);
-        using var log=new WorkspaceLog(new ContinuationFile(handle),identity,true);
+        var stream=new ContinuationFile(handle);
+        using var log=new WorkspaceLog(stream,identity,true);
         log.StartFingerprint();
         Require(log.Fingerprint==created.InitialWorkspaceSha256,"same header as the fresh pair");
         const int limit=LocalDrives.MaxEntries;
@@ -65,15 +66,22 @@ internal static partial class Suite
         Require(fs.Create(@"\overflow",0,3,0,[],0,out _,out _,out _,out _)==STATUS_DISK_FULL &&
             log.Generation==generation && log.FileBytes==length && log.Fingerprint==fingerprint && !tree.Failed,
             "entry cap refuses before any append");
+        var lengths=new List<long>{length};
         var edit=Stopwatch.StartNew();
         tree.Delete(tree.Find("\\"+Name(37))!);
+        lengths.Add(log.FileBytes);
         var replacement=tree.Create(@"\replacement.raw",false,0);
+        lengths.Add(log.FileBytes);
         tree.Write(replacement,0,[7,2,9,11,16,5,4]);
+        lengths.Add(log.FileBytes);
         tree.Rename(tree.Find("\\"+Name(500))!,@"\旅行.jpg",false);
+        lengths.Add(log.FileBytes);
         edit.Stop();
+        Console.WriteLine("RECORDS  "+string.Join(" ",lengths));
         Require(tree.Generation==generation+4 && !tree.Failed && log.Fingerprint!=fingerprint &&
             tree.Root.Children.Count==limit,"replace and rename at the limit");
         log.VerifyCommitted(default);
+        DirectoryLogChecks(dir,handle,stream,log,identity,lengths);
         var replay=Open();
         var measured=FreshWorkspace.MeasureLocal(replay,replay.Generation,replay.StoredBytes,default);
         using var output=FreshWorkspace.Export(session,replay,fit:true);

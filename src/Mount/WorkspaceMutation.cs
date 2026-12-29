@@ -56,7 +56,8 @@ internal sealed partial class WorkspaceTree
             var space=tree.AdmissionSpace;
             if(tree.admission!=null)
                 space=(space!.Value.CapacityBytes,admitted??tree.admission.Check(plan));
-            var pending=new WorkspaceLog.Pending(tree.log,plan,size);
+            var pending=new WorkspaceLog.Pending(tree.log,plan,size,
+                tree.admission is BlankVolumeAdmission{Standalone:true});
             if(tree.Failed || tree.Catalog.Faulted)throw new WorkspaceRefused(STATUS_DEVICE_NOT_CONNECTED);
             try
             {

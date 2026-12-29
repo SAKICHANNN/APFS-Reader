@@ -19,6 +19,9 @@ internal sealed partial class WorkspaceLog:IDisposable
     static ReadOnlySpan<byte> Seal=>"COMMIT01"u8;
     // v1 的页扫描和提交链都拒绝未知类型，旧程序不会越过完整差量页继续写入。
     static ReadOnlySpan<byte> DeltaSeal=>"COMMIT02"u8;
+    // Only this seal authorizes a third copy position in the delta.
+    // Earlier readers reject the complete page, including in old history.
+    static ReadOnlySpan<byte> DirectorySeal=>"COMMIT03"u8;
     static ReadOnlySpan<byte> Delta=>"DELTA001"u8;
     static ReadOnlySpan<byte> Block=>"BLOCK001"u8;
     static ReadOnlySpan<byte> Snapshot=>"SNAP0001"u8;
@@ -251,7 +254,7 @@ internal sealed partial class WorkspaceLog:IDisposable
         {
             cancel.ThrowIfCancellationRequested();
             ReadAt(at,page);
-            if(Tagged(page,Seal) || Tagged(page,DeltaSeal))break;
+            if(Tagged(page,Seal) || Tagged(page,DeltaSeal) || Tagged(page,DirectorySeal))break;
             if(BinaryPrimitives.ReadInt64LittleEndian(page.AsSpan(8))==at &&
                 (RecordPage(page,Block) || RecordPage(page,More) || RecordPage(page,Snapshot) || RecordPage(page,Delta)))
             {at-=Page;continue;}
@@ -279,13 +282,15 @@ internal sealed partial class WorkspaceLog:IDisposable
         byte[] headerDigest=lastDigest;
         long expected=0,basis=0;
         int run=0,restoredLength=0;
+        bool restoredDirectory=false;
         byte[]? newestPatch=null;
         byte[] restoredDigest=[];
         while(at>0)
         {
             cancel.ThrowIfCancellationRequested();
-            bool delta=Tagged(page,DeltaSeal);
-            CheckSeal(page,delta?DeltaSeal:Seal);
+            bool directory=Tagged(page,DirectorySeal);
+            bool delta=directory || Tagged(page,DeltaSeal);
+            CheckSeal(page,directory?DirectorySeal:delta?DeltaSeal:Seal);
             long here=BinaryPrimitives.ReadInt64LittleEndian(page.AsSpan(8));
             long number=BinaryPrimitives.ReadInt64LittleEndian(page.AsSpan(16));
             long previous=BinaryPrimitives.ReadInt64LittleEndian(page.AsSpan(24));
@@ -309,6 +314,7 @@ internal sealed partial class WorkspaceLog:IDisposable
                 {
                     newestPatch=VerifiedRecord(at,size,Delta,page.AsSpan(68,32));
                     restoredLength=original;
+                    restoredDirectory=directory;
                     restoredDigest=page[112..144];
                 }
             }
@@ -321,7 +327,7 @@ internal sealed partial class WorkspaceLog:IDisposable
                     checkpointAt=at;
                     deltaCount=run;
                     checkpoint=VerifiedRecord(at,size,Snapshot,page.AsSpan(68,32));
-                    metadata=newestPatch==null?checkpoint:WorkspaceDelta.Decode(checkpoint.AsSpan(),newestPatch,restoredLength);
+                    metadata=newestPatch==null?checkpoint:WorkspaceDelta.Decode(checkpoint.AsSpan(),newestPatch,restoredLength,restoredDirectory);
                     if(newestPatch!=null && !SHA256.HashData(metadata.AsSpan()).AsSpan().SequenceEqual(restoredDigest))
                         throw new InvalidDataException("还原后的本地改动快照校验失败，已停止加载。");
                 }
@@ -482,8 +488,10 @@ internal sealed partial class WorkspaceLog:IDisposable
         readonly long version,end;
         readonly byte[]? imageDigest;
         byte[]? buffer;
-        internal Pending(WorkspaceLog owner,WorkspaceManifest value,long expected)
+        readonly bool largeDirectory;
+        internal Pending(WorkspaceLog owner,WorkspaceManifest value,long expected,bool standalone=false)
         {
+            largeDirectory=standalone && value.Names is {Length:>BlankVolumeAdmission.MaxItems};
             this.owner=owner;
             if(expected is <1 or >MaxMetadata)throw new InvalidDataException("Invalid manifest size.");
             count=(int)expected;
@@ -503,7 +511,7 @@ internal sealed partial class WorkspaceLog:IDisposable
             {
                 if(version!=owner.generation || end!=owner.length)
                     throw new InvalidOperationException("The workspace changed before publication.");
-                owner.CommitCore(new ArraySegment<byte>(bytes,0,count),source,imageDigest);
+                owner.CommitCore(new ArraySegment<byte>(bytes,0,count),source,imageDigest,largeDirectory);
             }
         }
     }
@@ -526,7 +534,7 @@ internal sealed partial class WorkspaceLog:IDisposable
         CommitCore(new ArraySegment<byte>(metadata.ToArray()),source);
     }
 
-    void CommitCore(ArraySegment<byte> nextImage,Catalog? source,byte[]? prepared=null)
+    void CommitCore(ArraySegment<byte> nextImage,Catalog? source,byte[]? prepared=null,bool largeDirectory=false)
     {
         lock(gate)
         {
@@ -538,9 +546,16 @@ internal sealed partial class WorkspaceLog:IDisposable
                 ReadOnlySpan<byte> copy=nextImage.AsSpan();
                 long next=checked(generation+1);
                 // 至少节省一页。大幅缩小时切换检查点，避免为小快照长期回读大快照。
-                byte[]? patch=checkpointAt!=0 && deltaCount<WorkspaceDelta.MaxRun &&
-                    copy.Length>Body && checkpoint.Count<=2*copy.Length
-                    ? WorkspaceDelta.Encode(checkpoint.AsSpan(),copy,(copy.Length-1)/Body*Body) : null;
+                bool directory=false;
+                byte[]? patch=null;
+                if(checkpointAt!=0 && deltaCount<WorkspaceDelta.MaxRun &&
+                    copy.Length>Body && checkpoint.Count<=2*copy.Length)
+                {
+                    int budget=(copy.Length-1)/Body*Body;
+                    patch=largeDirectory
+                        ? WorkspaceDelta.EncodeLocal(checkpoint.AsSpan(),copy,budget,out directory)
+                        : WorkspaceDelta.Encode(checkpoint.AsSpan(),copy,budget);
+                }
                 ReadOnlySpan<byte> payload=patch==null?copy:patch;
                 CheckSource(source);
                 WriteRecord(patch==null?Snapshot:Delta,payload,[]);
@@ -549,7 +564,7 @@ internal sealed partial class WorkspaceLog:IDisposable
                 CheckSource(source);
 
                 long at=length;
-                var seal=NewPage(patch==null?Seal:DeltaSeal);
+                var seal=NewPage(patch==null?Seal:directory?DirectorySeal:DeltaSeal);
                 BinaryPrimitives.WriteInt64LittleEndian(seal.AsSpan(8),at);
                 BinaryPrimitives.WriteInt64LittleEndian(seal.AsSpan(16),next);
                 BinaryPrimitives.WriteInt64LittleEndian(seal.AsSpan(24),lastSeal);

@@ -190,6 +190,8 @@ Create a drive on your PC
    Long filenames also use space. At the item limit you can still edit
    existing files if space is available. Move or remove an item before
    adding another. Keep a separate copy of anything you need.
+   Keep the current app with large drives. Older builds may refuse a
+   workspace with more than 1,536 items, even after the count goes down.
 4. When done, close your files, disconnect the drive in the app and choose
    Save check (保存核对记录). Save the new .apfscheck somewhere trusted.
    If you close the window after disconnecting, you can save any missing

@@ -406,6 +406,7 @@ if(args is ["workspace-maintenance"])
     Suite.WorkspaceMaintenanceTests("artifacts");
     return 0;
 }
+if(args is ["workspace-deltas"]){Suite.WorkspaceDeltaTests("artifacts");return 0;}
 if(args is ["workspace-limits"])
 {
     Suite.WorkspaceLimitTests("artifacts");
