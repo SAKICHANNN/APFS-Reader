@@ -10,7 +10,7 @@ internal static partial class Suite
 {
     // Timing is diagnostic only. Content, generation and replay must match
     // regardless of machine speed, JIT activity or other work on the PC.
-    public static void DirectoryProfile()
+    public static void DirectoryProfile(bool sustained=false)
     {
         MountRuntime.Prepare();
         using var image=Fresh(4,[],static (_,_,_)=>throw new InvalidOperationException());
@@ -19,13 +19,13 @@ internal static partial class Suite
         using var handle=new SafeFileHandle(pipe.SafePipeHandle.DangerousGetHandle(),ownsHandle:false);
         using var log=new WorkspaceLog(new ContinuationFile(handle),new string('7',64),true);
         log.StartFingerprint();
-        const int rounds=12,n=LocalDrives.MaxEntries-rounds;
+        int rounds=sustained?96:12,n=LocalDrives.MaxEntries-rounds;
         const ulong first=WorkspaceTree.FirstNew;
         ulong t=WorkspaceTree.Now;
         var names=Enumerable.Range(0,n).Select(i=>new WorkspaceName(first+(ulong)i,1,
             i%2==0?$"frame-{i:D6}.jpg":$"旅行相册-{i:D6}.heic",false,false)).ToArray();
         var files=names.Select(f=>new WorkspaceContent(f.Key,WorkspaceTree.Archive,t,t,t,t,WorkspaceData.Original(0))).ToArray();
-        var snapshot=new WorkspaceManifest(first+n,names,files);
+        var snapshot=new WorkspaceManifest(first+(ulong)n,names,files);
         var initial=snapshot.Encode();
         log.Commit(initial);
         var tree=new WorkspaceTree(catalog,log,()=>32L<<30);
@@ -33,7 +33,7 @@ internal static partial class Suite
         tree.Bind(policy);
         var buffer=new byte[initial.Length];
 
-        static void Measure(string label,Action<int> action)
+        void Measure(string label,Action<int> action)
         {
             var samples=new List<double>(rounds);
             long bytes=GC.GetAllocatedBytesForCurrentThread();
@@ -82,7 +82,7 @@ internal static partial class Suite
         reopened.Bind(policy);
         var saved=reopened.Find($"\\new-{rounds-1}.bin")!;
         var bytes=new byte[data.Length];
-        Require(reopened.Generation==1+4*rounds && reopened.LocalItems==n+rounds && saved.Info.Write==stamp+rounds &&
+        Require(reopened.Generation==1+4*rounds && reopened.LocalItems==n+rounds && saved.Info.Write==stamp+(ulong)rounds &&
             reopened.Read(saved,0,bytes)==data.Length && data.AsSpan().SequenceEqual(bytes),
             "directory benchmark must replay every edit");
         Console.WriteLine($"PASS  {rounds} creates, overwrites, time updates and renames, {reopened.LocalItems} entries, {log.FileBytes-start} bytes added");

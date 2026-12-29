@@ -6,6 +6,46 @@ namespace Apfs.Tests;
 
 internal static partial class Suite
 {
+    static void CheckRowCopies()
+    {
+        const ulong first=WorkspaceTree.FirstNew;
+        foreach(int count in new[]{1023,1024,1025,4097,32768})
+        {
+            var names=Enumerable.Range(0,count).Select(i=>new WorkspaceName(
+                first+(ulong)i,1,$"photo-{i:D5}.jpg",false,false)).ToArray();
+            var files=names.Select(n=>new WorkspaceContent(n.Key,32,1,2,3,4,WorkspaceData.Original(0))).ToList();
+            files.Insert(count/2,new(1,16,4,3,2,1,null));
+            var rows=files.ToArray();
+            var manifest=new WorkspaceManifest(first+(ulong)count,names,rows);
+            var expected=manifest.Encode();
+            byte[] digest=SHA256.HashData(expected);
+            void Compare()
+            {
+                byte[] output=new byte[expected.Length+1];
+                output[^1]=151;
+                var actual=manifest.EncodeForCommit(output,expected.Length);
+                if(output[^1]!=151 || !expected.AsSpan().SequenceEqual(output.AsSpan(0,expected.Length)) ||
+                    !digest.AsSpan().SequenceEqual(actual))throw new InvalidDataException("Commit encoding differs.");
+            }
+            Compare();
+            Array.Reverse(names);
+            Array.Reverse(rows);
+            var oldNames=names.ToArray();
+            var oldRows=rows.ToArray();
+            byte[] buffer=new byte[expected.Length];
+            void Refuse()=>Reject<InvalidDataException>(()=>manifest.EncodeForCommit(buffer,expected.Length),
+                "invalid row during commit");
+            names[^1]=null!;
+            Refuse();
+            names[^1]=oldNames[^1];
+            rows[^1]=rows[0];
+            Refuse();
+            rows[^1]=oldRows[^1];
+            Parallel.For(0,4,new ParallelOptions{MaxDegreeOfParallelism=2},_=>Compare());
+            Require(names.SequenceEqual(oldNames) && rows.SequenceEqual(oldRows),"sort only private rows");
+        }
+    }
+
     public static void WorkspaceEncodingTests(string root)
     {
         const int page=65536;
@@ -86,6 +126,7 @@ internal static partial class Suite
             Reject<InvalidDataException>(()=>data.Validate(0),"bad standalone digest");
             Fail(Single(data),"bad encoded digest");
         }
+        CheckRowCopies();
         Console.WriteLine("PASS workspace encoding: stable v1 bytes, immutable input, shuffled ranges and digest errors");
     }
 }

@@ -92,7 +92,7 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
             contents<names || contents>names+1)throw Invalid();
     }
 
-    static void WideShape(WorkspaceName[] names,WorkspaceContent[] contents)
+    static void WideShape(ReadOnlySpan<WorkspaceName> names,ReadOnlySpan<WorkspaceContent> contents)
     {
         WideCounts(names.Length,contents.Length);
         if(contents.Length>names.Length && contents[0].Key!=1)throw Invalid();
@@ -124,7 +124,7 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
 
     // 新增项不能依赖源中不存在的名称或内容。源硬链接组的最小编号可能已删除，
     // 其内容仍供其余链接共用，所以不能据此删除或拒绝整个内容记录。
-    static void Pair(WorkspaceName[] names,WorkspaceContent[] contents)
+    static void Pair(ReadOnlySpan<WorkspaceName> names,ReadOnlySpan<WorkspaceContent> contents)
     {
         int i=0,j=0;
         while(i<names.Length || j<contents.Length)
@@ -162,33 +162,45 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         }
     }
 
-    // Dictionary values are usually in key order. Keep the defensive
-    // copies, but skip comparison sorting when a linear scan proves order.
-    // CheckName and CheckContent still reject duplicate and invalid keys.
-    static T[] Ordered<T>(T[] input,Func<T,ulong> key) where T:class
+    // Retain the defensive copies. Commit encoders can return large
+    // scratch arrays after sorting and checking, even if a row is invalid.
+    // The pool may round up. No algorithm may see the unused tail.
+    readonly ref struct RowCopy<T>(T[] input,bool reuse) where T:class
     {
-        var copy=(T[])input.Clone();
-        ulong last=0;
-        bool sorted=true;
-        for(int i=0;i<copy.Length;i++)
+        readonly T[]? rented=reuse && input.Length>=1024?ArrayPool<T>.Shared.Rent(input.Length):null;
+        internal ReadOnlySpan<T> Ordered(Func<T,ulong> key)
         {
-            var row=copy[i]??throw Invalid();
-            ulong id=key(row);
-            // Touching the root can append it after all restored files.
-            // Later creates leave that row in the middle. Move it once,
-            // then keep comparing against the last non-root key. A second
-            // root must still fail validation, even in an unsorted table.
-            if(sorted && id==1 && last>1 && key(copy[0])!=1)
+            var copy=rented==null?((T[])input.Clone()).AsSpan():rented.AsSpan(0,input.Length);
+            if(rented!=null)input.AsSpan().CopyTo(copy);
+            ulong last=0;
+            bool sorted=true;
+            for(int i=0;i<copy.Length;i++)
             {
-                Array.Copy(copy,0,copy,1,i);
-                copy[0]=row;
-                continue;
+                var row=copy[i]??throw Invalid();
+                ulong id=key(row);
+                // Touching the root can append it after all restored files.
+                // Later creates leave that row in the middle. Move it once,
+                // then keep comparing against the last non-root key. A second
+                // root must still fail validation, even in an unsorted table.
+                if(sorted && id==1 && last>1 && key(copy[0])!=1)
+                {
+                    copy[..i].CopyTo(copy[1..]);
+                    copy[0]=row;
+                    continue;
+                }
+                if(id<last)sorted=false;
+                last=id;
             }
-            if(id<last)sorted=false;
-            last=id;
+            if(!sorted)copy.Sort((a,b)=>key(a).CompareTo(key(b)));
+            return copy;
         }
-        if(!sorted)Array.Sort(copy,(a,b)=>key(a).CompareTo(key(b)));
-        return copy;
+
+        public void Dispose()
+        {
+            if(rented==null)return;
+            rented.AsSpan(0,input.Length).Clear();
+            ArrayPool<T>.Shared.Return(rented);
+        }
     }
 
     internal byte[] Encode()=>Encode(null,0,out _);
@@ -204,8 +216,10 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         digest=null;
         if(Names==null || Contents==null)throw Invalid();
         Header(NextKey,Names.Length,Contents.Length,Limit);
-        var names=Ordered(Names,static x=>x.Key);
-        var contents=Ordered(Contents,static x=>x.Key);
+        using var nameCopy=new RowCopy<WorkspaceName>(Names,target!=null);
+        using var contentCopy=new RowCopy<WorkspaceContent>(Contents,target!=null);
+        var names=nameCopy.Ordered(static x=>x.Key);
+        var contents=contentCopy.Ordered(static x=>x.Key);
         long size=Envelope+names.Length*NameBytes+contents.Length*ContentBytes;
         ulong previous=0;
         foreach(var item in names)
@@ -287,7 +301,7 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         return result;
     }
 
-    static void WriteContents(Span<byte> remaining,WorkspaceContent[] contents,Span<long> ranges,bool reuse)
+    static void WriteContents(Span<byte> remaining,ReadOnlySpan<WorkspaceContent> contents,Span<long> ranges,bool reuse)
     {
         foreach(var item in contents)
         {
