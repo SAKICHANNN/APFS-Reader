@@ -155,6 +155,7 @@ internal static partial class Program
         Need(advanced.Everyday && advanced.ChangeView.Content as string=="高级工具" &&
             advanced.Title=="APFS Reader  ·  我的硬盘","advanced launch can return home");
         advanced.Close();
+        await LocalFileStartup();
         Need(app.Windows.Count==0,"all navigation windows closed");
         Console.WriteLine("PASS  drive-first startup, offline browser, one manager, receipts, pending work and both close orders");
     }

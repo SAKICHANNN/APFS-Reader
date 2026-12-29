@@ -213,6 +213,12 @@ Create a drive on your PC
    the check after a clean disconnect. If the check fails, keep all three
    files and review your backups before continuing.
 
+You can also drop one .apfswork file onto Home or use Open with and
+select APFSReader.exe in File Explorer. You can drop the matching
+.starter.apfs and .apfswork together. This opens the choice window.
+It does not connect a drive or look for a check in the same folder.
+Choose a trusted .apfscheck separately in that window.
+
 If you pick a .starter.apfs file in Open image on Home, confirm the
 matching workspace and choose your saved check to open your files.
 Open just the starter shows only the starter in read-only mode. Seeing

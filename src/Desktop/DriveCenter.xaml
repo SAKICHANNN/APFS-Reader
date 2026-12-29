@@ -5,7 +5,8 @@
     Style="{StaticResource {x:Type Window}}" Icon="{StaticResource BrandLogo}"
     Title="{x:Static word:DriveText.WindowTitle}" AutomationProperties.AutomationId="DriveCenter" WindowStartupLocation="CenterScreen"
     Width="875" Height="680" MinWidth="710" MinHeight="490"
-    Loaded="Initialize" Closing="BeforeClose" PreviewKeyDown="Shortcuts">
+    Loaded="Initialize" Closing="BeforeClose" PreviewKeyDown="Shortcuts"
+    AllowDrop="True" PreviewDragOver="LocalDragOver" PreviewDrop="LocalFileDrop">
   <Grid Background="{DynamicResource DrivePaper}">
   <Grid x:Name="ManagerSurface">
     <Grid.RowDefinitions>

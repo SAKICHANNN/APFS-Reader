@@ -11,6 +11,9 @@ public static class LocalDriveText
             "在资源管理器中查看或编辑文件，改动保存在这台电脑上。"):
         (En?"Use a drive letter in Windows apps. Save a separate APFS image when you want to share it.":
             "像普通盘符一样在 Windows 中编辑。需要分享时，可另存为独立的 APFS 镜像。");
+    internal static string DropHelp=>En?
+        "Drop a local .apfswork file or its matching .starter.apfs. Use Open image for other formats.":
+        "请拖入本机的 .apfswork 文件或配套的 .starter.apfs。其他格式请使用“打开镜像”。";
     internal static string PickTitle(bool resume)=>resume?
         (En?"Choose the workspace":"选择改动文件"):(En?"Save a new local drive":"保存新的本地盘");
     internal static string Pick(bool resume)=>resume?(En?"Choose file":"选择文件"):SetupText.PickLocation;

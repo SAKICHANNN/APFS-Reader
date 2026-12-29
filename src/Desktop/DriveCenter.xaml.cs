@@ -158,7 +158,14 @@ public partial class DriveCenter:Window
         $"{Label(DriveText.DiskName(target))}  ·  {Display.Size(target.Size)}",
         DriveText.PartitionConsent(target.PartitionId),new(){Device=target});
 
-    async void Initialize(object sender,RoutedEventArgs e)=>await Reload();
+    async void Initialize(object sender,RoutedEventArgs e)
+    {
+        string? initial=StartingLocalFile;
+        StartingLocalFile=null;
+        bool ready=false;
+        await ReloadCore(()=>ready=true);
+        if(ready && initial!=null)await OfferLocalFiles([initial]);
+    }
     async void RefreshClick(object sender,RoutedEventArgs e)=>await Reload();
     void LettersOpened(object? sender,EventArgs e)=>RefreshLetters(SelectedLetter());
     void LetterSelected(object sender,SelectionChangedEventArgs e)
@@ -432,7 +439,8 @@ public partial class DriveCenter:Window
         }
     }
 
-    internal Task Reload()=>Run(async cancel=>
+    internal Task Reload()=>ReloadCore(null);
+    Task ReloadCore(Action? ready)=>Run(async cancel=>
     {
         Say(Everyday?DriveText.CheckingDrives:DriveText.CheckingWorkers);
         await Populate(cancel);
@@ -444,6 +452,7 @@ public partial class DriveCenter:Window
                 DriveText.KeepOriginals,true);
         else if(Letters.Items.Count==0)Say(DriveText.FreeLetterNeeded,true);
         else Say(Everyday?DriveText.Ready:DriveText.ActivityHint);
+        if(!cancel.IsCancellationRequested)ready?.Invoke();
     });
 
     async Task Populate(CancellationToken cancel)

@@ -14,12 +14,14 @@ internal sealed class DesktopWindows(Application app,Func<DriveCenter> manager,F
     // by this application instance. No source list is written to disk.
     readonly HomeSessionState sessions=new();
 
-    internal static bool Handles(string[] args)=>args is [] or ["--drives"] or ["--browse"];
+    internal static bool Handles(string[] args)=>args is [] or ["--drives"] or ["--browse"] ||
+        DriveCenter.LocalFileChoice(args)!=null;
 
     internal void Start(string[] args)
     {
         if(!Handles(args))throw new ArgumentException(nameof(args));
-        if(args.Length==0 || args[0]=="--drives")OpenManager(null,null,false,args.Length==0);
+        if(DriveCenter.LocalFileChoice(args) is {} chosen)OpenManager(null,null,false,true,chosen);
+        else if(args.Length==0 || args[0]=="--drives")OpenManager(null,null,false,args.Length==0);
         else OpenBrowser();
     }
 
@@ -51,13 +53,14 @@ internal sealed class DesktopWindows(Application app,Func<DriveCenter> manager,F
 
     internal void OpenManager(DriveChoice? choice,char? prefer,bool resources)=>OpenManager(choice,prefer,resources,false);
 
-    void OpenManager(DriveChoice? choice,char? prefer,bool resources,bool home)
+    void OpenManager(DriveChoice? choice,char? prefer,bool resources,bool home,string? chosen=null)
     {
         if(center==null)
         {
             var next=manager();
             next.EnableBrowser(OpenBrowser,sessions);
             next.ShowHome(home);
+            if(chosen!=null)next.StartingLocalFile=chosen;
             next.Closed+=(_,_)=>
             {
                 center=null;

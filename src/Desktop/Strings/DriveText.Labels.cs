@@ -28,8 +28,8 @@ public static partial class DriveText
     public static string OpenImage => UiLanguage.English ? "Open image" : "打开镜像";
     public static string OpenImageHint =>
         UiLanguage.English ?
-            "Open a local disk image read-only in Explorer" :
-            "选择此电脑上的磁盘镜像，在资源管理器中只读打开";
+            "Open a disk image read-only or drop a local drive’s .apfswork file here to choose how to open it." :
+            "只读打开磁盘镜像，或把本地盘的 .apfswork 文件拖到这里选择打开方式。";
     public static string TryDemo => UiLanguage.English ? "Try demo" : "试用示例";
     public static string DemoHint =>
         UiLanguage.English ?
