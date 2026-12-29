@@ -194,8 +194,12 @@ internal sealed partial class WorkspaceTree
         if(!node.Linked && node.Body.Links==0)throw new WorkspaceRefused(STATUS_DELETE_PENDING);
         if(!node.Body.Available)throw new WorkspaceRefused(STATUS_ACCESS_DENIED);
         if(node.Info==value)return;
-        if(admitted is long remaining && localSnapshot is {} prior)
+        if(localSnapshot is {} prior && value.Data is {} file)
         {
+            // Changing a file time, attributes or truncating on overwrite
+            // preserves the admitted namespace just like a data write. The
+            // sealed local policy must still approve the replacement row.
+            long remaining=admitted??admission!.CheckLength(prior,value,file.Length);
             ReplaceLocalFile(prior,node,value,remaining);
             return;
         }

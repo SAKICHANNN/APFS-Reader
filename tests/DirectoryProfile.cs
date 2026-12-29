@@ -74,15 +74,17 @@ internal static partial class Suite
             data[0]=(byte)i;
             tree.Write(file,0,data);
         });
+        ulong stamp=WorkspaceTree.Now;
+        Measure("file-time",i=>tree.Basic(file,uint.MaxValue,0,0,stamp+(ulong)i+1,0));
         Measure("rename",i=>tree.Rename(file,$"\\new-{i}.bin",false));
         log.VerifyCommitted();
         var reopened=new WorkspaceTree(catalog,log,()=>32L<<30);
         reopened.Bind(policy);
         var saved=reopened.Find($"\\new-{rounds-1}.bin")!;
         var bytes=new byte[data.Length];
-        Require(reopened.Generation==1+3*rounds && reopened.LocalItems==n+rounds &&
+        Require(reopened.Generation==1+4*rounds && reopened.LocalItems==n+rounds && saved.Info.Write==stamp+rounds &&
             reopened.Read(saved,0,bytes)==data.Length && data.AsSpan().SequenceEqual(bytes),
             "directory benchmark must replay every edit");
-        Console.WriteLine($"PASS  {rounds} creates, overwrites and renames, {reopened.LocalItems} entries, {log.FileBytes-start} bytes added");
+        Console.WriteLine($"PASS  {rounds} creates, overwrites, time updates and renames, {reopened.LocalItems} entries, {log.FileBytes-start} bytes added");
     }
 }

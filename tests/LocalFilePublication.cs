@@ -8,6 +8,7 @@ internal static partial class Suite
 {
     static void LocalFilePublication()
     {
+        foreach(string edit in new[]{"write","properties","overwrite"})
         foreach(int failure in new[]{1,2})
         {
             using var image=Fresh(4,[],static (_,_,_)=>throw new InvalidOperationException());
@@ -37,12 +38,24 @@ internal static partial class Suite
             var old=file.Info;
             long generation=log.Generation;
             var space=tree.AdmissionSpace;
+            ulong stamp=old.Write+1000;
+            long before=log.FileBytes;
+            Reject<WorkspaceRefused>(()=>tree.Basic(file,uint.MaxValue,0,0,1,0),
+                "reject unsupported APFS time before changing the row");
+            Require(log.FileBytes==before && !tree.Failed && tree.AdmissionSpace==space &&
+                ReferenceEquals(file.Info,old) && log.Generation==generation,"unsupported time is retryable");
+            void Change()
+            {
+                if(edit=="properties")tree.Basic(file,WorkspaceTree.Hidden,0,0,stamp,0);
+                else if(edit=="overwrite")tree.Overwrite(file,WorkspaceTree.Hidden,true);
+                else tree.Write(file,0,[8,9]);
+            }
             int flushes=0;
             memory.Barrier=()=>
             {
                 if(++flushes==failure)throw new IOException("Simulated local commit failure.");
             };
-            Reject<IOException>(()=>tree.Write(file,0,[8,9]),"no acknowledgement on barrier "+failure);
+            Reject<IOException>(Change,edit+" no acknowledgement on barrier "+failure);
             Require(tree.Failed && log.Faulted && log.Generation==generation && flushes==failure &&
                 ReferenceEquals(file.Info,old) && tree.AdmissionSpace==space && tree.LocalItems==2,
                 "no tentative rows leak through a failed barrier");
@@ -58,17 +71,24 @@ internal static partial class Suite
             using var recovered=new WorkspaceLog(fresh,id,false);
             var saved=new WorkspaceTree(catalog,recovered,()=>1L<<30);
             var data=new byte[4];
-            byte[] expected=failure==1?[1,2,3,4]:[8,9,3,4];
-            Require(recovered.Generation==generation+failure-1 && (recovered.RecoveredTailBytes>0)==(failure==1)
-                && saved.Read(saved.Find(@"\Album\image.bin")!,0,data)==4 && data.AsSpan().SequenceEqual(expected)
-                && saved.Find(@"\second.bin")==null,"reopen an entire committed row");
+            byte[] expected=failure==1 || edit=="properties"?[1,2,3,4]:edit=="overwrite"?[]:[8,9,3,4];
+            var item=saved.Find(@"\Album\image.bin")!;
+            bool hidden=failure==2 && edit!="write";
+            Require(recovered.Generation==generation+failure-1 && (recovered.RecoveredTailBytes>0)==(failure==1) &&
+                item.Length==expected.Length && saved.Read(item,0,data)==expected.Length &&
+                data.AsSpan(0,expected.Length).SequenceEqual(expected) &&
+                ((item.Info.Attributes&WorkspaceTree.Hidden)!=0)==hidden &&
+                (edit!="properties" || item.Info.Write==(failure==2?stamp:old.Write)) &&
+                saved.Find(@"\second.bin")==null,edit+" reopens an entire committed row");
             if(failure==1)
                 Reject<InvalidOperationException>(()=>saved.Bind(new BlankVolumeAdmission(60,standalone:true)),
                     "no local drive with an interrupted tail");
             else
             {
                 saved.Bind(new BlankVolumeAdmission(60,standalone:true));
-                saved.Write(saved.Find(@"\Album\image.bin")!,1,[6,7]);
+                Require(saved.AdmissionSpace!.Value.RemainingBytes==space!.Value.RemainingBytes+
+                    (edit=="overwrite"?4096:0),"only overwrite gives back a data page");
+                saved.Write(item,1,[6,7]);
                 recovered.VerifyCommitted();
                 Require(saved.Generation==generation+2 && saved.LocalItems==2,"edit after complete replay");
             }
