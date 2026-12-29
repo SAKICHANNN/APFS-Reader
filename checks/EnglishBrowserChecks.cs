@@ -84,6 +84,7 @@ internal static partial class Program
         Need(AutomationProperties.GetName(w.FolderButton)=="Open as folder" &&
             (string)w.FolderButton.Content=="As folder","the narrow folder button keeps a descriptive name");
         await ReviewFolderChoice(true);
+        await EnglishHelp();
         w.BrowseScope.SelectedIndex=1;
         w.Search.Text=first.Entry.Name;
         await w.PendingListing;

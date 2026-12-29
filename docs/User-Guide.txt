@@ -55,6 +55,28 @@ its letter or create a separate drive. Files in different folders can have
 the same name. Check the letter and volume before choosing. Cancel leaves
 the existing connections alone.
 
+Use File Explorer without a drive letter
+----------------------------------------
+
+Open a volume in Browse and verify, or choose Preview demo on Home.
+Choose Open as folder (以文件夹打开), shown as As folder (文件夹) on
+a narrow screen. Select Open in Explorer (在资源管理器中打开). WinFsp
+creates a temporary read-only folder for this volume. It needs a
+writable local NTFS directory for your Windows profile's application
+data. No other drive letter has to be freed.
+
+Use Ctrl+Shift+C in the file list to copy the full Windows path of each
+selected item. Ctrl+C copies a path inside the volume. With one file
+selected, Ctrl+Enter asks Explorer to select it without opening it.
+Long paths can exceed the limit for this action. A drive letter gives
+you a shorter path. You can also use Verified copy in the app.
+
+Keep this window open during a copy. Open folder (打开文件夹) returns
+to the same location. When copying finishes, close your files and choose
+Disconnect (卸载). The temporary path expires. Files you copied elsewhere
+stay where you saved them. For a physical source, close the source as
+well before using Safely Remove Hardware.
+
 Read a Mac disk
 ---------------
 

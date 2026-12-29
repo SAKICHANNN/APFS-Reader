@@ -392,8 +392,8 @@ public partial class MainWindow
         };
         copyright.Inlines.Add(new LineBreak());copyright.Inlines.Add(link);
         var help=new HelpPanel(copyright);
-        var choice=await Ask("使用帮助","\uE897",[],
-            [("check","检查本机组件"),("close","关闭")],panel:help);
+        var choice=await Ask(BrowserText.Help,"\uE897",[],
+            [("check",BrowserText.CheckApp),("close",BrowserText.Close)],panel:help);
         if(choice=="check")await Protect(Diagnose);
     }
 }

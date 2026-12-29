@@ -14,8 +14,8 @@ internal static partial class Program
         string[] titles=["首次挂载","资源管理器","核对副本","常见问题","快捷键"];
         string[] names=["help","help-explorer","help-copies","help-questions","help-keys"];
         string[][] expected=[
-            ["设备详情","Apfs.Bridge.exe","未签名","管理员确认","只读挂载","仅卸载","卸载并关闭来源","安全移除","初始化或格式化"],
-            ["Ctrl+Shift+C","复制盘符路径","Ctrl+C","卷内路径","当前版","整批","AFP_Resource","挂载状态","确认复制完成"],
+            ["以文件夹打开","设备详情","Apfs.Bridge.exe","未签名","管理员确认","只读挂载","仅卸载","卸载并关闭来源","安全移除","初始化或格式化"],
+            ["不占用盘符","复制 Windows 路径","Ctrl+Shift+C","复制盘符路径","Ctrl+C","卷内路径","当前版","整批","AFP_Resource","挂载状态","确认复制完成"],
             ["校验复制到…","对照本地副本…","核对记录.jsonl","复核副本","复核单批","多批复核","全部可用候选","批次与历史","未列出的路径","核对并补拷…","清单核对","独立线索","原始摘要"],
             ["WinFsp 2.x","不改动其他磁盘服务","加密卷","休眠","读取助手退出","Finder 标签","路径与标识","离线目录","并排挂载","分配表","补零","User-Guide.txt","LICENSE-lzfse.txt"],
             ["Ctrl+Shift+C","Ctrl+C","Ctrl+Shift+V","Ctrl+Shift+O","Ctrl+Shift+F","Ctrl+Shift+I","Alt+Enter","F5","Esc"]
