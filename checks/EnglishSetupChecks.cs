@@ -154,6 +154,19 @@ internal static partial class Program
             Need(export.SizeHint.Text.Contains("full image size") && !export.Apply.IsEnabled,"size from the source");
             await Render(export,export.Viewport,export.Apply,"export",464,365,true);
             await Render(export,export.Viewport,export.Apply,"sparse-export",595,655);
+            export.Capacity.SelectedIndex=1;
+            Need(export.Capacity.SelectedItem?.ToString()=="Smallest size that fits" &&
+                export.SizeHint.Text.Contains("smallest size") && export.SizeHint.Text.Contains("64 GiB") &&
+                export.SizeHint.Text.Contains("copy") && !export.Apply.IsEnabled &&
+                AutomationProperties.GetHelpText(export.Capacity)==export.SizeHint.Text,"automatic sparse sizing");
+            await Render(export,export.Viewport,export.Apply,"fit-sparse",595,655);
+            export.SaveSpace.IsChecked=false;
+            Need(export.SizeHint.Text.Contains("128 MiB") && export.SizeHint.Text.Contains("future edits") &&
+                !export.SizeHint.Text.Contains("copy"),"automatic dense sizing");
+            await Render(export,export.Viewport,export.Apply,"fit-dense",412,329,true);
+            export.Capacity.SelectedIndex=0;
+            Need(export.Capacity.SelectedItem?.ToString()=="Match original" &&
+                !export.SizeHint.Text.Contains("smallest"),"leaving automatic sizing restores source size");
         }
         finally{export.Close();}
         var live=new ImageDialog(new ImageInputs("blank.apfs","changes.apfswork",Live:new DriveStatus
@@ -165,6 +178,8 @@ internal static partial class Program
         try
         {
             Need(live.SaveSpace.Visibility==Visibility.Collapsed && !live.SaveSpace.IsEnabled,"live save keeps full preflight");
+            Need(live.Capacity.Items.Count==NativeImages.SizesMiB.Count+1 &&
+                live.Capacity.Items[1].ToString()=="4 MiB","live handoff always preflights a known size");
             live.SaveSpace.IsChecked=true;
             Need(live.SizeHint.Text.Contains("entire selected capacity") && !live.Apply.IsEnabled,
                 "hidden setting cannot change live handoff");

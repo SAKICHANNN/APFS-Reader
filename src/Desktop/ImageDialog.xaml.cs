@@ -16,7 +16,7 @@ internal sealed record ImageInputs(string Image,string Workspace,string? Expecte
 
 public partial class ImageDialog:Window
 {
-    sealed record SizeChoice(int? MiB,string Name)
+    sealed record SizeChoice(int? MiB,string Name,bool Fit=false)
     {
         public override string ToString()=>Name;
     }
@@ -56,6 +56,7 @@ public partial class ImageDialog:Window
             Grid.SetColumn(SizeField,0);
             Grid.SetColumnSpan(SizeField,3);
             Capacity.Items.Add(new SizeChoice(null,SetupText.SameSize));
+            if(source.Live==null)Capacity.Items.Add(new SizeChoice(null,SetupText.FitSize,true));
             bool pinned=source.Expected!=null;
             Identity.Header=pinned?SetupText.BoundDigest:SetupText.VerifyDigest;
             Identity.IsExpanded=!pinned && source.Live==null;
@@ -95,7 +96,9 @@ public partial class ImageDialog:Window
     void ValidateFields()
     {
         string? size=Capacity.SelectedItem is SizeChoice{MiB:not null} choice?choice.Name:null;
-        SizeHint.Text=SparseOutput?SetupText.Smaller(size):size!=null?SetupText.FullWrite(size):SetupText.Larger;
+        SizeHint.Text=Capacity.SelectedItem is SizeChoice{Fit:true}?SetupText.FitHint(SparseOutput):
+            SparseOutput?SetupText.Smaller(size):size!=null?SetupText.FullWrite(size):SetupText.Larger;
+        AutomationProperties.SetHelpText(Capacity,SizeHint.Text);
         AutomationProperties.SetHelpText(SaveSpace,SizeHint.Text);
         string label=VolumeLabel.Text;
         string? warning=null;
@@ -186,6 +189,7 @@ public partial class ImageDialog:Window
         if(active!=null || Result!=null || !Apply.IsEnabled || destination==null ||
             Capacity.SelectedItem is not SizeChoice choice)return;
         if(FullPath.Text!=destination)return;
+        if(choice.Fit && (choice.MiB!=null || inputs is not {Live:null} || Detached!=null))return;
         var target=destination;
         bool sparse=SparseOutput;
         string label=VolumeLabel.Text;
@@ -232,6 +236,8 @@ public partial class ImageDialog:Window
                 if(inputs==null)return sparse?
                     NativeImages.CreateSparse(target,choice.MiB!.Value,label,cancel.Token,progress):
                     NativeImages.Create(target,choice.MiB!.Value,label,cancel.Token,progress);
+                if(choice.Fit)return NativeImages.SaveFitted(inputs.Image,inputs.Workspace,target,sparse,expected,
+                    cancel.Token,progress);
                 return sparse?
                     NativeImages.SaveSparse(inputs.Image,inputs.Workspace,target,choice.MiB,expected,cancel.Token,progress):
                     NativeImages.Save(inputs.Image,inputs.Workspace,target,choice.MiB,expected,cancel.Token,progress);

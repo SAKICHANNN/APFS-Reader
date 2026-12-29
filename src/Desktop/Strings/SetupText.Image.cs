@@ -28,6 +28,17 @@ public static partial class SetupText
     internal static string CheckExport => UiLanguage.English ? "Verify and save" : "核对并另存";
     internal static string OriginalImage => UiLanguage.English ? "Original image     " : "原镜像     ";
     internal static string Workspace => UiLanguage.English ? "Workspace     " : "工作区     ";
+    internal static string FitSize => UiLanguage.English ? "Smallest size that fits" : "自动选择最小容量";
+    internal static string FitHint(bool sparse)
+    {
+        string fit=UiLanguage.English ?
+            "The app picks the smallest size for your files and folders, up to 64 GiB. " :
+            "按文件和目录自动选择能装下的最小规格，最大 64 GiB。";
+        if(sparse)return fit+Smaller(null);
+        return fit+(UiLanguage.English ?
+            "The full size is written. Leave at least 128 MiB extra. Choose a larger size for future edits." :
+            "将完整写入所选容量，另需至少 128 MiB 可用空间。想多留空间时可手选更大容量。");
+    }
     internal static string SameSize => UiLanguage.English ? "Match original" : "与原镜像相同";
     internal static string BoundDigest =>
         UiLanguage.English ?

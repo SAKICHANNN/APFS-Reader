@@ -138,7 +138,7 @@ internal static partial class Program
                     save.StatusLine.Text.Contains("SHA-256"),"wrong log stopped before publish");
                 await CenterSnap(save,"image-mismatch");Fit(save);
                 save.Expected.Text=args[3];
-                save.Capacity.SelectedIndex=2;
+                save.Capacity.SelectedItem=save.Capacity.Items.Cast<object>().Single(i=>i.ToString()=="16 MiB");
                 await CenterSnap(save,"image-save");Fit(save);
                 save.Width=save.MinWidth;save.Height=save.MinHeight;
                 await CenterSnap(save,"image-small");Fit(save);

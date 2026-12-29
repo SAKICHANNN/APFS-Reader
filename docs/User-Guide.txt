@@ -187,7 +187,11 @@ Store a flat image with less space on NTFS
 In Advanced (高级工具), choose New image (新建镜像) or Save APFS image
 (另存 APFS 镜像). Select Use less space on this PC (节省电脑空间).
 This setting starts off each time. For a workspace, disconnect first.
-The combined disconnect and save command still reserves the full size.
+Under Capacity, choose Smallest size that fits (自动选择最小容量) to let the
+app size a closed workspace. This works with either storage setting. To
+leave space for later edits, pick a larger size. Match original keeps the
+source capacity. The combined disconnect and save command still requires
+a known size before closing the drive.
 
 In the terminal, use --sparse with create-image or save-image. Choose a new filename on a
 fixed local NTFS drive in a folder without compression or encryption. The
