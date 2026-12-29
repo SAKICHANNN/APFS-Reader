@@ -103,7 +103,7 @@ public partial class NewVolumeDialog:Window
             else if(control==Apply)control.Style=(Style)FindResource("Primary");
             else control.ClearValue(StyleProperty);
         }
-        ExtraFiles.Style=SuggestSize.Style=high?new Style(typeof(Button)):(Style)FindResource("Flat");
+        ExtraFiles.Style=SuggestSize.Style=GrowingDrive.Style=high?new Style(typeof(Button)):(Style)FindResource("Flat");
         foreach(var combo in new[]{Letters,Capacity})
             combo.ItemContainerStyle=high?new Style(typeof(ComboBoxItem)):null;
     }
@@ -122,7 +122,7 @@ public partial class NewVolumeDialog:Window
     void Edited(object sender,RoutedEventArgs e)
     {
         if(!initialized)return;
-        if(sender==Capacity)ShowEstimate("");
+        if(sender==Capacity){batch=null;ShowEstimate("");}
         Confirm.IsChecked=false;
         ValidateFields();
     }

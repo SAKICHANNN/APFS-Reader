@@ -22,6 +22,7 @@ internal static partial class Program
             window.ShowHome(true);
             window.Show();
             await Until(()=>window.Actions.IsEnabled && window.Cards.Items.Count==1,"local drive inventory");
+            DriveCreationSwitches(window,language);
             var full=(DriveCard)window.Cards.Items[0];
             var earlier=new DriveCard(atLimit with{LocalCapacityBytes=16L<<30},true);
             string free=DriveSpace.Format(active.WorkspaceFreeBytes!.Value);

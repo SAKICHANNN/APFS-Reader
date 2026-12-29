@@ -22,7 +22,7 @@ Open an APFS volume as a Windows drive letter. Browse folders in File Explorer, 
 | Find an earlier edit | In Advanced, open a supported image workspace and select [Earlier versions](docs/Architecture.md#earlier-workspace-versions). | Save the selected step to a new `.apfswork` file. The original stays intact. |
 | Start with an empty drive | Choose **New drive** on Home for up to 32,768 items within 32 GiB. **Estimate from files** checks names, sizes and the minimum space needed on your PC. Copy files in Explorer and disconnect in the same window. | Keep `.starter.apfs` and `.apfswork` together. Save a check on this PC or separately, then choose **Resume drive**. |
 | Get one file back | Drop the `.apfswork` file onto Home, select its saved check and choose **Preview files read-only**. | Copy files out in Explorer without exporting the entire image. A preview without a saved check may show an older version. |
-| Share a standalone image | Save a copy of a local drive, or choose a fixed size when creating it. | A separate APFS image on your PC. Verify it before sharing. |
+| Share a standalone image | Save a copy of a local drive, or choose a fixed size when creating it. Switch back to a growing drive if the fixed image needs too much space. | A separate APFS image on your PC. Verify it before sharing. |
 | Search after unplugging | Save an offline catalog before disconnecting. | A local `.apfsindex` stores names and metadata. It cannot restore file contents. |
 
 For a large video, use **Estimate from files** when creating a fixed-size

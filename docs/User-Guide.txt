@@ -310,10 +310,13 @@ Create a fixed-size image
    Choose a new filename on a fixed local NTFS drive. The app suggests
    an available drive letter.
 2. Choose the space you need or click Estimate from files (按文件估算容量).
-   Select files to check their sizes. The app suggests the smallest drive
-   with room for them. It does not copy the files. Allow more space for
-   edits, new folders or other files. Check the free space required on your
-   PC too. Show file paths identifies the companion files you need to keep.
+   The app checks names and sizes and suggests the smallest fixed image
+   that fits. It copies nothing. Leave extra room for edits and new files.
+   Show file paths identifies the companion files you need to keep.
+   If a file is too big or your PC has limited space, choose Use a growing
+   local drive. The app keeps the drive name and any completed estimate.
+   Each choice has its own save location. Check available space and confirm
+   the settings again. Cancel closes the whole setup.
 3. Choose Create and open. The percentage is for the step shown, such as
    writing or checking the copy. Each new step starts at zero. Wait for the
    drive to appear in File Explorer before copying your files. After editing,
@@ -333,7 +336,7 @@ versions and the record of your changes. Use copies, keep the drive
 connected and allow extra time for the final checks. A full Windows
 session at this size still needs testing on a PC with enough free space.
 
-Each drive can hold up to 1,536 files and folders combined. File sizes
+Each fixed-size drive holds up to 1,536 files and folders combined. File sizes
 are checked at the time you select them. Names, permissions and available
 space can still prevent a copy. Check the result before removing anything.
 

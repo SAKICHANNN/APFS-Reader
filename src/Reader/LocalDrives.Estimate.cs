@@ -15,6 +15,19 @@ public sealed record LocalCopyEstimate(int FileCount,LocalCopyLimit Limit,
     long FileBytes=0,long DriveBytes=0,long MinimumHostBytes=0)
 {
     public bool FitsDrive=>Limit==LocalCopyLimit.None;
+    public bool NeedsGrowingNames {get;internal init;}
+
+    /// <summary>Smallest fixed image for this selection, if its names and allocation also fit there.</summary>
+    public int? FixedImageMiB
+    {
+        get
+        {
+            if(!FitsDrive || NeedsGrowingNames || FileCount>NativeVolumes.MaxEntries)return null;
+            foreach(int mib in NativeVolumes.SizesMiB)
+                if(NativeVolumes.CapacityBytes(mib)>=DriveBytes)return mib;
+            return null;
+        }
+    }
 
     /// <summary>A necessary space check only. Does not authorize creation or a copy.</summary>
     public bool HasRoom(LocalDriveSpace space)=>FitsDrive && space.CanCreate &&
@@ -35,6 +48,8 @@ public static partial class LocalDrives
         long metadata=WorkspaceManifest.Envelope+WorkspaceManifest.ContentBytes; // updated root
         long journal=0;
         var names=new HashSet<string>(count,StringComparer.OrdinalIgnoreCase);
+        var fixedNames=count<=NativeVolumes.MaxEntries?new HashSet<uint>(count):null;
+        bool growingNames=false;
         foreach(var (name,length) in files)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(length);
@@ -43,6 +58,8 @@ public static partial class LocalDrives
             var entry=new WorkspaceName(WorkspaceTree.FirstNew,1,name,false,false);
             if(!entry.Portable)return new(count,LocalCopyLimit.Name);
             if(!names.Add(name))return new(count,LocalCopyLimit.Duplicate);
+            if(fixedNames!=null && !growingNames && !BlankVolumeAdmission.AddFixedSpelling(name,fixedNames))
+                growingNames=true;
 
             // Limit the input before converting to allocation units. Never
             // compute a rounded byte count from an unbounded file length.
@@ -58,6 +75,7 @@ public static partial class LocalDrives
             journal+=2L*Header+bytes;
         }
         long floor=starterBytes+Header+journal+WorkspaceTree.SnapshotReserve(wide:true)+Header;
-        return new(count,LocalCopyLimit.None,fileBytes,driveBytes,Math.Max(MinimumFreeBytes,floor));
+        return new(count,LocalCopyLimit.None,fileBytes,driveBytes,Math.Max(MinimumFreeBytes,floor))
+            {NeedsGrowingNames=growingNames};
     }
 }

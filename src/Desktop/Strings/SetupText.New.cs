@@ -108,6 +108,22 @@ public static partial class SetupText
             $"{value0}: is in use. Choose another free letter." :
             $"盘符 {value0}: 已被占用。请重新选择空闲盘符。";
     internal static string Changed => UiLanguage.English ? "The settings changed. Check them again." : "参数已更改，请重新确认。";
+    internal static string FixedTitle => UiLanguage.English ? "New fixed-size image" : "新建固定容量镜像";
+    internal static string FixedGuide => UiLanguage.English ?
+        "Choose space for your files. The image needs more room on this PC for earlier versions." :
+        "选择存放文件的容量。电脑还需要额外空间来保留早期版本。";
+    public static string GrowingDrive => UiLanguage.English ? "Use a growing local drive…" : "改用按需增长的本机盘…";
+    public static string GrowingHint => UiLanguage.English ?
+        "Keep a small starter file with a workspace that grows as you save. Export an APFS image later." :
+        "保留小型起始文件和随写入增长的改动文件。之后可另存 APFS 镜像。";
+    internal static string GrowingBudget(string need) => UiLanguage.English ?
+        $" A growing drive would need at least {need} free on this PC." :
+        $" 改用按需增长的本机盘，电脑至少需要 {need} 可用空间。";
+    internal static string FixedNames => UiLanguage.English ?
+        "Some names won’t work together in a fixed image. Choose other files or use a growing drive." :
+        "部分文件名无法同时用于这个固定镜像。请重选文件或改用按需增长的本机盘。";
+    internal static string GrowingCount => UiLanguage.English ?
+        " For more files, try a growing drive." : " 更多文件可试用按需增长的本机盘。";
     internal static string NewLocal => UiLanguage.English ? "New local drive" : "新建本机盘";
     internal static string LocalHint =>
         UiLanguage.English ?
@@ -198,8 +214,8 @@ public static partial class SetupText
         UiLanguage.English ? $"Choose up to {max:N0} files. Each folder also counts toward this limit." :
             $"最多可选 {max:N0} 个文件。文件夹也会占用名额。";
     internal static string TooLarge(string max) =>
-        UiLanguage.English ? $"These files exceed the largest new drive (about {max}). Try fewer or smaller files." :
-            $"这些文件超过了新盘的最大可用容量（约 {max}）。请减少文件数量或选择更小的文件。";
+        UiLanguage.English ? $"These files exceed the largest fixed-size image (about {max})." :
+            $"这些文件超过了固定镜像的最大可用容量（约 {max}）。";
     internal static string LargeImageHint =>
         UiLanguage.English ?
             " This size is experimental. Use copies and allow extra time for verification." :

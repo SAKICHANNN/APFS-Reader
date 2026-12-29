@@ -87,6 +87,7 @@ internal static partial class Program
             resume.ContinueFrom("",_=>null);
             await resume.EstimateFiles(["x"],_=>throw new InvalidOperationException());
             Need(resume.SuggestSize.Visibility==Visibility.Collapsed && resume.Estimate.Visibility==Visibility.Collapsed &&
+                resume.GrowingDrive.Visibility==Visibility.Collapsed && !resume.UseGrowing &&
                 resume.Apply.Content as string=="Verify file" && !resume.Apply.IsEnabled &&
                 resume.ChooseReceipt.Content as string=="Choose receipt","verify before a new version");
             await Render(resume,resume.Viewport,resume.Apply,"resume",471,433);

@@ -34,6 +34,23 @@ internal static partial class Suite
             "same directory collision");
         Require(LocalDrives.EstimateCopy([(new string('图',240),42),("📷.heic",53)]).FitsDrive,
             "long UTF-8 and supplementary names");
+        Require(LocalDrives.EstimateCopy([(new string('a',120),0)]).FixedImageMiB==4,
+            "exact fixed name component");
+        var longName=LocalDrives.EstimateCopy([(new string('a',121),0)]);
+        Require(longName is {FitsDrive:true,NeedsGrowingNames:true,FixedImageMiB:null},"longer standalone name");
+        var siblings=LocalDrives.EstimateCopy([("13976149490633136",1),("30014987371679333",2)]);
+        Require(siblings is {FitsDrive:true,NeedsGrowingNames:true,FixedImageMiB:null},
+            "existing fixed catalog pair does not block a growing drive");
+        foreach(int mib in NativeVolumes.SizesMiB)
+        {
+            var length=NativeVolumes.MaxFileBytes(mib);
+            foreach(long delta in new[]{0L,1L})
+            {
+                var selected=LocalDrives.EstimateCopy([("video",length+delta)]);
+                Require(selected.FixedImageMiB==NativeVolumes.MinimumImageMiB([length+delta]),
+                    "agreement on each side of a fixed capacity");
+            }
+        }
         var files=Enumerable.Range(0,32769).Select(i=>("pic"+i,4097L)).ToArray();
         var limit=LocalDrives.EstimateCopy(files);
         Require(limit.Limit==LocalCopyLimit.Items && !limit.HasRoom(new(long.MaxValue,capacity)),

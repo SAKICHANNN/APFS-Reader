@@ -90,9 +90,9 @@ public partial class DriveCenter
 
     // Only the explicit secondary action hands control to the existing
     // fixed-capacity creator. Cancel never opens another dialog.
-    async Task<bool> LocalEntry(bool resume)
+    async Task<bool> ResumeLocalEntry()
     {
-        var dialog=LocalDialog(resume);
+        var dialog=LocalDialog(true);
         if(dialog.ShowDialog()!=true)return true;
         if(dialog.FixedImage)return false;
         if(dialog.ViewSource is {} view)await ViewLocal(view);

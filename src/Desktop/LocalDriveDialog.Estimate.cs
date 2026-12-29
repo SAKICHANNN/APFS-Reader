@@ -1,4 +1,3 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Apfs.Reader;
@@ -73,17 +72,7 @@ public partial class LocalDriveDialog
         LocalCopyEstimate? result=null;
         try
         {
-            result=await Task.Run(()=>
-            {
-                var files=new (string Name,long Bytes)[paths.Length];
-                for(int i=0;i<paths.Length;i++)
-                {
-                    cancel.Token.ThrowIfCancellationRequested();
-                    files[i]=(Path.GetFileName(paths[i]),measure(paths[i]));
-                }
-                cancel.Token.ThrowIfCancellationRequested();
-                return LocalDrives.EstimateCopy(files);
-            },cancel.Token);
+            result=await Task.Run(()=>FileSizeSelection.Measure(paths,measure,cancel.Token),cancel.Token);
         }
         catch(OperationCanceledException) when(cancel.IsCancellationRequested){}
         catch(Exception error) when(FileSizeSelection.Unavailable(error)){}

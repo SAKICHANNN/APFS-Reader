@@ -169,6 +169,13 @@
           </WrapPanel>
           <TextBlock x:Name="Estimate" Style="{StaticResource Hint}" Margin="0,3,0,6" Visibility="Collapsed"
                      AutomationProperties.AutomationId="SizeEstimate" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="GrowingDrive" Style="{StaticResource Flat}" Click="GrowingClick"
+                  Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,0,0,6"
+                  Foreground="{DynamicResource Accent}" Padding="1,4" MinHeight="32"
+                  Content="{x:Static word:SetupText.GrowingDrive}"
+                  AutomationProperties.AutomationId="GrowingDrive"
+                  AutomationProperties.HelpText="{x:Static word:SetupText.GrowingHint}"
+                  ToolTip="{x:Static word:SetupText.GrowingHint}"/>
           <Border x:Name="RetainFiles" CornerRadius="7" Background="{DynamicResource Paper}" Padding="12,9">
             <StackPanel>
               <TextBlock x:Name="RetainTitle" Style="{StaticResource Caption}" Text="{x:Static word:SetupText.KeepAfter}"/>

@@ -81,6 +81,9 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
 
     // Transaction publication has a stricter format than a standalone
     // export. Retain its existing one-name-per-directory-hash rule.
+    internal static bool AddFixedSpelling(string name,HashSet<uint> seen)=>
+        name.Length<=FixedNameLength && seen.Add(Bucket(name));
+
     static uint Bucket(string name)
     {
         uint crc=uint.MaxValue;

@@ -38,7 +38,7 @@ public partial class NewVolumeDialog
         if(!CanEstimate || files.Length==0)return;
         if(files.Length>NativeVolumes.MaxEntries)
         {
-            SetEstimate(null,SetupText.TooMany(NativeVolumes.MaxEntries));
+            SetEstimate(null,Recommendation(null,files.Length));
             return;
         }
         measure??=FileSizeSelection.Length;
@@ -50,20 +50,9 @@ public partial class NewVolumeDialog
         ShowEstimate(SetupText.Measuring);
         try
         {
-            int? size=await Task.Run(()=>
-            {
-                var lengths=new long[files.Length];
-                for(int i=0;i<files.Length;i++)
-                {
-                    stop.Token.ThrowIfCancellationRequested();
-                    lengths[i]=measure(files[i]);
-                }
-                return NativeVolumes.MinimumImageMiB(lengths);
-            },stop.Token);
+            var pick=await Task.Run(()=>FileSizeSelection.Measure(files,measure,stop.Token),stop.Token);
             if(closed || stop.IsCancellationRequested)return;
-            SetEstimate(size,size==null?
-                SetupText.TooLarge(Space(NativeVolumes.MaxFileBytes(NativeVolumes.SizesMiB[^1]))):
-                SetupText.Suggested(files.Length));
+            ShowRecommendation(pick);
         }
         catch(OperationCanceledException) when(stop.IsCancellationRequested){}
         catch(Exception error) when(error is IOException or UnauthorizedAccessException or
@@ -85,12 +74,34 @@ public partial class NewVolumeDialog
         }
     }
 
-    void SetEstimate(int? size,string message)
+    void ShowRecommendation(LocalCopyEstimate pick)
+    {
+        int? size=pick.FixedImageMiB;
+        string text=pick.Limit is LocalCopyLimit.Name or LocalCopyLimit.Duplicate?
+            LocalDriveText.Batch(pick,null):pick.NeedsGrowingNames?SetupText.FixedNames:
+            Recommendation(size,pick.FileCount);
+        SetEstimate(size,text,pick);
+    }
+
+    string Recommendation(int? size,int files)
+    {
+        if(size!=null)return SetupText.Suggested(files);
+        if(files>NativeVolumes.MaxEntries)
+            return SetupText.TooMany(NativeVolumes.MaxEntries)+(files<=LocalDrives.MaxEntries &&
+                GrowingDrive.Visibility==Visibility.Visible?SetupText.GrowingCount:"");
+        return SetupText.TooLarge(Space(NativeVolumes.MaxFileBytes(NativeVolumes.SizesMiB[^1])));
+    }
+
+    void SetEstimate(int? size,string message,LocalCopyEstimate? local=null)
     {
         // Even an unchanged suggestion cannot reuse an old confirmation.
         // If the selection is too large, require a new manual choice.
         Confirm.IsChecked=false;
         Capacity.SelectedItem=size==null?null:Capacity.Items.Cast<SizeChoice>().Single(s=>s.MiB==size);
+        batch=local;
+        if(local is {FitsDrive:true} && GrowingDrive.Visibility==Visibility.Visible &&
+            (size==null || local.MinimumHostBytes<RequiredSpace(size.Value)))
+            message+=SetupText.GrowingBudget(Space(local.MinimumHostBytes,true));
         ShowEstimate(message,size==null);
     }
 }
