@@ -110,12 +110,13 @@ public partial class DriveCenter
             if(!ReferenceEquals(choice,Sources.SelectedItem) || request.Letter!=SelectedLetter() ||
                 !ReferenceEquals(request.Device,choice.Request.Device))
                 throw new IOException(DriveText.DeviceChanged);
-            await ConnectDeviceEdits(request,null);
+            await ConnectDeviceEdits(request,null,DriveController.StartAsync);
         }
         catch(Exception error){Say(Display.Error(error),true);}
     }
 
-    Task ConnectDeviceEdits(DriveRequest request,HomeDisk? disk)=>Run(async cancel=>
+    internal Task ConnectDeviceEdits(DriveRequest request,HomeDisk? disk,
+        Func<DriveRequest,CancellationToken,IProgress<string>,Task<DriveStatus>> open)=>Run(async cancel=>
     {
         if(disk!=null)
         {
@@ -126,16 +127,23 @@ public partial class DriveCenter
                 throw new IOException(DriveText.LocalSelectionChanged);
             EndHomeSelection();
         }
+        if(request.Letter is not char letter || request.Device==null)
+            throw new IOException(DriveText.LocalSelectionChanged);
         Say(disk==null?DriveText.PrepareDevice:DriveText.CheckDevice);
         var owner=running;
         bool complete=false;
         var progress=new Progress<string>(message=>
         {
-            if(!complete && owner==running && !cancel.IsCancellationRequested)Say(Label(message));
+            if(complete || owner!=running || cancel.IsCancellationRequested)return;
+            if(NativeVolumes.TryReadPreparation(message,out var step,out int percent) &&
+                (step==NativePreparationStep.CheckingPartitionIndex ||
+                step==NativePreparationStep.CheckingEdits && !request.CreateWorkspace))
+                Say(DriveText.OpeningPass(letter,step,percent),passPercent:percent);
+            else Say(DriveText.DeviceStep(message,letter));
         });
         DriveStatus status;
-        RecentEdits.Forget(request.Device!.PartitionId);
-        try{status=await DriveController.StartAsync(request,cancel,progress);}
+        RecentEdits.Forget(request.Device.PartitionId);
+        try{status=await open(request,cancel,progress);}
         catch
         {
             closing=false; // Leave an uncertain helper exit visible.
@@ -144,6 +152,7 @@ public partial class DriveCenter
         finally{complete=true;}
         try
         {
+            Say(DriveText.ConfirmingDrive(letter));
             if(disk!=null)RecentEdits.Started(request,status);
             await Populate(CancellationToken.None);
             var row=Cards.Items.OfType<DriveCard>().SingleOrDefault(x=>x.Status.SessionId==status.SessionId);

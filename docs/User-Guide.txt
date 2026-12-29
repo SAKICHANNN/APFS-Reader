@@ -191,6 +191,11 @@ Continue editing with the original Mac disk
    .apfsidx file next to the changes file. If a check fails, stop and
    verify which disk and files you selected.
 
+When you reopen, the app can show two percentages. The first tracks
+reading the disk index. The second tracks reading your local changes.
+At 100% the app may still be checking the result. Wait for the drive to
+open before editing.
+
 Closing the manager clears the shortcut. Save a separate device receipt
 each time you disconnect. The original disk remains read-only.
 

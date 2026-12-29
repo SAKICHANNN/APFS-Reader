@@ -184,7 +184,8 @@ public partial class DriveCenter
         var progress=new Progress<string>(message=>
         {
             if(complete || owner!=running || cancel.IsCancellationRequested)return;
-            if(NativeVolumes.TryReadPreparation(message,out var step,out int percent))
+            if(NativeVolumes.TryReadPreparation(message,out var step,out int percent) &&
+                step!=NativePreparationStep.CheckingPartitionIndex)
                 Say(DriveText.OpeningPass(letter,step,percent),passPercent:percent);
             else Say(Everyday || UiLanguage.English?pending:message);
         });

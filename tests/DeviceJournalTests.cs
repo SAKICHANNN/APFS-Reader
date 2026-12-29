@@ -8,7 +8,7 @@ namespace Apfs.Tests;
 
 internal static partial class Suite
 {
-    public static void DeviceJournalTests()
+    public static async Task DeviceJournalTests()
     {
         int before=count;
         const string hash="F66C3127DC608C90241FEAF477C80BB14BA52D1668C42EDE1A6E1C2ADABB26D7";
@@ -26,7 +26,21 @@ internal static partial class Suite
         Guid volume=new Container(new BufferSource(image)).OpenBest().Volumes.Single().Uuid;
         string path=Path.Combine(dir,"test.apfsidx");
         var made=session.CreatePartitionIndex(volume,path,hash,Inventory);
-        var lease=session.RestorePartitionIndex(volume,path,made.IndexSha256,Inventory);
+        var messages=new List<(NativePreparationStep,int)>();
+        Task Receive(string message)
+        {
+            if(!NativeVolumes.TryReadPreparation(message,out var step,out int percent))
+                throw new Exception("unexpected device preparation message");
+            messages.Add((step,percent));
+            return Task.CompletedTask;
+        }
+        IndexedPartition? restored=null;
+        await NativeVolumes.DuringPreparation(Receive,default,(meter,token)=>
+            restored=session.RestorePartitionIndex(volume,path,made.IndexSha256,Inventory,token,meter.DeviceIndex()));
+        var lease=restored!;
+        Require(messages.SequenceEqual([(NativePreparationStep.CheckingPartitionIndex,0),
+            (NativePreparationStep.CheckingPartitionIndex,100)]),"actual index table read");
+        messages.Clear();
         var view=session.Inspect(session.Layout.Single());
         var catalog=session.Read(view.Selection.Volumes.Single());
         Require(session.CheckSpace().Consistent,"consistent demo");
@@ -48,7 +62,8 @@ internal static partial class Suite
         };
         string final;
         byte[] old;
-        var created=DeviceJournal.Open(session,lease,request);
+        var created=await DeviceJournal.OpenAsync(session,lease,request,Receive,default);
+        Require(messages.Count==0,"no replay progress while creating an empty journal");
         using(created.Pin)
         using(created.Log)
         {
@@ -73,7 +88,31 @@ internal static partial class Suite
         var existing=request with{CreateWorkspace=false,ExpectedWorkspace=final};
         Reject<InvalidDataException>(()=>DeviceJournal.Open(session,lease,existing with{ExpectedWorkspace=Sha(old)}),
             "stale receipt for updated file");
-        var resumed=DeviceJournal.Open(session,lease,existing);
+        foreach(bool cancel in new[]{true,false})
+        {
+            using var stop=new CancellationTokenSource();
+            var broken=new IOException("test report failure");
+            async Task Lost(string message)
+            {
+                await Receive(message);
+                if(messages.Last().Item2==100)
+                {
+                    if(cancel)stop.Cancel();
+                    else throw broken;
+                }
+            }
+            bool rejected=false;
+            try{await DeviceJournal.OpenAsync(session,lease,existing,Lost,stop.Token);}
+            catch(OperationCanceledException) when(cancel && stop.IsCancellationRequested){rejected=true;}
+            catch(IOException e) when(!cancel && e==broken){rejected=true;}
+            Require(rejected && Sha(File.ReadAllBytes(existing.Workspace!))==final &&
+                messages.SequenceEqual([(NativePreparationStep.CheckingEdits,0),(NativePreparationStep.CheckingEdits,100)]),
+                "last progress event cannot acquire a journal or retain its handle");
+            messages.Clear();
+        }
+        var resumed=await DeviceJournal.OpenAsync(session,lease,existing,Receive,default);
+        Require(messages.SequenceEqual([(NativePreparationStep.CheckingEdits,0),(NativePreparationStep.CheckingEdits,100)]),
+            "journal read progress ends before a successful return");
         using(resumed.Pin)
         using(resumed.Log)
         {

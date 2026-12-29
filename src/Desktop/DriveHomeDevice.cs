@@ -19,7 +19,7 @@ public partial class DriveCenter
             if(wizard.ShowDialog()!=true || wizard.Request is not {} request)return;
             if(!ReferenceEquals(request.Device,disk.Target) || !Everyday || pendingRecovery!=null)
                 throw new IOException(DriveText.EditSourceChanged);
-            await ConnectDeviceEdits(request,disk);
+            await ConnectDeviceEdits(request,disk,DriveController.StartAsync);
         }
         catch(Exception error){Say(Display.Error(error),true);}
     }

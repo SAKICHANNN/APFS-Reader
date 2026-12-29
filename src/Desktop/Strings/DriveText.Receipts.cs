@@ -122,6 +122,25 @@ public static partial class DriveText
         UiLanguage.English ?
             "Checking the disk and local files. The source stays read-only…" :
             "正在核对硬盘和本机文件，原盘保持只读…";
+    // Only known phase notices belong here. Worker diagnostics, names and
+    // paths cannot impersonate a status or a successful connection.
+    internal static string DeviceStep(string message,char letter)=>message switch
+    {
+        "请在 Windows 提示时确认只读访问设备。" => BridgeHint,
+        "正在核对分区索引和当前设备。源盘保持只读，改动只存到本地工作区…" => CheckDevice,
+        "正在核对 APFS 检查点和卷身份…" => UiLanguage.English ?
+            "Checking the selected volume and its version…" : "正在核对所选卷和版本…",
+        "正在读取目录和文件位置…" => LoadingDirectory,
+        "正在核对空间分配记录…" => UiLanguage.English ?
+            "Checking how the disk stores your files…" : "正在核对文件占用的磁盘空间…",
+        "正在核对当前卷及独立目标盘，新建本地工作区…" => PrepareDevice,
+        "正在核对当前卷、独立目标盘及上次的工作区摘要…" => UiLanguage.English ?
+            "Checking the disk and your last saved changes…" : "正在核对硬盘和上次保存的改动…",
+        _ when message==$"正在将本地工作区接入 Windows {letter}: …" => UiLanguage.English ?
+            $"Connecting {letter}: to Windows. Edits stay on this PC." : $"正在接入 {letter}:，改动仅保存在本机。",
+        _ => CheckDevice
+    };
+
     internal static string DeviceMismatch =>
         UiLanguage.English ?
             "The new drive does not match the verified device workspace." :

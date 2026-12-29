@@ -12,8 +12,31 @@ internal sealed class DeviceJournal(IndexedPartition lease,WorkspaceFileGuard pi
     internal WorkspaceLog Log=>journal;
     internal DeviceWorkspaceProof Proof=>proof;
 
+    // A failed report may arrive after the last read, while ownership is
+    // still here. Join the producer before releasing either exclusive handle.
+    internal static async Task<DeviceJournal> OpenAsync(Session session,IndexedPartition lease,DriveRequest request,
+        Func<string,Task> report,CancellationToken cancel)
+    {
+        DeviceJournal? result=null;
+        try
+        {
+            await NativeVolumes.DuringPreparation(report,cancel,(meter,token)=>
+                result=Open(session,lease,request,token,meter)).ConfigureAwait(false);
+            return result!;
+        }
+        catch
+        {
+            if(result!=null)
+            {
+                try{result.Log.Dispose();}
+                finally{result.Pin.Dispose();}
+            }
+            throw;
+        }
+    }
+
     internal static DeviceJournal Open(Session session,IndexedPartition lease,DriveRequest request,
-        CancellationToken cancel=default)
+        CancellationToken cancel=default,NativeVolumes.PreparationMeter? meter=null)
     {
         var r=request.Validate(true);
         var selected=lease.Binding.Selected;
@@ -38,7 +61,7 @@ internal sealed class DeviceJournal(IndexedPartition lease,WorkspaceFileGuard pi
             {
                 if(log.RecoveredTailBytes!=0)
                     throw new InvalidDataException("本地工作区有未完成的尾部。请保留原件，不能直接在其后追加。");
-                log.StartFingerprint(cancel);
+                log.StartFingerprint(cancel,r.CreateWorkspace?null:meter?.Track(NativePreparationStep.CheckingEdits));
                 if(log.Fingerprint is not {} opening ||
                     (r.CreateWorkspace?log.Generation!=0 || log.FileBytes!=4096:opening!=r.ExpectedWorkspace))
                     throw new InvalidDataException("工作区摘要与预存的卸载回执不符。请检查是否打开了较旧的副本。");

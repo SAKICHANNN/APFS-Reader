@@ -93,6 +93,8 @@ public static partial class DriveText
             (NativePreparationStep.ReadingImage,false) => "正在回读新副本",
             (NativePreparationStep.ComparingImage,true) => "Comparing the copy with the source",
             (NativePreparationStep.ComparingImage,false) => "正在比对新副本和来源",
+            (NativePreparationStep.CheckingPartitionIndex,true) => "Reading the disk index",
+            (NativePreparationStep.CheckingPartitionIndex,false) => "正在读取硬盘索引",
             (NativePreparationStep.CheckingEdits,true) => "Reading local changes",
             (NativePreparationStep.CheckingEdits,false) => "正在读取本机改动",
             (NativePreparationStep.RecheckingEdits,true) => "Reading local changes again",

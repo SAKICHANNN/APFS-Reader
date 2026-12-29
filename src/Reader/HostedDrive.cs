@@ -131,7 +131,11 @@ internal sealed class HostedDrive
         if(request.PartitionIndex is {} pathToIndex)
         {
             await report("正在核对分区索引和当前设备。源盘保持只读，改动只存到本地工作区…").ConfigureAwait(false);
-            indexed=session.RestorePartitionIndex(request.Volume!.Value,pathToIndex,request.ExpectedIndex!,inventory,cancel);
+            // The session owns a restored index, even if the final progress
+            // report fails before this method can start the journal.
+            await NativeVolumes.DuringPreparation(report,cancel,(meter,token)=>
+                indexed=session.RestorePartitionIndex(request.Volume!.Value,pathToIndex,request.ExpectedIndex!,
+                    inventory,token,meter.DeviceIndex())).ConfigureAwait(false);
         }
         await report("正在核对 APFS 检查点和卷身份…").ConfigureAwait(false);
         ReadOnlyVolume? expected=null;
@@ -178,7 +182,7 @@ internal sealed class HostedDrive
             {
                 await report(request.CreateWorkspace?"正在核对当前卷及独立目标盘，新建本地工作区…":
                     "正在核对当前卷、独立目标盘及上次的工作区摘要…").ConfigureAwait(false);
-                deviceJournal=DeviceJournal.Open(session,indexed,request,cancel);
+                deviceJournal=await DeviceJournal.OpenAsync(session,indexed,request,report,cancel).ConfigureAwait(false);
                 pin=deviceJournal.Pin;
                 log=deviceJournal.Log;
             }

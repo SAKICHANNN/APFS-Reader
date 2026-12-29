@@ -41,6 +41,11 @@ internal static partial class Suite
         invalid.Readback().Report(ScanProgress.Fraction("回读新镜像并核对 SHA-256",0));
         invalid.Readback().Report(new("回读新镜像并核对 SHA-256",1));
 
+        invalid.DeviceIndex().Report(new(VerifiedSlice.IndexProgress,1,1));
+        invalid.DeviceIndex().Report(new("unrelated",1,1){PartitionStage=PartitionScanStage.CheckIndex});
+        invalid.DeviceIndex().Report(new(VerifiedSlice.IndexProgress,1,1){PartitionStage=PartitionScanStage.FirstRead});
+        invalid.Readback().Report(new("回读新镜像并核对 SHA-256",1,1){PartitionStage=PartitionScanStage.CheckIndex});
+
         var seed=new SeedMessages();
         string dir=Path.Combine(root,"scratch","opening-"+Guid.NewGuid().ToString("N"));
         using var folder=new InputPath(Directory.CreateDirectory(dir).FullName);

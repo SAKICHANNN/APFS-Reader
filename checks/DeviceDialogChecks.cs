@@ -407,6 +407,7 @@ internal static partial class Program
             "new window and disk number reuse neither paths, consent nor sessions");
         await EnglishDeviceReceipts(run,end,identifiable,selected,api,differentPath);
         await RecentDeviceWindows(run,end,identifiable,selected,api,differentPath);
+        await DeviceOpeningChecks(run,end,identifiable,selected);
         await GuidedDeviceChecks(run,identifiable,selected,api,pairPath,differentPath,log,digest,whole);
         Console.WriteLine("PASS  separate device file saved, reloaded, wrong version refused and new consent required");
         Console.WriteLine("PASS  verified device receipt across windows, explicit files and consent, no clipboard or discovery");

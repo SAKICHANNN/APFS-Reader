@@ -37,7 +37,7 @@ if(args is ["capture-device"]){await Suite.CaptureDeviceChecks();return 0;}
 if(args is ["device-service"]){await Suite.DeviceServiceTests();return 0;}
 if(args is ["device-recovery"]){Suite.DeviceRecoveryMemoryTests();Suite.DeviceRecoveryTests();return 0;}
 if(args is ["indexed-drive"]){await Suite.IndexedDriveTests();return 0;}
-if(args is ["device-journal"]){Suite.DeviceJournalTests();return 0;}
+if(args is ["device-journal"]){await Suite.DeviceJournalTests();return 0;}
 if(args is ["receipt-folder"])
 {
     Suite.ReceiptFolderChecks();

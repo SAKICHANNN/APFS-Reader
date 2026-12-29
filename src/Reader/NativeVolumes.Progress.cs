@@ -9,7 +9,7 @@ public enum NativePreparationStep
 {
     WritingStarter,ReadingStarter,CheckingSource,CheckingLayout,
     RecheckingLayout,CheckingWorkspace,WritingImage,ReadingImage,ComparingImage,
-    CheckingEdits,RecheckingEdits
+    CheckingEdits,RecheckingEdits,CheckingPartitionIndex
 }
 
 public static partial class NativeVolumes
@@ -28,13 +28,14 @@ public static partial class NativeVolumes
         (NativePreparationStep.ReadingImage,"回读新镜像并核对 SHA-256"),
         (NativePreparationStep.ComparingImage,"比对新镜像与来源"),
         (NativePreparationStep.CheckingEdits,"读取本机改动"),
-        (NativePreparationStep.RecheckingEdits,"再次读取本机改动")
+        (NativePreparationStep.RecheckingEdits,"再次读取本机改动"),
+        (NativePreparationStep.CheckingPartitionIndex,"读取分区索引")
     ];
 
     static string Text(NativePreparationStep step,int percent)=>
         FormattableString.Invariant($"正在{passes[(int)step].Text}  ·  {percent}%");
 
-    /// <summary>Recognizes only the canonical, phase-specific progress messages for a local volume.</summary>
+    /// <summary>Recognizes only the canonical, phase-specific progress messages for one preparation pass.</summary>
     public static bool TryReadPreparation(string? message,out NativePreparationStep step,out int percent)
     {
         step=default;
@@ -78,15 +79,19 @@ public static partial class NativeVolumes
         internal IProgress<ScanProgress> Journal(bool again)=>new Pass(this,again?
             NativePreparationStep.RecheckingEdits:NativePreparationStep.CheckingEdits,
             WorkspaceReceipt.ProgressLabel,false);
+        internal IProgress<ScanProgress> DeviceIndex()=>new Pass(this,NativePreparationStep.CheckingPartitionIndex,
+            VerifiedSlice.IndexProgress,false,PartitionScanStage.CheckIndex);
         internal IProgress<ScanProgress> Readback()=>new Pass(this,
             NativePreparationStep.ReadingImage,"回读新镜像并核对 SHA-256",false);
 
-        sealed class Pass(PreparationMeter owner,NativePreparationStep step,string label,bool fraction)
+        sealed class Pass(PreparationMeter owner,NativePreparationStep step,string label,bool fraction,
+            PartitionScanStage partition=PartitionScanStage.None)
             :IProgress<ScanProgress>
         {
             public void Report(ScanProgress value)
             {
-                if(value.Step==label && value.Total is long total && value.PercentOnly==fraction)
+                if(value.Step==label && value.Total is long total && value.PercentOnly==fraction &&
+                    value.PartitionStage==partition)
                     owner.Report(step,value.Count,total);
             }
         }

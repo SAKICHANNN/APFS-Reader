@@ -187,6 +187,17 @@ intermediate values once the queue reaches 32 messages. Each update names
 its own pass. On reporting failure the worker cancels and joins preparation
 before returning. A queued update cannot replace a later error or result.
 
+### Opening an indexed device workspace
+
+The manager reports two separate byte counts on reopen. One measures
+the local partition index table. The other measures the changes file
+as the worker computes its opening digest. Both use the bounded queue.
+The worker compares the digests with the selected receipt and rechecks
+the source before activation. A reporting failure after the last byte
+still releases the journal and its exclusive file handle. It cannot
+supply an edit receipt. The `device-journal` test exercises both outcomes
+on a generated source and a local NTFS workspace without a drive letter.
+
 ### Disconnecting a native image
 
 A manager can ask the worker for two short updates as it disconnects.

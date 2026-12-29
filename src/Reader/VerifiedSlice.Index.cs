@@ -6,6 +6,7 @@ namespace Apfs.Reader;
 
 internal sealed partial class VerifiedSlice
 {
+    internal const string IndexProgress="核对分区索引和来源身份";
     internal const long MaxIndexedLength=16L<<40;
     readonly PartitionIndex? index;
     internal string? IndexSha256=>index?.Sha256;
@@ -220,7 +221,7 @@ internal sealed partial class VerifiedSlice
             if(!trailer.AsSpan().SequenceEqual(Trailer(raw)) ||
                 expected!=null && !raw.Equals(expected,StringComparison.OrdinalIgnoreCase))throw Bad();
             using var digest=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            const string step="核对分区索引和来源身份";
+            const string step=IndexProgress;
             progress?.Report(new(step,0,table){PartitionStage=PartitionScanStage.CheckIndex});
             for(int at=0;at<table;at+=Page)
             {
