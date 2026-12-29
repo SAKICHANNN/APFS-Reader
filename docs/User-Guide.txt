@@ -129,6 +129,9 @@ Keep the original source, the .apfswork file and all associated receipts.
 The workspace stores changes. It needs the same source to reconstruct the
 view. Save a separate verified copy of important edited documents too.
 Workspace compaction makes a new change file and still needs the source.
+A saved check applies to the original file. The drive manager remembers
+a separate check for the compact copy in this window. The new filename
+appears only after verification. Leave any .partial files alone.
 
 An ordinary local workspace can hold up to 16 GiB of changed pages for
 one file, subject to free space and shared metadata limits. Earlier builds

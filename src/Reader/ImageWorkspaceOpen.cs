@@ -19,6 +19,11 @@ internal static class ImageWorkspaceOpen
             ExpectedIndex:null,ExpectedWorkspace:null,NativeTarget:null,NativeBaseSha256:null,
             Previous:null,NativeDisk:null,HistoryBytes:null})
             throw new ArgumentException("Select a single image and an existing workspace.");
+        return NormalizeDigest(digest);
+    }
+
+    internal static string NormalizeDigest(string digest)
+    {
         if(digest is not {Length:64} || !digest.All(char.IsAsciiHexDigit) || digest.All(c=>c=='0'))
             throw new ArgumentException("Select a valid saved workspace check.");
         return digest.ToUpperInvariant();

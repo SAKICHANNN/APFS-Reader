@@ -280,13 +280,16 @@ public partial class DriveCenter:Window
         });
         try
         {
-            string? expected=destination==null?ExpectedEdits:null;
+            string? expected=ExpectedEdits;
             bool measure=destination==null && (expected!=null || CurrentImage()!=null);
-            var result=await Task.Run(()=>selected.Request.MaintainWorkspace(file,destination,cancel,progress,
-                measureDigest:measure),cancel);
-            if(expected is {} trusted &&
+            var result=await Task.Run(()=>destination!=null && expected!=null?
+                selected.Request.RepackVerifiedWorkspace(file,destination,expected,cancel,progress):
+                selected.Request.MaintainWorkspace(file,destination,cancel,progress,measureDigest:measure),cancel);
+            if(destination==null && expected is {} trusted &&
                 !trusted.Equals(result.WorkspaceSha256,StringComparison.OrdinalIgnoreCase))
                 throw new IOException(DriveText.ReceiptMismatch);
+            if(destination!=null && result.TargetSha256 is {} verified && selected.Request.Images is [string image])
+                closedLogs[destination]=new(image,destination,verified);
             string note=destination!=null && result.TargetBytes is long size?
                 DriveText.WorkspaceVerified(Label(Path.GetFileName(destination)),Display.Size(size)):
                 result.Generation==0?DriveText.NoSavedChanges:

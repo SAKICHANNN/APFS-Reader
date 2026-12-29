@@ -130,6 +130,16 @@ detects accidental changes. It cannot establish who created the file or
 whether a newer version exists. Select only an independently kept record.
 A record is never a backup of the edits themselves.
 
+### Publishing a compact workspace
+
+Compaction checks a supplied reference against the original journal
+before creating a staging file. It verifies the same open source again
+before publishing the result. Each surviving block is read back, the new
+journal is replayed and the full readback digest must match the hash
+accumulated during writing. Only then can a handle-relative rename give
+the file its selected name. The rename cannot replace an existing file.
+Failure can leave an unverified `.partial` file. Keep the original.
+
 ### What a successful edit commits
 
 A local write appends file data and a complete manifest or a delta against

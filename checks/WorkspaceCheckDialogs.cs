@@ -55,15 +55,27 @@ internal static partial class Program
             Need(fresh.Notice.Text.Contains("Matches the saved workspace check"),"verify current journal "+fresh.Notice.Text);
             // The manager is deliberately offscreen. Give the ordinary
             // dialog the same selection without creating an owner HWND.
+            string compact=Path.Combine(folder,"Smaller.apfswork");
+            await fresh.MaintainSelected(compact);
+            Need(File.Exists(compact),"verified compact output "+fresh.Notice.Text);
             var save=new ImageDialog(fresh.CurrentImage()!);
             try{Need(save.Expected.IsReadOnly && save.Expected.Text==digest,"also pin standalone export");}
             finally{save.Close();}
+            fresh.SelectLog(compact,false);
+            string compactDigest=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(compact)));
+            Need(fresh.PlanConnection('U').Expected==compactDigest && compactDigest!=digest &&
+                fresh.PickImageCheck.Visibility==Visibility.Collapsed,"remember the compact copy independently");
             fresh.SelectLog(earlier,false);
             Need(fresh.PlanConnection('U').Expected==null,"new journal requires a new selection");
             await fresh.LoadImageCheck(path);
             await fresh.MaintainSelected(null);
             Need(fresh.Notice.Text.Contains("differs from the saved version") &&
                 fresh.PlanConnection('U').Expected==digest,"earlier valid prefix cannot pass as current");
+            string rejected=Path.Combine(folder,"NotPublished.apfswork");
+            int stages=Directory.GetFiles(folder,"*.partial").Length;
+            await fresh.MaintainSelected(rejected);
+            Need(!File.Exists(rejected) && Directory.GetFiles(folder,"*.partial").Length==stages,
+                "mismatched old version cannot create a compact output or a stage");
             await fresh.LoadImageCheck(Path.Combine(folder,"not-here.apfscheck"));
             Need(fresh.LogActions.Visibility==Visibility.Collapsed && !fresh.Connect.IsEnabled &&
                 fresh.EarlierDialog()==null,"a bad check clears the draft");

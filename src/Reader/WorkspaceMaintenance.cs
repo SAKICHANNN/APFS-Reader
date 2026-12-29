@@ -12,6 +12,10 @@ public sealed record WorkspaceMaintenanceResult(string SourceId,long Generation,
     // rollback to an older but internally complete log.
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? WorkspaceSha256 {get;init;}
+
+    /// <summary>Full digest of a separately verified and published compact copy.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetSha256 {get;init;}
 }
 
 public sealed partial class Session
@@ -35,6 +39,13 @@ public sealed partial class Session
         return MaintainWorkspace(path,destination,cancel,progress);
     }
 
+    public WorkspaceMaintenanceResult RepackVerifiedWorkspace(string path,string destination,string expectedSha256,
+        CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        return MaintainWorkspace(path,destination,cancel,progress,expected:ImageWorkspaceOpen.NormalizeDigest(expectedSha256));
+    }
+
     // 仅根据新建的独占句柄查询目标卷配额。首写之前、复制过程中和完成前均检查。
     internal static void CheckWorkspaceRoom(long available,long remaining)
     {
@@ -44,7 +55,7 @@ public sealed partial class Session
     }
 
     WorkspaceMaintenanceResult MaintainWorkspace(string path,string? destination,CancellationToken cancel,
-        IProgress<ScanProgress>? progress,bool measureDigest=false)
+        IProgress<ScanProgress>? progress,bool measureDigest=false,string? expected=null)
     {
         lock(gate)
         {
@@ -65,7 +76,7 @@ public sealed partial class Session
                     throw new IOException("压实目标与原工作区同名，请另选一个新文件名。");
             }
 
-            const string warning="请保留原件。如本次已新建目标文件，该文件未通过完整验证，不能作为副本使用。";
+            const string warning="请保留原件。任何 .partial 文件均未通过完整验证，不能作为副本使用。";
             bool attempted=false;
             maintainingWorkspace=true;
             try
@@ -87,13 +98,21 @@ public sealed partial class Session
                 Current();
                 using var pin=WorkspaceFileGuard.Examine(path);
                 using var log=new WorkspaceLog(pin.Stream,identity,false,cancel);
+                pin.VerifyLocalHistory();
+                if(expected!=null)
+                {
+                    relay.Report(new("核对上次保存的工作区版本",0,log.FileBytes));
+                    ImageWorkspaceOpen.Observe(log,expected,cancel);
+                    relay.Report(new("核对上次保存的工作区版本",log.FileBytes,log.FileBytes));
+                }
                 var result=InspectWorkspace(tree,log,identity,cancel,relay);
                 void ConfirmSource()
                 {
                     Current();
                     if(WorkspaceIdentity(cancel,relay)!=identity)
                         throw new IOException("工作区维护期间原镜像内容或目录映射发生变化。");
-                    log.VerifyCommitted(cancel);
+                    log.VerifyCommitted(cancel,expected);
+                    pin.VerifyLocalHistory();
                     Current();
                 }
                 if(destination==null)
@@ -113,22 +132,7 @@ public sealed partial class Session
 
                 Current();
                 attempted=true;
-                using var output=WorkspaceFileGuard.Open(destination,true);
-                void Room()=>CheckWorkspaceRoom(output.AvailableBytes(),result.PackedBytes-output.Stream.Length);
-                Room();
-                cancel.ThrowIfCancellationRequested();
-                using var target=new WorkspaceLog(output.Stream,identity,true,cancel);
-                var watch=new MaintenanceProgress(p=>{relay.Report(p);Room();});
-                var copy=WorkspaceRepack.Copy(tree,log,target,cancel,watch);
-                if(copy.Generation!=result.Generation || copy.SourceBytes!=result.SourceBytes ||
-                    copy.Blocks!=result.Blocks || copy.PayloadBytes!=result.PayloadBytes || copy.RecoveredTailBytes!=0 ||
-                    copy.TargetBytes!=result.PackedBytes || target.Generation!=1 || target.FileBytes!=copy.TargetBytes)
-                    throw new InvalidDataException("压实结果与源工作区的清单核算不符。");
-                ConfirmSource();
-                target.VerifyCommitted(cancel);
-                Room();
-                Current();
-                return result with{TargetBytes=copy.TargetBytes,TargetGeneration=target.Generation};
+                return WorkspaceFileGuard.PublishCompact(destination,result,tree,log,ConfirmSource,cancel,relay);
             }
             catch(OperationCanceledException error) when(attempted)
             {

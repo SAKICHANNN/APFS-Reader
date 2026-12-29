@@ -126,17 +126,29 @@ internal static partial class Suite
         Reject<InvalidOperationException>(()=>session.RepackWorkspace(path,At("stale"),progress:changed),
             "changed review invalidates operation");
         Require(nested && !File.Exists(At("stale")),"stale policy before target");
+        string[] Stages()=>Directory.GetFiles(dir,".apfs-*.partial");
+        int prior=Stages().Length;
+        string expected=measured.WorkspaceSha256!;
+        Reject<InvalidDataException>(()=>session.RepackVerifiedWorkspace(path,At("wrong-check"),new string('B',64)),
+            "wrong receipt before opening any target");
+        Reject<ArgumentException>(()=>session.RepackVerifiedWorkspace(path,At("bad-check"),""),
+            "empty workspace digest cannot become an unchecked copy");
+        Require(!File.Exists(At("wrong-check")) && !File.Exists(At("bad-check")) && Stages().Length==prior,
+            "mismatched check cannot leave a stage");
         foreach(bool stop in new[]{true,false})
         {
             using var cancel=new CancellationTokenSource();
             var unfinished=At(stop?"cancelled":"fault");
             bool seen=false,warning=false;
+            string[] initial=Stages();
             var late=new OnLocalProgress(p=>
             {
                 if(seen || p.Step!="回读压实工作区" || p.Count!=2)return;
                 seen=true;
                 Reject<IOException>(()=>WorkspaceFileGuard.Open(path,false),"source remains exclusive");
-                Reject<IOException>(()=>WorkspaceFileGuard.Open(unfinished,false),"target remains exclusive");
+                Require(!File.Exists(unfinished),"chosen name remains unpublished during verification");
+                string stage=Stages().Except(initial).Single();
+                Reject<IOException>(()=>File.OpenRead(stage).Dispose(),"compact stage remains exclusive");
                 if(stop)cancel.Cancel();
                 else throw new IOException("simulated late failure");
             });
@@ -145,13 +157,32 @@ internal static partial class Suite
             {
                 warning=error.Message.Contains("保留原件") && error.Message.Contains("未通过完整验证");
             }
-            Require(seen && warning && new FileInfo(unfinished).Length==compact,
-                "late failure never publishes a verified result, even after complete seal");
+            Require(seen && warning && !File.Exists(unfinished) &&
+                new FileInfo(Stages().Except(initial).Single()).Length==compact,
+                "only a partial file remains after late failure, even with a complete seal");
         }
 
+        bool competed=false;
+        string competitor=At("competitor");
+        var race=new OnLocalProgress(p=>
+        {
+            if(competed || p.Step!="复核压实副本与原始工作区")return;
+            Require(!File.Exists(competitor),"no public file before final identity checks");
+            Sample("competitor","other data"u8);
+            competed=true;
+        });
+        Reject<IOException>(()=>session.RepackVerifiedWorkspace(path,competitor,expected,progress:race),
+            "concurrent destination never replaced");
+        Require(competed && File.ReadAllBytes(competitor).AsSpan().SequenceEqual("other data"u8),"winner intact");
+        prior=Stages().Length;
         var result=session.RepackWorkspace(path,target);
-        Require(result==checkedLog with{TargetBytes=compact,TargetGeneration=1} &&
+        var packedHash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(target)));
+        Require(result==checkedLog with{TargetBytes=compact,TargetGeneration=1,TargetSha256=packedHash} &&
             File.ReadAllBytes(path).AsSpan().SequenceEqual(original),"verified result preserves source");
+        string pinned=At("checked");
+        var verified=session.RepackVerifiedWorkspace(path,pinned,expected.ToLowerInvariant());
+        Require(verified==result && File.ReadAllBytes(pinned).SequenceEqual(File.ReadAllBytes(target)) &&
+            Stages().Length==prior,"identical checked copy, no extra temporary files");
         var final=session.ValidateWorkspace(target);
         Require(final==checkedLog with{Generation=1,SourceBytes=compact},"independent validation of fresh file");
         using(var pin=WorkspaceFileGuard.Open(target,false))

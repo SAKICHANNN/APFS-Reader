@@ -98,7 +98,17 @@ public sealed record DriveRequest
 
     /// <summary>Open a matching offline image for a workspace check or verified compact copy.</summary>
     public WorkspaceMaintenanceResult MaintainWorkspace(string file,string? destination=null,
-        CancellationToken cancel=default,IProgress<ScanProgress>? progress=null,bool measureDigest=false)
+        CancellationToken cancel=default,IProgress<ScanProgress>? progress=null,bool measureDigest=false)=>
+        MaintainCore(file,destination,cancel,progress,measureDigest,null);
+
+    /// <summary>Compact only the exact, separately recorded version of an image workspace.</summary>
+    public WorkspaceMaintenanceResult RepackVerifiedWorkspace(string file,string destination,string expectedSha256,
+        CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
+        MaintainCore(file,destination??throw new ArgumentNullException(nameof(destination)),cancel,progress,false,
+            ImageWorkspaceOpen.NormalizeDigest(expectedSha256));
+
+    WorkspaceMaintenanceResult MaintainCore(string file,string? destination,CancellationToken cancel,
+        IProgress<ScanProgress>? progress,bool measureDigest,string? expected)
     {
         if(destination!=null && measureDigest)throw new ArgumentException("请单独核对工作区摘要。");
         var request=(this with {Workspace=file,CreateWorkspace=false}).Validate(false);
@@ -118,6 +128,7 @@ public sealed record DriveRequest
             throw new IOException("所选卷的版本已变化，请重新选择。");
         return measureDigest?session.ValidateWorkspaceWithDigest(file,cancel,progress):
             destination==null?session.ValidateWorkspace(file,cancel,progress):
+            expected!=null?session.RepackVerifiedWorkspace(file,destination,expected,cancel,progress):
             session.RepackWorkspace(file,destination,cancel,progress);
     }
 
