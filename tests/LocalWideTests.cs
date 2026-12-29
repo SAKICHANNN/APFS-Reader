@@ -28,11 +28,48 @@ internal static partial class Suite
             var source=InspectFresh(image);
             string dir=Directory.CreateDirectory(Path.Combine(root,"scratch","local-wide-"+Guid.NewGuid().ToString("N"))).FullName;
             Reject<ArgumentOutOfRangeException>(()=>new BlankVolumeAdmission(WidePages+1,true),"no unbounded profile");
+            FirstEdit(source,Path.Combine(dir,"first-edit"));
             WideAllocation(source,Path.Combine(dir,"allocation"));
             WidePagesAcrossVersions(source,Path.Combine(dir,"versions"));
             WideNamesAndData(source,Path.Combine(dir,"exact"));
             Require(Directory.GetFiles(dir).All(f=>new FileInfo(f).Length==0),"all records stayed in memory");
             Console.WriteLine($"PASS  32 GiB local quota and mixed directory, {count-before} checks");
+        }
+
+        static void FirstEdit(Catalog source,string path)
+        {
+            const long starter=4L<<20,header=4096;
+            long minimum=LocalDrives.MinimumFreeBytes;
+            Require(minimum==(166L<<20)+21*header,"wide minimum includes empty file and first data record");
+            long afterStarter=minimum-starter;
+            LocalDrives.RequireFirstWrite(afterStarter,needsHeader:true);
+            LocalDrives.RequireFirstWrite(afterStarter-header,needsHeader:false);
+            Reject<IOException>(()=>LocalDrives.RequireFirstWrite(afterStarter-1,true),"short before header");
+            Reject<IOException>(()=>LocalDrives.RequireFirstWrite(afterStarter-header-1,false),"short before publication");
+
+            using var log=new WorkspaceLog(new MemoryLog(path),Pin,true);
+            // Decrease the host quota after each real append. A fixed
+            // callback here would conceal the separate cost of creation.
+            long available=afterStarter;
+            var tree=new WorkspaceTree(source,log,()=>available-log.FileBytes);
+            tree.Bind(LocalPolicy());
+            var file=tree.Create(@"\first",false,0,Page);
+            var block=new byte[Page];
+            new Random(902).NextBytes(block);
+            Require(log.FileBytes==3*header && tree.ReportedFreeBytes==Page,"exact room for a framed block");
+            available--;
+            long prior=tree.Generation,bytes=log.FileBytes;
+            Reject<WorkspaceRefused>(()=>tree.Write(file,0,block),"first block one byte short");
+            Require(file.Length==0 && tree.Generation==prior && log.FileBytes==bytes && !tree.Failed &&
+                tree.ReportedFreeBytes<Page,"declined write left the initial file intact");
+            available++;
+            tree.Write(file,0,block);
+            log.VerifyCommitted();
+            var cold=new WorkspaceTree(source,log,()=>available-log.FileBytes);
+            cold.Bind(LocalPolicy());
+            byte[] check=new byte[Page];
+            Require(cold.Read(cold.Find(@"\first")!,0,check)==Page && check.AsSpan().SequenceEqual(block) &&
+                cold.ReportedFreeBytes==0,"minimum permits a complete, readable first write");
         }
 
         static void WideAllocation(Catalog source,string path)

@@ -49,10 +49,12 @@ internal sealed partial class WorkspaceTree
     // framing and the seal. Legacy workspaces keep their old headroom.
     readonly bool requiresWide;
     bool Wide=>admission is BlankVolumeAdmission{Wide:true};
-    int ManifestLimit=>Wide?WorkspaceManifest.WideLimit:WorkspaceManifest.Limit;
+    static int ManifestSize(bool wide)=>wide?WorkspaceManifest.WideLimit:WorkspaceManifest.Limit;
+    int ManifestLimit=>ManifestSize(Wide);
+    internal static long SnapshotReserve(bool wide)=>Reserve+ManifestSize(wide)+(2<<20);
     int FilePages=>Wide?WorkspaceData.WideBlocks:WorkspaceData.MaxBlocks;
     long CommitRoom=>requiresWide && !Wide?0:
-        Math.Max(0,Math.Max(0,available())-Reserve-ManifestLimit-(2<<20));
+        Math.Max(0,Math.Max(0,available())-SnapshotReserve(Wide));
     internal void CheckWriteProfile()
     {
         if(requiresWide && !Wide)

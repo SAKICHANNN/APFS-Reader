@@ -91,6 +91,13 @@ the data described by the remaining manifest space. Many long names
 can make that last constraint significant. Earlier edits use additional
 space on the PC. Export also requires space for a separate file.
 
+Creation checks for at least 166 MiB plus 21 pages of 4 KiB each.
+This covers the 4 MiB starter, journal header, one empty file commit,
+a framed 64 KiB write, a final publication unit and the live writer’s
+34 MiB snapshot allowance and 128 MiB filesystem reserve. The publisher
+rechecks free space before writing the journal and again before making
+it visible. Concurrent allocations can still reduce available space.
+
 The manager starts this profile with `open-local-drive-v2`. It never
 falls back to an earlier worker. A status query can identify an existing
 16 GiB session by its original inventory format. A missing inventory

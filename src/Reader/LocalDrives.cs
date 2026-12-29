@@ -18,9 +18,17 @@ public static partial class LocalDrives
     const string Extension=".apfswork";
     static readonly long starterBytes=(long)StarterMiB<<20;
 
-    // Allow one 64 KiB data block plus framing and the final commit
-    // in addition to the journal's manifest budget and filesystem reserve.
-    public static long MinimumFreeBytes=>starterBytes+Header+(18L<<20)+18L*4096+FreshImageFile.ReserveBytes;
+    // At the creation boundary leave room for an empty file commit (two
+    // pages), one framed 64 KiB write, and the final publication unit.
+    // The live writer applies the same wide snapshot and NTFS reserve.
+    internal static long FirstWriteRoom=>WorkspaceTree.SnapshotReserve(wide:true)+
+        (3+WorkspaceData.LogPages(WorkspaceData.Page))*Header;
+
+    /// <summary>Minimum available NTFS space for the pair and its first edit.</summary>
+    public static long MinimumFreeBytes=>starterBytes+Header+FirstWriteRoom;
+
+    internal static void RequireFirstWrite(long available,bool needsHeader)=>
+        FreshImageFile.RequireRoom(available,FirstWriteRoom-FreshImageFile.ReserveBytes+(needsHeader?Header:0));
 
     /// <summary>Derive the companion name without opening or searching for a file.</summary>
     public static string StarterPath(string workspace)
@@ -89,7 +97,7 @@ internal sealed partial class WorkspaceFileGuard
         cancel.ThrowIfCancellationRequested();
         const int bytes=4096;
         using var stage=new WorkspaceFileGuard(path,true,bytes,recovery:true);
-        Session.CheckWorkspaceRoom(stage.AvailableBytes(),bytes);
+        LocalDrives.RequireFirstWrite(stage.AvailableBytes(),needsHeader:true);
         using var log=new WorkspaceLog(stage.Stream,identity,true,cancel);
         log.StartFingerprint(cancel);
         if(log.Fingerprint is not {} expected || log.Generation!=0 || log.FileBytes!=bytes ||
@@ -100,6 +108,7 @@ internal sealed partial class WorkspaceFileGuard
         var receipt=WorkspaceReceipt.Capture(log,stage.Stream,identity,expected,cancel);
         if(receipt.Generation!=0 || receipt.Bytes!=bytes)
             throw new InvalidDataException("Unexpected initial workspace revision.");
+        LocalDrives.RequireFirstWrite(stage.AvailableBytes(),needsHeader:false);
         stage.RenameStage(cancel);
         return receipt.Sha256;
     }
