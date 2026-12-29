@@ -138,6 +138,20 @@ public static partial class DriveText
         UiLanguage.English ?
             $"{value0}: is using a device workspace. Changes are saved only to {value1}. " :
             $"{value0}: 已挂载设备工作区。改动只保存在 {value1}。";
+    internal static string EditsOnComputer(string name) => UiLanguage.English ?
+        $"Edits saved on this PC  ·  {name}" : $"改动已保存在电脑上  ·  {name}";
+    internal static string DeviceReceiptNeeded => UiLanguage.English ?
+        "Save the device receipt before closing. Keep the original disk, index and local changes to continue editing." :
+        "关闭窗口前请另存设备凭证。下次编辑还需要原盘、索引和改动文件。";
+    internal static string DeviceReceiptSaved => UiLanguage.English ?
+        "Device receipt saved and checked. Keep it with the original disk, index and local changes." :
+        "设备凭证已另存并核对。请同时保留原盘、索引和改动文件。";
+    internal static string SavingDeviceReceipt => UiLanguage.English ?
+        "Saving and checking the device receipt…" : "正在保存并核对设备凭证…";
+    internal static string DeviceReceiptFilter => UiLanguage.English ?
+        "APFS device receipt|*.apfsdevice" : "APFS 设备凭证|*.apfsdevice";
+    internal static string DeviceReceiptLocation => UiLanguage.English ?
+        "Save the device receipt in a trusted location on this PC" : "请将设备凭证另存到可信的本机位置";
     internal static string KeepDeviceReceipt =>
         UiLanguage.English ?
             "Save the device receipt after disconnecting." :

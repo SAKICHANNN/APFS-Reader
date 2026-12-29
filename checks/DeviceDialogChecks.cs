@@ -405,6 +405,7 @@ internal static partial class Program
             reopened.ExpectedIndex==digest && reopened.ExpectedWorkspace==whole && reopened.Workspace==log &&
             reopened.PartitionIndex==index && scans==2 && publications==2 && captures==1,
             "new window and disk number reuse neither paths, consent nor sessions");
+        await EnglishDeviceReceipts(run,end,identifiable,selected,api,differentPath);
         await GuidedDeviceChecks(run,identifiable,selected,api,pairPath,differentPath,log,digest,whole);
         Console.WriteLine("PASS  separate device file saved, reloaded, wrong version refused and new consent required");
         Console.WriteLine("PASS  verified device receipt across windows, explicit files and consent, no clipboard or discovery");

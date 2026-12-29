@@ -16,11 +16,10 @@ public partial class DriveCenter
         if(HistoryRows.SelectedItem is not DeviceReceipt row)return;
         HomeSaved.Visibility=Visibility.Visible;
         bool done=deviceExports.Contains(receipt);
-        HomeSavedTitle.Text="改动已保存在电脑上  ·  "+Label(row.FileName);
-        HomeSavedHint.Text=done?"设备凭证已另存。请同时保留原盘、索引和改动文件。":
-            "关闭窗口前请另存设备凭证。下次编辑还需要原盘、索引和改动文件。";
-        HomeExport.Content=done?"再存一份凭证":"保存设备凭证";
-        HistoryPanel.Header=$"详细信息和其他保存记录  ·  {HistoryRows.Items.Count} 条";
+        HomeSavedTitle.Text=DriveText.EditsOnComputer(Label(row.FileName));
+        HomeSavedHint.Text=done?DriveText.DeviceReceiptSaved:DriveText.DeviceReceiptNeeded;
+        HomeExport.Content=done?DriveText.SaveCopy:DriveText.SaveDeviceReceipt;
+        HistoryPanel.Header=DriveText.ReceiptDetails(HistoryRows.Items.Count);
     }
 
     async void ExportDeviceClick(object sender,RoutedEventArgs e)
@@ -32,11 +31,11 @@ public partial class DriveCenter
             {
                 CreateTestFile=false,AddToRecent=false,DereferenceLinks=false,CreatePrompt=false,
                 OverwritePrompt=false,AddExtension=true,DefaultExt=".apfsdevice",
-                Filter="APFS 设备凭证|*.apfsdevice",Title="请将设备凭证另存到可信的本机位置",
+                Filter=DriveText.DeviceReceiptFilter,Title=DriveText.DeviceReceiptLocation,
                 FileName=$"APFS-{DateTime.Now:yyyyMMdd-HHmmss}-{receipt.WorkspaceSha256[..8]}.apfsdevice"
             };
             if(picker.ShowDialog(this)!=true || running!=null || closing)return;
-            if(!ReferenceEquals(SelectedDeviceReceipt,receipt))throw new IOException("保存记录已变化，请重新选择。");
+            if(!ReferenceEquals(SelectedDeviceReceipt,receipt))throw new IOException(DriveText.ReceiptChanged);
             await ExportDeviceReceipt(receipt,picker.FileName);
         }
         catch(Exception error){Say(Display.Error(error),true);}
@@ -44,12 +43,12 @@ public partial class DriveCenter
 
     internal Task ExportDeviceReceipt(DeviceWorkspaceReceipt receipt,string path)=>Run(async cancel=>
     {
-        if(!ReferenceEquals(SelectedDeviceReceipt,receipt))throw new IOException("保存记录已变化，请重新选择。");
-        Say("正在保存并核对设备凭证…");
+        if(!ReferenceEquals(SelectedDeviceReceipt,receipt))throw new IOException(DriveText.ReceiptChanged);
+        Say(DriveText.SavingDeviceReceipt);
         await Task.Run(()=>receipt.SaveNew(path,cancel),cancel);
         deviceExports.Add(receipt);
         RefreshSaved();
-        Say("设备凭证已另存并核对。请同时保留原盘、索引和改动文件。");
+        Say(DriveText.DeviceReceiptSaved);
     });
 }
 
@@ -66,11 +65,11 @@ public partial class DeviceWorkspaceDialog
         try
         {
             long version=editVersion;
-            var picker=new OpenFileDialog{Title="选择上次安全卸载后另存的设备凭证",
-                Filter="APFS 设备凭证|*.apfsdevice",AddToRecent=false,DereferenceLinks=false,
+            var picker=new OpenFileDialog{Title=SetupText.SelectDeviceReceipt,
+                Filter=DriveText.DeviceReceiptFilter,AddToRecent=false,DereferenceLinks=false,
                 CheckFileExists=true,Multiselect=false};
             if(picker.ShowDialog(this)!=true || closed)return;
-            if(version!=editVersion || !CanSelectCode)throw new IOException("选择已变化，请重新选择设备凭证。");
+            if(version!=editVersion || !CanSelectCode)throw new IOException(SetupText.ReselectDeviceReceipt);
             await LoadDeviceReceipt(picker.FileName);
         }
         catch(Exception error){Say(Display.Error(error),true);}
@@ -90,9 +89,9 @@ public partial class DeviceWorkspaceDialog
             cancel.ThrowIfCancellationRequested();
             if(closed || version!=editVersion || !Paired || Selected!=volume ||
                 IndexFile.Text!=index || LogFile.Text!=log)
-                throw new IOException("选择已变化，请重新选择设备凭证。");
+                throw new IOException(SetupText.ReselectDeviceReceipt);
             if(!receipt.Matches(device,volume))
-                throw new IOException("设备凭证与所选硬盘或卷版本不符。请检查硬盘和凭证。");
+                throw new IOException(SetupText.WrongReceipt);
             Change(()=>
             {
                 DeviceCode.Text=receipt.Encode();

@@ -33,10 +33,13 @@ public static partial class SetupText
         UiLanguage.English ?
             "Return to Drives, select a free letter and check WinFsp." :
             "请返回盘符管理，选择空闲盘符并检查 WinFsp。";
+    internal static string ReselectDeviceReceipt => UiLanguage.English ?
+        "Your selection changed. Choose the device receipt again." :
+        "选择已变化，请重新选择设备凭证。";
     internal static string WrongReceipt =>
         UiLanguage.English ?
-            "The receipt does not match the partition, container, current volume or version. Check the original disk and the receipt saved at disconnect." :
-            "回执与分区、容器、当前卷或版本不符。请核对原盘及上次卸载的回执。";
+            "This receipt does not match the selected disk or its current version. Check the disk and choose the latest receipt you saved for it." :
+            "设备凭证与所选磁盘或当前版本不符。请核对磁盘，选择上次卸载时为它保存的凭证。";
     internal static string NewIndexPath => UiLanguage.English ? "Save new index to" : "新索引的保存位置";
     internal static string VerifiedIndex => UiLanguage.English ? "Verified partition index" : "已核对的分区索引";
     public static string ChooseIndex => UiLanguage.English ? "Choose index" : "选择索引";

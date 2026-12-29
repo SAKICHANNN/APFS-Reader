@@ -10,7 +10,7 @@ public static partial class SetupText
             $"  ·  Windows 中显示为 {value0}:";
     internal static string LocalScope =>
         UiLanguage.English ?
-            "The disk stays read-only. Files you create, change or delete are affected only on this PC." :
+            "The original disk stays read-only. Changes and deletions apply only on this PC." :
             "原硬盘只读。新建、修改和删除只在这台电脑上生效。";
     internal static string ReadDisk => UiLanguage.English ? "Read disk" : "读取磁盘";
     internal static string ReadDiskHint =>
