@@ -50,6 +50,61 @@ public sealed partial class Session
         cancel.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(lease);
         DeviceRecovery.CheckRequest(workspace,destination,expected,publish);
+        return InspectClosedJournal(lease,workspace,cancel,progress,Review,publish?Publish:null);
+
+        WorkspaceRecoveryResult Review(IndexedReview read)
+        {
+            var (tree,pin,log,relay,_)=read;
+            string identity=log.SourceIdentity;
+            long generation=log.Generation,tail=log.RecoveredTailBytes,keep=log.FileBytes-tail;
+            string original,prefix;
+            int blocks=0;
+            long payload=0;
+            if(generation==0)
+            {
+                if(tail!=0 || keep!=4096 || log.Metadata!=null)
+                    throw new InvalidDataException("首个提交尚未完成，不能确认恢复范围。请保留原件。");
+                if(publish)throw new InvalidDataException("工作区只有文件头，尚无完整提交，不能另存恢复副本。");
+                original=prefix=WorkspaceReceipt.Capture(log,pin.Stream,identity,null,cancel,relay).Sha256;
+            }
+            else
+            {
+                (original,prefix)=WorkspaceRecovery.Scan(pin.Stream,log,keep,cancel,relay);
+                if(publish && !original.Equals(expected,StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("原工作区完整 SHA-256 与预览不符，请保留原件并重新核对。");
+                (blocks,payload)=WorkspaceRecovery.Review(tree,log,keep,cancel,relay);
+            }
+            var result=new WorkspaceRecoveryResult(identity,generation,log.FileBytes,keep,tail,
+                original,prefix,blocks,payload,DeviceRecovery.Warning(generation,tail));
+            if(!publish && destination!=null && generation>0)
+                WorkspaceFileGuard.PreviewRecoveryAwayFrom(destination,keep,lease.Exclusion);
+            // PublishRecovery hashes all bytes again during copying. Do
+            // the same for previews: WorkspaceLog.Fingerprint deliberately
+            // stays unavailable when there is an uncommitted tail.
+            if(!publish)
+            {
+                string reread=tail==0?WorkspaceReceipt.Capture(log,pin.Stream,identity,original,cancel).Sha256:
+                    WorkspaceRecovery.Scan(pin.Stream,log,keep,cancel,null).Original;
+                if(reread!=original)throw new IOException("原工作区完整复读摘要不符。");
+            }
+            return result;
+        }
+
+        void Publish(IndexedReview read,WorkspaceRecoveryResult result)=>
+            FreshImageFile.PublishRecovery(destination!,result,this,read.Pin.Stream,read.Log,cancel,read.Progress,lease,read.Pin);
+    }
+
+    sealed record IndexedReview(Catalog Tree,WorkspaceFileGuard Pin,WorkspaceLog Log,
+        IProgress<ScanProgress> Progress,WorkspaceLog? Earlier);
+
+    // Hold the session, verified lease and exclusive read-only source until
+    // the review (and any separate publication) has completely finished.
+    T InspectClosedJournal<T>(IndexedPartition lease,string workspace,CancellationToken cancel,
+        IProgress<ScanProgress>? progress,Func<IndexedReview,T> reviewJournal,Action<IndexedReview,T>? publish,
+        Func<FileStream,WorkspaceLog,IProgress<ScanProgress>,WorkspaceLog>? previous=null)
+    {
+        cancel.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(lease);
         lock(gate)
         {
             EnsureCanChange();
@@ -77,44 +132,16 @@ public sealed partial class Session
                 using var pin=WorkspaceFileGuard.ExamineAwayFrom(workspace,lease.Exclusion);
                 var stamp=pin.RecoveryStamp();
                 using var log=new WorkspaceLog(pin.Stream,identity,false,cancel);
-                long generation=log.Generation,tail=log.RecoveredTailBytes,keep=log.FileBytes-tail;
-                string original,prefix;
-                int blocks=0;
-                long payload=0;
-                if(generation==0)
-                {
-                    if(tail!=0 || keep!=4096 || log.Metadata!=null)
-                        throw new InvalidDataException("首个提交尚未完成，不能确认恢复范围。请保留原件。");
-                    if(publish)throw new InvalidDataException("工作区只有文件头，尚无完整提交，不能另存恢复副本。");
-                    original=prefix=WorkspaceReceipt.Capture(log,pin.Stream,identity,null,cancel,relay).Sha256;
-                }
-                else
-                {
-                    (original,prefix)=WorkspaceRecovery.Scan(pin.Stream,log,keep,cancel,relay);
-                    if(publish && !original.Equals(expected,StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("原工作区完整 SHA-256 与预览不符，请保留原件并重新核对。");
-                    (blocks,payload)=WorkspaceRecovery.Review(tree,log,keep,cancel,relay);
-                }
-                var result=new WorkspaceRecoveryResult(identity,generation,log.FileBytes,keep,tail,
-                    original,prefix,blocks,payload,DeviceRecovery.Warning(generation,tail));
-                if(!publish && destination!=null && generation>0)
-                    WorkspaceFileGuard.PreviewRecoveryAwayFrom(destination,keep,lease.Exclusion);
-                // PublishRecovery hashes all bytes again during copying. Do
-                // the same for previews: WorkspaceLog.Fingerprint deliberately
-                // stays unavailable when there is an uncommitted tail.
-                if(!publish)
-                {
-                    string reread=tail==0?WorkspaceReceipt.Capture(log,pin.Stream,identity,original,cancel).Sha256:
-                        WorkspaceRecovery.Scan(pin.Stream,log,keep,cancel,null).Original;
-                    if(reread!=original)throw new IOException("原工作区完整复读摘要不符。");
-                }
+                using var earlier=previous?.Invoke(pin.Stream,log,relay);
+                var read=new IndexedReview(tree,pin,log,relay,earlier);
+                var result=reviewJournal(read);
+                earlier?.VerifyCommitted(cancel);
                 log.VerifyCommitted(cancel);
                 if(IndexedWorkspaceIdentity(lease,cancel,relay)!=identity || pin.RecoveryStamp()!=stamp)
                     throw new IOException("原工作区、分区索引或卷目录在核对期间已变化。");
                 Current();
-                if(publish)
-                    FreshImageFile.PublishRecovery(destination!,result,this,pin.Stream,log,cancel,relay,lease,pin);
-                Current(cancelable:!publish);
+                publish?.Invoke(read,result);
+                Current(cancelable:publish==null);
                 return result;
             }
             finally{maintainingWorkspace=false;}

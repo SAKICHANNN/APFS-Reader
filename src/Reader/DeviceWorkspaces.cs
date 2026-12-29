@@ -62,7 +62,7 @@ public sealed record DeviceRecoveryRequest(Guid Volume,string PartitionIndex,str
 
 /// <summary>Explicit single-use physical sessions. Completion includes device
 /// helper shutdown. No file or partition is opened by the constructor.</summary>
-public sealed class DeviceWorkspaces
+public sealed partial class DeviceWorkspaces
 {
     readonly Target target;
     readonly Func<Target,CancellationToken,Task<Session>> open;
@@ -152,19 +152,26 @@ public sealed class DeviceWorkspaces
         ArgumentNullException.ThrowIfNull(request);
         request.Validate(publish);
         selected?.Check(target,request.Volume);
+        return ReviewIndexAsync(request.Volume,request.PartitionIndex,request.ExpectedIndex,selected,
+            (session,lease)=>publish?DeviceRecovery.Recover(session,lease,request.Workspace,request.Destination!,
+                request.ExpectedWorkspace!,cancel,progress):
+                DeviceRecovery.Preview(session,lease,request.Workspace,request.Destination,cancel,progress),
+            publish,cancel,progress);
+    }
+
+    Task<T> ReviewIndexAsync<T>(Guid volume,string index,string expectedIndex,DeviceVolume? selected,
+        Func<Session,IndexedPartition,T> action,bool publish,CancellationToken cancel,IProgress<ScanProgress>? progress)
+    {
         return RunAsync((session,inventory)=>
         {
-            var lease=session.RestorePartitionIndex(request.Volume,request.PartitionIndex,
-                request.ExpectedIndex,inventory,cancel,progress);
+            var lease=session.RestorePartitionIndex(volume,index,expectedIndex,inventory,cancel,progress);
             selected?.Check(lease.Binding);
             var view=session.Inspect(session.Layout.Single(),null,cancel,progress);
-            var chosen=view.Selection.Volumes.Single(v=>v.Uuid==request.Volume);
+            var chosen=view.Selection.Volumes.Single(v=>v.Uuid==volume);
             var catalog=session.Read(chosen,null,cancel,progress);
             if(catalog.Space?.Plan.CanTryWithinBudget==true)session.CheckSpaceWithinBudget(cancel,progress);
             else session.CheckSpace(cancel,progress);
-            return publish?DeviceRecovery.Recover(session,lease,request.Workspace,request.Destination!,
-                request.ExpectedWorkspace!,cancel,progress):
-                DeviceRecovery.Preview(session,lease,request.Workspace,request.Destination,cancel,progress);
+            return action(session,lease);
         },cancel,publishes:publish);
     }
 

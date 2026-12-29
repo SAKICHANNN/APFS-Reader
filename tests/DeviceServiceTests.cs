@@ -124,6 +124,10 @@ internal static partial class Suite
             receipt.IndexSha256==Sha(File.ReadAllBytes(index)) && receipt.Checkpoint==volume.Checkpoint,
             "capture receipt agrees with an independent read");
 
+        var data=new byte[75009];
+        new Random(131).NextBytes(data);
+        var ends=new List<int>();
+        DeviceHistoryRequest history;
         using(var power=DevicePower.ForCheck(out _))
         using(var channel=new SessionChannel(image))
         using(var raw=PartitionSource.ForPowerCheck(channel,device,power))
@@ -133,6 +137,7 @@ internal static partial class Suite
             var view=original.Inspect(original.Layout.Single());
             var tree=original.Read(view.Selection.Volumes.Single());
             Require(original.CheckSpace().Consistent,"source with allocation proof");
+            history=BuildDeviceHistory(original,lease,volume,index,receipt.IndexSha256,Path.Combine(dir,"edits.apfswork"),data,ends);
             string identity=original.IndexedWorkspaceIdentity(lease);
             using var held=WorkspaceFileGuard.OpenAwayFrom(work,true,lease.Exclusion);
             using var log=new WorkspaceLog(held.Stream,identity,true);
@@ -165,7 +170,39 @@ internal static partial class Suite
             File.ReadAllBytes(copy).AsSpan().SequenceEqual(bytes.AsSpan(0,checked((int)result.TargetBytes))),
             "matching sealed prefix");
         await Refuse<IOException>(()=>service.RecoverAsync(request),"no overwrite");
+        byte[] all=File.ReadAllBytes(history.Workspace);
+        int preHistory=sessions;
+        int filesBefore=Directory.GetFiles(dir).Length;
+        await Refuse<ArgumentException>(()=>service.PreviewEarlierAsync(history with{Volume=volume with{Checkpoint=3}}),
+            "receipt belongs to another selection");
+        await Refuse<ArgumentException>(()=>service.PreviewEarlierAsync(history with{Workspace=index}),"wrong file type");
+        await Refuse<ArgumentOutOfRangeException>(()=>service.PreviewEarlierAsync(history,0),"no arbitrary offset");
+        await Refuse<OperationCanceledException>(()=>service.PreviewEarlierAsync(history,cancel:new(true)),"early cancellation");
+        Require(sessions==preHistory,"invalid history input never starts a helper");
+        var last=await service.PreviewEarlierAsync(history);
+        var step=await service.PreviewEarlierAsync(history,2);
+        Require(last.CurrentGeneration==4 && last.Generation==3 && last.TargetBytes==ends[3] &&
+            last.SourceBytes==all.Length && last.SourceSha256==Sha(all) && last.TargetSha256==Sha(all[..ends[3]]) &&
+            last.Changes==new WorkspaceChanges(1,new(LastName,data.Length),null,null),"before deletion");
+        Require(step.Generation==2 && step.TargetBytes==ends[2] && step.TargetSha256==Sha(all[..ends[2]]) &&
+            step.Blocks==2 && step.PayloadBytes==data.Length &&
+            step.Changes==new WorkspaceChanges(1,new(EarlierName,data.Length),null,null),"before rename");
+        await Refuse<ArgumentOutOfRangeException>(()=>service.PreviewEarlierAsync(history,4),"current is not earlier");
+        await Refuse<WorkspaceHistoryUnavailable>(()=>service.PreviewEarlierAsync(history with{Workspace=work}),
+            "cannot walk an interrupted log");
+        await Refuse<InvalidDataException>(()=>service.PreviewEarlierAsync(history with{Workspace=copy}),
+            "same volume, different complete log");
+        using(var held=File.Open(history.Workspace,FileMode.Open,FileAccess.Read,FileShare.None))
+            await Refuse<IOException>(()=>service.PreviewEarlierAsync(history),"exclusive inspection");
+        using var stopHistory=new CancellationTokenSource();
+        onChannelClose=stopHistory.Cancel;
+        await Refuse<OperationCanceledException>(()=>service.PreviewEarlierAsync(history,cancel:stopHistory.Token),
+            "no stale preview on late cancellation");
+        onChannelClose=null;
+        Require(Directory.GetFiles(dir).Length==filesBefore && File.ReadAllBytes(history.Workspace).SequenceEqual(all),
+            "earlier previews do not create or modify files");
         fault="exit-at-close";
+        await Refuse<IOException>(()=>service.PreviewEarlierAsync(history),"no earlier result after late channel fault","关闭前");
         await Refuse<IOException>(()=>service.RecoverAsync(request with{Destination=failed}),
             "no receipt after close fault even with complete file","关闭前");
         Require(File.Exists(failed) && Sha(File.ReadAllBytes(failed))==result.TargetSha256,

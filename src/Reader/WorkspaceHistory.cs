@@ -74,19 +74,47 @@ public static class WorkspaceHistory
         var catalog=WorkspaceRecovery.CheckSource(choice,session,cancel,progress);
         string identity=session.WorkspaceIdentity(cancel,progress);
         using var current=new WorkspaceLog(pin.Stream,identity,false,cancel);
+        using var earlier=OpenEarlier(pin.Stream,current,generation,localCheck,expected,cancel,progress);
+        var version=ReviewEarlier(catalog,pin.Stream,current,earlier,localCheck,expected,cancel,progress,
+            localCheck==null?null:tree=>LocalDrives.CheckForExport(workspace,session,tree,cancel));
+        pin.VerifyLocalHistory();
+        // For SaveAs the publisher repeats the image check immediately
+        // before the final rename. Preview has no publisher.
+        if(destination==null && session.WorkspaceIdentity(cancel,progress)!=identity)throw Changed();
+        cancel.ThrowIfCancellationRequested();
+        if(destination!=null)
+        {
+            WorkspaceFileGuard.PreviewWorkspace(destination,version.TargetBytes);
+            FreshImageFile.PublishEarlier(destination,version,session,pin,current,earlier,cancel,progress);
+        }
+        return version;
+    }
+
+    internal static WorkspaceLog OpenEarlier(FileStream source,WorkspaceLog current,long? generation,
+        string? fullCheck,WorkspaceVersion? expected,CancellationToken cancel,IProgress<ScanProgress>? progress)
+    {
+        string identity=current.SourceIdentity;
         if(current.RecoveredTailBytes!=0)throw new WorkspaceHistoryUnavailable(true);
         if(current.Generation<2)
         {
-            if(localCheck!=null)WorkspaceReceipt.Capture(current,pin.Stream,identity,localCheck,cancel,progress);
+            if(fullCheck!=null)WorkspaceReceipt.Capture(current,source,identity,fullCheck,cancel,progress);
             throw new WorkspaceHistoryUnavailable(false);
         }
         if(expected!=null && (expected.SourceId!=identity || expected.CurrentGeneration!=current.Generation ||
             expected.SourceBytes!=current.FileBytes))
             throw Changed();
         long number=generation??(current.Generation-1);
-        using var earlier=current.Earlier(number,cancel);
-        var (original,prefix)=WorkspaceRecovery.Scan(pin.Stream,current,current.FileBytes,cancel,progress,earlier);
-        if(localCheck!=null && original!=localCheck)throw Changed();
+        return current.Earlier(number,cancel);
+    }
+
+    // The same handle supplies the receipt, both commit chains and all live
+    // data. A device caller must also verify its lease and source exclusion.
+    internal static WorkspaceVersion ReviewEarlier(Catalog catalog,FileStream source,WorkspaceLog current,
+        WorkspaceLog earlier,string? fullCheck,WorkspaceVersion? expected,CancellationToken cancel,
+        IProgress<ScanProgress>? progress,Action<WorkspaceTree>? validate=null)
+    {
+        var (original,prefix)=WorkspaceRecovery.Scan(source,current,current.FileBytes,cancel,progress,earlier);
+        if(fullCheck!=null && original!=fullCheck)throw Changed();
         if(expected!=null && (original!=expected.SourceSha256 || prefix!=expected.TargetSha256))throw Changed();
 
         // A readable old snapshot must never excuse a damaged current one.
@@ -94,30 +122,20 @@ public static class WorkspaceHistory
         WorkspaceChanges? changes=null;
         WorkspaceRecovery.Review(catalog,current,current.FileBytes,cancel,progress,(tree,manifest)=>
         {
-            if(localCheck!=null)LocalDrives.CheckForExport(workspace,session,tree,cancel);
+            validate?.Invoke(tree);
             latest=manifest;
         });
         var (blocks,payload)=WorkspaceRecovery.Review(catalog,earlier,earlier.FileBytes,cancel,progress,(tree,_)=>
         {
-            if(localCheck!=null)LocalDrives.CheckForExport(workspace,session,tree,cancel);
+            validate?.Invoke(tree);
             var (total,picks)=tree.EarlierExamples(latest!,cancel);
             WorkspaceExample? At(int n)=>n>=picks.Length?null:
                 new(picks[n].Path,picks[n].Folder?null:picks[n].Length);
             changes=new(total,At(0),At(1),At(2));
         });
-        var version=new WorkspaceVersion(identity,current.Generation,number,current.FileBytes,earlier.FileBytes,
+        var version=new WorkspaceVersion(current.SourceIdentity,current.Generation,earlier.Generation,current.FileBytes,earlier.FileBytes,
             original,prefix,blocks,payload){Changes=changes};
-        pin.VerifyLocalHistory();
-        // For SaveAs the publisher repeats the image check immediately
-        // before the final rename. Preview has no publisher.
-        if(expected!=null && expected!=version ||
-            destination==null && session.WorkspaceIdentity(cancel,progress)!=identity)throw Changed();
-        cancel.ThrowIfCancellationRequested();
-        if(destination!=null)
-        {
-            WorkspaceFileGuard.PreviewWorkspace(destination,version.TargetBytes);
-            FreshImageFile.PublishEarlier(destination,version,session,pin,current,earlier,cancel,progress);
-        }
+        if(expected!=null && expected!=version)throw Changed();
         return version;
     }
 
