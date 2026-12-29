@@ -39,7 +39,7 @@ internal static partial class Program
             UiLanguage.Start(["--lang",lang],CultureInfo.CurrentUICulture);
             var entry=new LocalDriveDialog(true,_=>null,file);
             var reviewInput=entry.CopySelection();
-            Need(entry.CopyImage.IsEnabled && reviewInput==new ImageInputs(starter,file,ClosedLocal:true) &&
+            Need(entry.ViewOnly.IsEnabled && entry.CopyImage.IsEnabled && reviewInput==new ImageInputs(starter,file,ClosedLocal:true) &&
                 !entry.Apply.IsEnabled,"no check allows a separate inspection copy only");
             var review=new ImageDialog(reviewInput);
             try
@@ -84,11 +84,11 @@ internal static partial class Program
             }
             finally{refused.Close();}
             await entry.LoadCheck(At("missing.apfscheck"));
-            Need(!entry.CopyImage.IsEnabled && entry.CopySelection()==null,"failed record replacement disables fallback");
+            Need(!entry.ViewOnly.IsEnabled && !entry.CopyImage.IsEnabled && entry.CopySelection()==null,"failed record replacement disables fallback");
             entry.Close();
             var fresh=new LocalDriveDialog(true,p=>p==file?digest:null,file);
             var checkedSource=fresh.CopySelection();
-            Need(checkedSource?.Expected==digest && fresh.CopyImage.Content.ToString()==LocalDriveText.CopyChecked,
+            Need(fresh.ViewOnly.IsEnabled && checkedSource?.Expected==digest && fresh.CopyImage.Content.ToString()==LocalDriveText.CopyChecked,
                 "retain the known check");
             fresh.Close();
             var checkedCopy=new ImageDialog(checkedSource);

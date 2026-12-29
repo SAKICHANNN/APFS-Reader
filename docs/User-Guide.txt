@@ -215,7 +215,7 @@ Create a drive on your PC
 
 If you pick a .starter.apfs file in Open image on Home, confirm the
 matching workspace and choose your saved check to open your files.
-Open only the image shows just the starter in read-only mode. Seeing
+Open just the starter shows only the starter in read-only mode. Seeing
 an empty starter tells you nothing about the contents of the workspace.
 The app never opens a workspace just because the names match.
 
@@ -223,7 +223,15 @@ To save a separate image after disconnecting, choose Resume drive, select
 the workspace and choose the latest check. Choose Save a checked copy.
 A mismatch stops the export. Keep both original files.
 
-If the check is lost, choose No check? Save a copy. An earlier version can
+To copy individual files without saving a whole image, choose Resume drive,
+select the .apfswork file and choose Preview files read-only. If you have
+the latest check, select it first. A mismatch stops the preview. You can
+also preview without a check. The warning then stays visible because this
+could be an earlier version. The app reads through the files before opening
+Explorer. Both inputs stay locked until you disconnect the preview. You
+can copy files out, but cannot change them or create a new check this way.
+
+If the check is lost, choose Save a copy for a separate image. An earlier version can
 look complete. Keep the two input files and compare the new image with an
 independent backup. The app creates no new check and leaves the workspace
 closed. Choose Open read-only to inspect the separate image.

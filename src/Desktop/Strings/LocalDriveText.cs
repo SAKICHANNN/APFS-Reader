@@ -5,10 +5,10 @@ namespace Apfs.Desktop;
 public static class LocalDriveText
 {
     static bool En=>UiLanguage.English;
-    internal static string Resume=>En?"Resume a local drive":"继续编辑本地盘";
+    internal static string Resume=>En?"Open a local drive":"打开本地盘";
     internal static string Intro(bool resume)=>resume?
-        (En?"Open the saved files in File Explorer. Your changes stay on this PC.":
-            "在资源管理器中继续编辑，改动保存在这台电脑上。"):
+        (En?"Browse or edit your files in File Explorer. Changes stay on this PC.":
+            "在资源管理器中查看或编辑文件，改动保存在这台电脑上。"):
         (En?"Use a drive letter in Windows apps. Save a separate APFS image when you want to share it.":
             "像普通盘符一样在 Windows 中编辑。需要分享时，可另存为独立的 APFS 镜像。");
     internal static string PickTitle(bool resume)=>resume?
@@ -31,7 +31,7 @@ public static class LocalDriveText
     internal static string StarterHint=>En?
         "Check the matching workspace name. Keep both files in the same folder.":
         "请核对配套的改动文件名称。两个文件需要保留在同一个文件夹里。";
-    internal static string OnlyImage=>En?"Open only the image (read-only)":"只读打开所选镜像";
+    internal static string OnlyImage=>En?"Open just the starter (read-only)":"只读打开起始镜像（不含改动）";
     internal static string WorkspaceIntro=>En?
         "For a local drive, keep the matching starter beside this file. For edits to another image or disk, use Advanced.":
         "本地盘需要同一文件夹下的配套起始镜像。其他镜像或硬盘的改动文件请从高级工具打开。";
@@ -39,12 +39,24 @@ public static class LocalDriveText
     public static string CheckTitle=>En?"Last saved check":"上次保存的核对记录";
     public static string ChooseCheck=>En?"Choose check":"选择记录";
     internal static string CheckHint=>En?
-        "Choose the .apfscheck file saved when you last disconnected. The drive stays closed if the check fails.":
-        "选择上次断开时保存的 .apfscheck 文件。核对不通过时不会接入盘符。";
+        "Choose the last .apfscheck to verify your files or resume editing. Without it, a preview or copy could show an older version.":
+        "请选择上次保存的 .apfscheck 核对文件或继续编辑。没有记录时，预览和副本里的内容可能是旧版本。";
+    public static string ViewOnly=>En?"Preview files read-only":"只读预览文件";
+    internal static string CheckingPreview=>En?"Checking both files before opening a read-only preview…":
+        "正在核对两个文件并准备只读预览…";
+    internal static string PreviewChecked=>En?"Read-only preview · Check matched":"只读预览 · 记录相符";
+    internal static string PreviewInspect=>En?"Read-only preview · No check":"只读预览 · 未提供记录";
+    internal static string PreviewRisk=>En?"No saved check. You may be viewing an earlier version.":
+        "没有提供核对记录，看到的内容可能来自较早的版本。";
+    internal static string PreviewBusy=>En?"Close the current drive before opening this version.":
+        "请先断开当前盘符，再打开这个版本。";
+    internal static string PreviewFailed=>En?
+        "Couldn’t open the preview. Check the file pair and the saved check. Disconnect any drive using these files first.":
+        "未能打开预览。请核对两个配套文件和所选记录，并先断开正在使用这些文件的盘符。";
     internal static string Known=>En?"Using the latest check from this window.":"将使用本窗口最近一次保存的核对记录。";
     internal static string CheckSelected(string name)=>En?$"Selected {name}. The files will be checked before opening.":
         $"已选择 {name}，打开前会核对文件。";
-    internal static string Open=>En?"Check and open":"核对并打开";
+    internal static string Open=>En?"Verify and edit":"核对并编辑";
     internal static string Alternative(bool resume)=>resume?
         (En?"Resume a saved APFS image…":"继续编辑已有的 APFS 镜像…"):
         (En?"Create a fixed-size APFS image instead…":"改用固定容量的 APFS 镜像…");
@@ -61,7 +73,7 @@ public static class LocalDriveText
         "Close files before disconnecting, then save the new check to resume later.":
         "用完后请关闭文件并断开盘符，保存新的核对记录以便下次继续。";
     internal static string CopyChecked=>En?"Save a checked copy…":"另存已核对副本…";
-    internal static string CopyReview=>En?"No check? Save a copy…":"没有记录？另存副本…";
+    internal static string CopyReview=>En?"Save a copy…":"另存副本…";
     internal static string CheckedTitle=>En?"Save a copy of this drive":"另存本地盘副本";
     internal static string ReviewTitle=>En?"Save a copy for review":"另存副本以供检查";
     internal static string CheckedInfo=>En?

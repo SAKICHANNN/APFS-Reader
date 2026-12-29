@@ -8,11 +8,13 @@ namespace Apfs.Desktop;
 // Tests supply a journal creator and a connector with no Windows drive.
 internal sealed record LocalDriveOperations(
     Func<string,string,CancellationToken,Task<CreatedLocalDrive>> Create,
-    Func<DriveRequest,string,CancellationToken,Task<DriveStatus>> Connect)
+    Func<DriveRequest,string,CancellationToken,Task<DriveStatus>> Connect,
+    Func<string,string?,char,CancellationToken,Task<DriveStatus>> View)
 {
     internal static LocalDriveOperations Local {get;}=new(
         (workspace,label,cancel)=>Task.Run(()=>LocalDrives.Create(workspace,label,cancel),cancel),
-        (request,digest,cancel)=>Task.Run(()=>DriveController.ReopenImageWorkspaceAsync(request,digest,cancel),cancel));
+        (request,digest,cancel)=>Task.Run(()=>DriveController.ReopenImageWorkspaceAsync(request,digest,cancel),cancel),
+        (workspace,digest,letter,cancel)=>Task.Run(()=>DriveController.PreviewLocalAsync(workspace,digest,letter,cancel),cancel));
 }
 
 public partial class DriveCenter
@@ -47,6 +49,8 @@ public partial class DriveCenter
             bool? accepted=choose==null?dialog.ShowDialog():choose(dialog);
             if(accepted!=true || !Everyday || running!=null || closing || pendingRecovery!=null)
                 return Task.CompletedTask;
+            if(dialog.ViewSource is {} view && view.Workspace==(pair??path) && !dialog.FixedImage &&
+                dialog.Plan==null && dialog.CopySource==null)return ViewLocal(view);
             if(dialog.CopySource is {} copy && copy.Workspace==(pair??path) && !dialog.FixedImage && dialog.Plan==null)
                 return CopyFromLocal(copy);
             if(dialog.Plan is {} plan && !dialog.FixedImage && !plan.Create &&
@@ -91,7 +95,8 @@ public partial class DriveCenter
         var dialog=LocalDialog(resume);
         if(dialog.ShowDialog()!=true)return true;
         if(dialog.FixedImage)return false;
-        if(dialog.CopySource is {} copy)await CopyFromLocal(copy);
+        if(dialog.ViewSource is {} view)await ViewLocal(view);
+        else if(dialog.CopySource is {} copy)await CopyFromLocal(copy);
         else if(dialog.Plan is {} plan)await StartLocal(plan);
         return true;
     }
@@ -165,17 +170,25 @@ public partial class DriveCenter
         cancel.ThrowIfCancellationRequested();
         Say(LocalDriveText.Opening);
         var drive=await LocalOps.Connect(request,digest,cancel);
-        try
+        await ShowNewLocal(drive,letter,cancel,()=>
         {
-            if(!drive.LocalDrive || !NativeImages.CanDetachAndSave(drive) || drive.Letter!=letter ||
+            if(!drive.LocalDrive || !NativeImages.CanDetachAndSave(drive) ||
                 drive.WorkspaceName!=Path.GetFileName(file) || drive.SourceName!=Path.GetFileName(image) ||
                 starter!=null && (drive.ContainerId!=starter.ContainerId || drive.VolumeId!=starter.VolumeId ||
-                    drive.VolumeName!=starter.Label || drive.Capacity!=starter.Bytes) ||
-                drive.Errors!=0 || !DriveController.SameConnection(drive,drive) ||
-                localSessions.ContainsKey(drive.SessionId))
+                    drive.VolumeName!=starter.Label || drive.Capacity!=starter.Bytes) || localSessions.ContainsKey(drive.SessionId))
                 throw new IOException(DriveText.WritableChanged);
             closedLogs[file]=new(image,file,digest);
             StartedImage(drive,new(request,digest));
+        });
+    });
+
+    async Task ShowNewLocal(DriveStatus drive,char letter,CancellationToken cancel,Action remember)
+    {
+        try
+        {
+            if(drive.Letter!=letter || drive.Errors!=0 || !DriveController.SameConnection(drive,drive))
+                throw new IOException(DriveText.SourceChanged);
+            remember();
             await Populate(CancellationToken.None);
             var card=Cards.Items.OfType<DriveCard>().SingleOrDefault(c=>DriveController.SameConnection(drive,c.Status));
             if(card==null || unverified.Contains(letter))throw new IOException(DriveText.LetterUnconfirmed);
@@ -197,5 +210,5 @@ public partial class DriveCenter
             Say(DriveText.RefreshConnected(letter)+
                 (error is OperationCanceledException?"":Display.Error(error)),true);
         }
-    });
+    }
 }

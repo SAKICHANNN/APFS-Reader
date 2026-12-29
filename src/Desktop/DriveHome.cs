@@ -308,6 +308,7 @@ public partial class DriveCenter
             throw new IOException(DriveText.LetterReused);
         HomeOps.Reveal(current.Root);
         string hint=DriveCard.ReviewHint(current);
+        if(hint=="" && current.LocalPreviewChecked==false)hint=LocalDriveText.PreviewRisk;
         Say(DriveText.AskedExplorer(current.Letter)+
             (hint!=""?hint:current.ReadOnly?DriveText.BrowseCopy:
                 current.LocalDrive?LocalDriveText.Finish:DriveText.FinishFirst),hint!="");

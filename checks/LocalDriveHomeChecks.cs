@@ -47,7 +47,8 @@ internal static partial class Program
         var active=end with{WorkspaceGeneration=0,WorkspaceBytes=4096,WorkspaceSha256=null};
         string header=new('A',64),final=end.WorkspaceSha256!;
         string requested=path;
-        int creates=0,connects=0,scans=0,confirms=0;
+        int creates=0,connects=0,scans=0,confirms=0,views=0;
+        bool failedView=false,swapMode=false;
         var opened=new List<string>();
         var readOnly=new List<DriveRequest>();
         var inventory=new List<DriveStatus>();
@@ -75,6 +76,18 @@ internal static partial class Program
                 var drive=wrongVolume?active with{VolumeId=Guid.NewGuid()}:active;
                 inventory.Add(drive);
                 return Task.FromResult(drive);
+            },(file,expected,letter,_)=>
+            {
+                views++;
+                if(failedView)throw new IOException("Simulated preview refusal");
+                if(letter!='U' || expected!=null && expected!=final)throw new InvalidDataException();
+                bool verified=(expected!=null)!=swapMode;
+                var view=end with{SessionId=Guid.NewGuid(),Letter=letter,ReadOnly=true,LocalDrive=false,
+                    WorkspaceBytes=0,WorkspaceGeneration=0,WorkspaceName=null,WorkspaceSha256=null,WorkspaceFreeBytes=null,
+                    SourceName=Path.GetFileName(file),SourceKind=verified?"local-preview-checked":"local-preview-inspect",
+                    Capacity=16<<20,Warning=verified?"":LocalDriveText.PreviewRisk};
+                inventory.Add(view);
+                return Task.FromResult(view);
             }),
             ShowActivated=false,ShowInTaskbar=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,
             Left=-32000,Top=-32000
@@ -115,10 +128,18 @@ internal static partial class Program
                     try
                     {
                         Need(dialog.FullPath.Text==path && dialog.FullPath.IsReadOnly &&
-                            !dialog.Pick.IsVisible && dialog.Fixed.IsVisible==(action!=3) &&
+                            !dialog.Pick.IsVisible && dialog.Fixed.IsVisible==(action is not (3 or 4)) &&
                             !dialog.Confirm.IsChecked!.Value && !dialog.Apply.IsEnabled,"explicit entry from picker");
                         if(action==0){dialog.Close();return;}
                         if(action==1){Click(dialog.Fixed);return;}
+                        if(action is 4 or 5)
+                        {
+                            Need(dialog.ViewOnly.IsEnabled,"preview needs no editing consent");
+                            Click(dialog.ViewOnly);
+                            Need(dialog.ViewSource?.Expected==final && dialog.Plan==null && dialog.CopySource==null &&
+                                !dialog.FixedImage,"preview is the only chosen action");
+                            return;
+                        }
                         dialog.Confirm.IsChecked=true;
                         Click(dialog.Apply);
                     }
@@ -170,6 +191,50 @@ internal static partial class Program
             await window.StartLocal(new(requested,"Studio",null));
             Need(connects==4 && creates==2 && inventory.Count==1 && opened.Count==3 && scans==0,
                 "never reveal another volume with matching names or perform physical discovery");
+            inventory.Clear();
+            var pair=new ImageInputs(starter,path,final,ClosedLocal:true);
+            await window.ViewLocal(pair with{Expected=null});
+            await window.ViewLocal(pair with{Expected=header});
+            Need(views==0 && opened.Count==3,"remembered check cannot be dropped or replaced");
+            free=[];
+            await window.ViewLocal(pair);
+            Need(views==0 && opened.Count==3,"no preview without a free letter");
+            free=['U','V'];
+            failedView=true;
+            await window.ViewLocal(pair);
+            Need(views==1 && opened.Count==3 && connects==4 && inventory.Count==0,
+                "failed preview cannot open the starter or switch to editing");
+            failedView=false;
+            await window.OpenHomeImage(path,d=>Pick(d,4));
+            Need(views==2 && opened.Count==4 && inventory.Count==1 && window.LocalCheck(path)==final,
+                "checked preview from the workspace and no new check");
+            var live=inventory.Single();
+            var checkedCard=new DriveCard(live,true);
+            Need(checkedCard.Details.Contains(LocalDriveText.PreviewChecked) &&
+                checkedCard.ShowSave!=Visibility.Visible && checkedCard.ShowLocal!=Visibility.Visible,
+                "preview card describes the check without offering editing");
+            await window.OpenHomeImage(starter,d=>Pick(d,5));
+            Need(views==2 && opened.Count==5,"starter route reuses this exact preview");
+            stale=true;
+            await window.ViewLocal(pair);
+            stale=false;
+            Need(views==2 && opened.Count==5,"never reveal a reassigned preview");
+            inventory.Clear();
+            swapMode=true;
+            await window.ViewLocal(pair);
+            Need(views==3 && opened.Count==5 && inventory.Count==1,"worker mode mismatch never opens Explorer");
+            inventory.Clear();
+            swapMode=false;
+            string unverified=Path.Combine(Path.GetDirectoryName(path)!,"Inspect.apfswork");
+            var inspect=new ImageInputs(LocalDrives.StarterPath(unverified),unverified,ClosedLocal:true);
+            await window.ViewLocal(inspect);
+            var card=new DriveCard(inventory.Single(),true);
+            Need(views==4 && opened.Count==6 && window.Notice.Text.Contains(LocalDriveText.PreviewRisk) &&
+                card.Details.Contains(LocalDriveText.PreviewInspect) && card.Warning.Contains(LocalDriveText.PreviewRisk) &&
+                window.LocalCheck(unverified)==null && !window.RememberFinal(card.Status),
+                "unverified inspection warns and cannot mint a check");
+            await window.ViewLocal(inspect with{Expected=final});
+            Need(views==4 && opened.Count==6 && connects==4 && scans==0,"no upgrade by name or physical discovery");
         }
         finally
         {

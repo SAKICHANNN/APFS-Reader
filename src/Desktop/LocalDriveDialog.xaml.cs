@@ -23,6 +23,7 @@ public partial class LocalDriveDialog:Window
     readonly Action<string> preview;
     CancellationTokenSource? operation;
     bool initialized,closed,invalidCheck;
+    internal ImageInputs? ViewSource {get;private set;}
     internal ImageInputs? CopySource {get;private set;}
     long revision;
     string? selectedCheck,checkName;
@@ -108,7 +109,7 @@ public partial class LocalDriveDialog:Window
         }
         Resources["Sheet"]=high?SystemColors.WindowBrush:Brushes.White;
         Resources["IconTile"]=high?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(227,237,255));
-        foreach(var c in new Control[]{FullPath,LabelInput,Pick,PickCheck,CopyImage,Fixed,Confirm,Apply,Back})
+        foreach(var c in new Control[]{FullPath,LabelInput,Pick,PickCheck,ViewOnly,CopyImage,Fixed,Confirm,Apply,Back})
         {
             if(high)c.Style=new Style(c.GetType());
             else if(c==Apply || c==Fixed)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
@@ -179,6 +180,13 @@ public partial class LocalDriveDialog:Window
         return new(starter,file,expected,ClosedLocal:true);
     }
 
+    void ViewClick(object sender,RoutedEventArgs e)
+    {
+        if(CopySelection() is not {} source)return;
+        ViewSource=source;
+        DialogResult=true;
+    }
+
     void CopyClick(object sender,RoutedEventArgs e)
     {
         if(CopySelection() is not {} source)return;
@@ -195,7 +203,7 @@ public partial class LocalDriveDialog:Window
         StarterName.Text=starter==null?"":DriveCenter.Label(Path.GetFileName(starter));
         PickCheck.IsEnabled=ReadyForCheck;
         var copy=CopySelection();
-        CopyImage.IsEnabled=copy!=null;
+        ViewOnly.IsEnabled=CopyImage.IsEnabled=copy!=null;
         CopyImage.Content=copy?.Expected!=null?LocalDriveText.CopyChecked:LocalDriveText.CopyReview;
         CheckHint.Text=resume && starter!=null && known(FullPath.Text)!=null?LocalDriveText.Known:
             checkName==null?LocalDriveText.CheckHint:LocalDriveText.CheckSelected(checkName);

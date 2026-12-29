@@ -32,7 +32,9 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     int? LocalCount=>Status is {LocalDrive:true,LocalItemCount:>=0 and <=LocalDrives.MaxEntries}?
         Status.LocalItemCount:null;
     public TextWrapping DetailWrap=>LocalCount.HasValue?TextWrapping.Wrap:TextWrapping.NoWrap;
-    public string Details=>Status.LocalDrive?
+    public string Details=>Status.LocalPreviewChecked is bool verified?
+        (verified?LocalDriveText.PreviewChecked:LocalDriveText.PreviewInspect)+"  ·  "+DriveCenter.Label(Status.SourceName):
+        Status.LocalDrive?
         DriveText.FreeOf(DriveSpace.Format(Status.WorkspaceFreeBytes??0),DriveSpace.Format(LocalDrives.CapacityBytes))+
         (LocalCount is int count?"  ·  "+DriveText.ItemCount(count,LocalDrives.MaxEntries):""):
         home?(Native?DriveText.FreeSpace(Display.Size(Status.NativeFreeBytes??0)):
@@ -71,7 +73,7 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     {
         get
         {
-            var note=DriveCenter.Label(Status.Warning);
+            var note=Status.LocalPreviewChecked==false?LocalDriveText.PreviewRisk:DriveCenter.Label(Status.Warning);
             var hint=ReviewHint(Status);
             var warning=string.IsNullOrWhiteSpace(note)?hint:hint==""?note:hint+" "+note;
             if(LocalCount!=LocalDrives.MaxEntries)return warning;
