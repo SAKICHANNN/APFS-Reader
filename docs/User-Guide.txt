@@ -187,12 +187,16 @@ Create a drive on your PC
    disconnect here (在本窗口断开本机盘时，自动保存核对记录). This is
    optional and applies to this session. Confirm and open the drive.
    The app chooses a free letter. Edit files
-   in Windows as usual. The 16 GB limit in Windows includes file and
+   in Windows as usual. The 32 GB limit in Windows includes file and
    folder overhead. Earlier edits take additional space on your PC.
    Home shows the number of files and folders next to free space.
    A local drive supports up to 32,768 files and folders combined.
-   The top folder of the drive does not count. Older background sessions
-   may show free space alone.
+   The top folder of the drive does not count. A drive opened by an
+   older version keeps its original limit for that session. If its total
+   is unknown, Home shows free space alone. To use the larger limit,
+   finish your work, disconnect normally, keep the latest check and
+   use Resume drive in the new version. Keep the newer app with any
+   drives you change. Older versions may be unable to open them.
    A file or folder name can contain up to 240 UTF-16 units. Most letters
    take one unit and many emoji take two. Older apps can still have a
    shorter limit for the full path. Use shorter names or fewer folders

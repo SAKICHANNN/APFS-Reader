@@ -6,8 +6,8 @@ namespace Apfs.Reader;
 public static partial class LocalDrives
 {
     /// <summary>Logical budget for all files, folders and name charges combined.</summary>
-    public const long CapacityBytes=16L<<30;
-    internal const long WideCapacityBytes=(long)WorkspaceData.WideBlocks*WorkspaceData.Page;
+    public const long CapacityBytes=(long)WorkspaceData.WideBlocks*WorkspaceData.Page;
+    internal const long EarlierCapacityBytes=(long)WorkspaceData.MaxBlocks*WorkspaceData.Page;
     public const int MaxEntries=BlankVolumeAdmission.StandaloneItems;
     public const long MaxFileBytes=CapacityBytes-BlankVolumeAdmission.Page;
 
@@ -84,6 +84,9 @@ public static partial class LocalDrives
 
     internal static bool Valid(DriveStatus status)
     {
+        if(status.LocalCapacityBytes is long limit &&
+            (!status.LocalDrive || limit is not (CapacityBytes or EarlierCapacityBytes) || status.WorkspaceFreeBytes>limit))
+            return false;
         if(status.LocalPreviewChecked!=null)return LocalPreviewOpen.Valid(status);
         if(!status.LocalDrive)return true;
         if(!NativeVolumes.Ordinary(status) || status is not {SourceKind:"image",WorkspaceName:string name,

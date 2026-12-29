@@ -11,7 +11,9 @@ namespace Apfs.Reader;
 internal static class ImageWorkspaceOpen
 {
     internal const string Kind="reopen-image-workspace";
-    const string LocalKind="open-local-drive";
+    // An older worker has a smaller budget and cannot replay wide
+    // manifests. Never negotiate the new drive through its startup verb.
+    const string LocalKind="open-local-drive-v2";
 
     internal static string Normalize(DriveRequest request,string digest)
     {

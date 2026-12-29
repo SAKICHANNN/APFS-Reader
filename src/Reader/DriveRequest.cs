@@ -218,6 +218,8 @@ public sealed record DriveStatus
     public bool LocalDrive {get;init;}
     /// <summary>File and folder count from a local drive status query, if provided.</summary>
     [JsonIgnore] public int? LocalItemCount {get;init;}
+    /// <summary>Logical limit reported by a local drive. A legacy host may omit it.</summary>
+    [JsonIgnore] public long? LocalCapacityBytes {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public DeviceWorkspaceProof? DeviceWorkspace {get;init;}
     // A UI/negotiation hint, never authorization to skip verification.
@@ -278,7 +280,7 @@ public sealed record DriveStatus
         return Sample(counters) with
         {
             WorkspaceGeneration=log.Generation,WorkspaceBytes=log.FileBytes,WorkspaceFreeBytes=free,
-            WorkspaceSha256=receipt?log.Fingerprint:null,LocalItemCount=null
+            WorkspaceSha256=receipt?log.Fingerprint:null,LocalItemCount=null,LocalCapacityBytes=null
         };
     }
 

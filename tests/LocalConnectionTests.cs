@@ -9,7 +9,7 @@ internal static partial class Suite
 {
     static void CheckLocalConnection(CreatedLocalDrive created)
     {
-        const long cap=16L<<30,wide=11_318_484_975;
+        const long cap=32L<<30,wide=11_318_484_975;
         string workspace=created.Workspace,starter=created.Starter.Path,initial=created.InitialWorkspaceSha256;
         var request=LocalDrives.Connection(workspace,'R').Validate(false);
         var ordinary=request with{LocalDrive=false};
@@ -22,6 +22,7 @@ internal static partial class Suite
         }
         Guid nonce=Guid.NewGuid();
         var hello=Wire(ImageWorkspaceOpen.Begin(nonce,request,false,initial));
+        Require(hello.Kind=="open-local-drive-v2","capacity-aware startup");
         var decoded=ImageWorkspaceOpen.Parse(hello,nonce,out var opening);
         Require(opening==initial && decoded.LocalDrive && decoded.Letter=='R' && decoded.Images.Single()==starter &&
             decoded.Workspace==workspace && decoded.Partition==1 && decoded.CheckSpace &&
@@ -29,7 +30,7 @@ internal static partial class Suite
         Reject<ArgumentException>(()=>ImageWorkspaceOpen.Begin(nonce,request,false,null),"never unchecked");
         Reject<ArgumentException>(()=>ImageWorkspaceOpen.Begin(nonce,request,true,initial),"never read-only choice");
         foreach(var invalid in new[]{hello with{Kind=ImageWorkspaceOpen.Kind},hello with{Text=null},
-            hello with{Request=ordinary},hello with{Kind="start",Text=null}})
+            hello with{Request=ordinary},hello with{Kind="start",Text=null},hello with{Kind="open-local-drive"}})
             Reject<InvalidDataException>(()=>ImageWorkspaceOpen.Parse(invalid,nonce,out _),"mode downgrade");
         foreach(var invalid in new[]{request with{Images=[starter+".apfs"]},request with{CheckSpace=false},
             request with{Partition=2},request with{Checkpoint=3},request with{Snapshot=2},
@@ -61,7 +62,7 @@ internal static partial class Suite
         var catalog=session.Read(view.Selection.Volumes.Single());
         session.CheckSpace();
         string id=session.WorkspaceIdentity();
-        long room=32L<<30;
+        long room=64L<<30;
         WorkspaceTree Prepare(WorkspaceLog log,string digest)
         {
             var tree=new WorkspaceTree(catalog,log,()=>room);
@@ -99,11 +100,12 @@ internal static partial class Suite
                 var sampled=LocalDrives.Sample(status,new MountCounters(),log,tree);
                 var reply=Wire(new("state",sampled.SessionId,Status:sampled,Text:LocalDrives.Inventory(sampled)));
                 var received=LocalDrives.ReadInventory(reply.Status!,reply.Text);
-                Require(sampled.LocalItemCount==items && received==sampled && reply.Status!.LocalItemCount==null &&
+                Require(sampled.LocalCapacityBytes==cap && reply.Status!.LocalCapacityBytes==null &&
+                    sampled.LocalItemCount==items && received==sampled && reply.Status!.LocalItemCount==null &&
                     LocalDrives.ReadInventory(received,null).LocalItemCount==null && received.WorkspaceGeneration==log.Generation &&
                     received.WorkspaceFreeBytes==LocalDrives.Remaining(tree),"inventory round trip without a new status field");
                 Require(DriveController.SameConnection(received,status) &&
-                    sampled.SampleWorkspace(new MountCounters(),log,0,true).LocalItemCount==null,
+                    sampled.SampleWorkspace(new MountCounters(),log,0,true) is {LocalItemCount:null,LocalCapacityBytes:null},
                     "count is neither identity nor receipt");
                 return received;
             }
@@ -112,8 +114,18 @@ internal static partial class Suite
             Require(LocalDrives.Inventory(empty with{LocalDrive=false})==null &&
                 LocalDrives.ReadInventory(status with{LocalDrive=false},"local-items-v1/0").LocalItemCount==null,
                 "no local counts for other drives");
-            foreach(var invalid in new[]{"","1","local-items-v1/1","local-items-v1/01","local-items-v1/-1",
-                "local-items-v1/ 0","local-items-v1/0\0","local-items-v1/32769","local-items-v1/999999","local-items-v2/0"})
+            var old=status with{WorkspaceFreeBytes=16L<<30};
+            var small=LocalDrives.ReadInventory(old,"local-items-v1/0");
+            Require(small is {LocalItemCount:0,LocalCapacityBytes:16L<<30} &&
+                LocalDrives.ReadInventory(small,null) is {LocalItemCount:null,LocalCapacityBytes:null} &&
+                DriveController.SameConnection(status,small) && LocalDrives.Valid(small) &&
+                !LocalDrives.Valid(small with{WorkspaceFreeBytes=cap}) &&
+                !LocalDrives.Valid(small with{LocalCapacityBytes=24L<<30}),
+                "old host retains its capacity without changing identity");
+            Reject<InvalidDataException>(()=>LocalDrives.ReadInventory(status,"local-items-v1/0"),"old host over budget");
+            Reject<InvalidDataException>(()=>LocalDrives.ReadInventory(small,"local-items-v2/0"),"conflicting inventory");
+            foreach(var invalid in new[]{"","1","local-items-v2/1","local-items-v2/01","local-items-v2/-1",
+                "local-items-v2/ 0","local-items-v2/0\0","local-items-v2/32769","local-items-v2/999999","local-items-v3/0"})
                 Reject<InvalidDataException>(()=>LocalDrives.ReadInventory(empty,invalid),"unavailable or invalid count");
             Require(Estimate(4L<<20).Prefix==4L<<20,"empty drive estimate");
             Reject<OperationCanceledException>(()=>FreshWorkspace.MeasureLocal(tree,0,4096,new(true)),"canceled estimate");
@@ -124,13 +136,13 @@ internal static partial class Suite
             room=200L<<20;
             Require(tree.ReportedFreeBytes is >0 and <(54L<<20),"journal limit before drive quota");
             Space(tree.ReportedFreeBytes);
-            room=32L<<30;
+            room=64L<<30;
             var node=tree.Create(@"\Movie.bin",false,0);
             Space(cap-4096);
             var withFile=Inventory(1);
-            Require(LocalDrives.ReadInventory(withFile,"local-items-v1/32768").LocalItemCount==LocalDrives.MaxEntries,
+            Require(LocalDrives.ReadInventory(withFile,"local-items-v2/32768").LocalItemCount==LocalDrives.MaxEntries,
                 "item cap included");
-            Reject<InvalidDataException>(()=>LocalDrives.ReadInventory(withFile,"local-items-v1/32769"),"over item cap");
+            Reject<InvalidDataException>(()=>LocalDrives.ReadInventory(withFile,"local-items-v2/32769"),"over item cap");
             Reject<IOException>(()=>FreshWorkspace.MeasureLocal(tree,0,4096,default),"stale empty estimate");
             Reject<IOException>(()=>FreshWorkspace.MeasureLocal(tree,tree.Generation,4096,default),"wrong journal size");
             long before=tree.StoredBytes;

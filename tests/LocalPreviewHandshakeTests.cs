@@ -25,6 +25,7 @@ internal static partial class Suite
             foreach(var changed in new[]{
                 hello with{Kind="start",Text=null},hello with{Kind="open-current",Text=null},
                 hello with{Kind=ImageWorkspaceOpen.Kind,Text=digest},hello with{Kind="open-local-drive",Text=digest},
+                hello with{Kind="open-local-drive-v2",Text=digest},
                 hello with{Text=check?null:digest},hello with{Id=Guid.NewGuid()},hello with{Request=ordinary},
                 hello with{Request=parsed with{PreviewWithCheck=null}},
                 hello with{Request=parsed with{PreviewWithCheck=!check}}})

@@ -49,7 +49,7 @@ internal static class LocalPreviewOpen
     internal static bool Valid(DriveStatus s)=>
         s is {LocalPreviewChecked:not null,LocalDrive:false,ReadOnly:true,WorkspaceName:null,
             WorkspaceSha256:null,WorkspaceGeneration:0,WorkspaceBytes:0,WorkspaceFreeBytes:null,
-            RecoveredTailBytes:0,PublishedWorkspace:false,DeviceWorkspace:null,LocalItemCount:null,
+            RecoveredTailBytes:0,PublishedWorkspace:false,DeviceWorkspace:null,LocalItemCount:null,LocalCapacityBytes:null,
             ResourceStreams:false,Snapshot:null,Partition:1,VolumeXid:1,Checkpoint:1,NeedsAttention:false,
             SourceName:{Length:>0} file} && file.Length>".apfswork".Length &&
         file.EndsWith(".apfswork",StringComparison.OrdinalIgnoreCase) &&

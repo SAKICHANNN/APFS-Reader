@@ -79,9 +79,9 @@ The manager and worker must both select the local drive mode. The worker
 confirms the exact starter layout, validates the journal and checks the
 replayed directory against the export rules before attaching to WinFsp.
 
-The Windows drive has a **16 GiB logical budget** including one 4 KiB
+The Windows drive has a **32 GiB logical budget** including one 4 KiB
 page per file or folder and each file's length rounded up to a page.
-A single file in the root can use 16 GiB minus 4 KiB. The directory
+A single file in the root can use 32 GiB minus 4 KiB. The directory
 allows up to 32,768 entries with up to 32 levels and 240 UTF-16 code
 units per name. This matches the longest component that survives an
 APFS round trip without a Windows alias. Fixed transaction volumes keep
@@ -90,6 +90,12 @@ the minimum of the logical space, the usable local journal space and
 the data described by the remaining manifest space. Many long names
 can make that last constraint significant. Earlier edits use additional
 space on the PC. Export also requires space for a separate file.
+
+The manager starts this profile with `open-local-drive-v2`. It never
+falls back to an earlier worker. A status query can identify an existing
+16 GiB session by its original inventory format. A missing inventory
+leaves the displayed total unknown. Neither hint grants write access.
+Opening an existing pair requires the same starter and last saved check.
 
 The `local-scale` check seeds an in-memory journal with 32,768 files,
 edits it at the item limit and reopens a standalone export to compare
@@ -416,7 +422,7 @@ therefore miss a large unchanged region in the middle.
 
 On local drives with more than 1,536 entries, the writer can walk both
 sorted tables by record type and key. These matches only suggest copy
-positions. Every reused 256-byte segment is compared byte for byte.
+positions. Every reused segment is compared byte for byte.
 When this saves at least one additional page, a `COMMIT03` seal allows
 a fourth instruction in the delta. Opcode 3 stores a 32-bit little-endian
 absolute byte offset into the same full checkpoint. The reader bounds
@@ -432,11 +438,18 @@ do not contain workspace records.
 ### Large files in a local workspace
 
 A workspace stores a replacement for each changed 64 KiB page. Unchanged
-pages can still come from a much larger source file. A new, fully written
-file can use up to 262,144 pages (16 GiB). Editing one byte in many
-different pages can reach that limit with much less data. The workspace
-also needs local disk space for every revision and a shared 16 MiB metadata
-budget. A full file table costs 13 MiB before the file header and names.
+pages can still come from a much larger source file. An ordinary workspace
+allows 262,144 changed pages per file (16 GiB) within a shared 16 MiB
+metadata budget. A new local drive allows 524,288 pages and a 32 MiB
+metadata budget. A full table costs 13 or 26 MiB, respectively, before
+file headers and names. Touching one byte in many different pages can
+reach those limits with much less data.
+
+The host reserves 128 MiB plus room for a complete manifest and 2 MiB
+for framing. Earlier versions need additional storage. For example,
+the [full local transfer](../CONTRIBUTING.md#full-local-file-transfer)
+uses about 34.6 GiB of journal records for just under 32 GiB of data.
+The actual cost depends on the size and number of writes.
 
 Windows and the drive manager estimate space for new sequential writes.
 Each complete 64 KiB page costs 17 journal records of 4 KiB each. Partial

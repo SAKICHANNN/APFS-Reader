@@ -139,7 +139,7 @@ public static partial class DriveController
                 status=ActivationResult(status,ready);
                 // A lost final courtesy ACK cannot revoke a committed drive.
                 await Acknowledge(pipe,ready.Id).ConfigureAwait(false);
-                return status;
+                return request.LocalDrive?status with{LocalCapacityBytes=LocalDrives.CapacityBytes}:status;
             }
         }
         catch(Exception error)

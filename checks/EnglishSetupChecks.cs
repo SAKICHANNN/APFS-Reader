@@ -191,12 +191,15 @@ internal static partial class Program
             SourceKind="image",SourceName="Studio.starter.apfs",VolumeName="Studio",ContainerId=Guid.NewGuid(),
             VolumeId=Guid.NewGuid(),VolumeSerialNumber=12,VolumeXid=1,Checkpoint=1,Partition=1,ReadOnly=false,
             LocalDrive=true,Capacity=4<<20,WorkspaceName="Studio.apfswork",WorkspaceBytes=4096,
-            WorkspaceFreeBytes=12L<<30
+            WorkspaceFreeBytes=12L<<30,LocalCapacityBytes=LocalDrives.CapacityBytes
         };
         foreach(bool simple in new[]{true,false})
+        foreach(long? total in new long?[]{null,16L<<30,32L<<30})
         {
-            var card=new DriveCard(localState,simple);
-            Need(card.ShowSave==Visibility.Visible && card.Details.Contains("16 GB") && card.Details.Contains("12 GB") &&
+            var card=new DriveCard(localState with{LocalCapacityBytes=total},simple);
+            Need(card.ShowSave==Visibility.Visible && card.Details.Contains("12 GB") &&
+                card.Details.Contains("16 GB")==(total==16L<<30) &&
+                card.Details.Contains("32 GB")==(total==32L<<30) &&
                 !card.Details.Contains("4 MB") && card.LocalState.Contains(localState.WorkspaceName) &&
                 card.LocalState.Contains(localState.SourceName),"real editing capacity and both filenames");
         }

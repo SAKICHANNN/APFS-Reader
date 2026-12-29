@@ -60,7 +60,7 @@ internal static partial class Suite
         log.Commit(encoded);
         WorkspaceTree Open()
         {
-            var tree=new WorkspaceTree(source,log,()=>32L<<30);
+            var tree=new WorkspaceTree(source,log,()=>64L<<30);
             LocalDrives.Bind(request,session,tree,log.Fingerprint,default);
             return tree;
         }
@@ -109,11 +109,11 @@ internal static partial class Suite
         inspect?.Invoke(output);
         Require(log.Generation==generation+4 && new FileInfo(created.Workspace).Length==4096,
             "the synthetic journal stayed in memory");
-        // For many long names the block table can fill before the 16 GiB
+        // For many long names the block table can fill before the 32 GiB
         // logical budget. Both the manager and WinFsp must see that limit.
         using var longLog=new WorkspaceLog(new ContinuationFile(handle),identity,true);
         longLog.StartFingerprint();
-        var prefix=new string('图',114);
+        var prefix=new string('图',225);
         var wideNames=names.Select((n,i)=>n with{Name=prefix+i.ToString("D6")}).ToArray();
         var wide=new WorkspaceManifest(first+limit,wideNames,files).Encode();
         longLog.Commit(wide);
@@ -121,9 +121,9 @@ internal static partial class Suite
         LocalDrives.Bind(request,session,longTree,longLog.Fingerprint,default);
         Require(longTree.LocalItems==limit && replay.LocalItems==limit,"counts across replay and wide names");
         long left=LocalDrives.Remaining(longTree);
-        long upper=(WorkspaceManifest.Limit-wide.Length)/WorkspaceManifest.BlockBytes*(long)WorkspaceData.Page;
+        long upper=(WorkspaceManifest.WideLimit-wide.Length)/WorkspaceManifest.BlockBytes*(long)WorkspaceData.Page;
         var full=new WorkspaceFileSystem(longTree,45,new MountCounters(),message=>throw new Exception(message));
-        Require(upper<(4L<<30) && left<=upper && left>upper-(2L<<20) &&
+        Require(WorkspaceManifest.IsWide(wide) && upper<(12L<<30) && left<=upper && left>upper-(2L<<20) &&
             full.GetVolumeInfo(out var info)==0 && info.TotalSize==LocalDrives.CapacityBytes &&
             info.FreeSize==(ulong)left,"directory metadata reduces the reported free bytes");
         longTree.Write(longTree.Find("\\"+wideNames[21].Name)!,0,[1,2,3]);
@@ -142,7 +142,8 @@ internal static partial class Suite
         Require(tight.Length==WorkspaceManifest.Limit-50,"exact long-name budget");
         tightLog.Commit(tight);
         var tightTree=new WorkspaceTree(source,tightLog,()=>32L<<30);
-        LocalDrives.Bind(request,session,tightTree,tightLog.Fingerprint,default);
+        // Retain the exact v1 capacity regression for an older worker.
+        tightTree.Bind(new BlankVolumeAdmission((int)((16L<<30)/4096),standalone:true));
         var live=new WorkspaceFileSystem(tightTree,46,new MountCounters(),message=>throw new Exception(message));
         var firstFile=tightTree.Find("\\"+tightNames[0].Name)!;
         string longest="\\"+new string('界',240);
@@ -158,6 +159,8 @@ internal static partial class Suite
         tightTree.Rename(firstFile,longest,false);
         var again=new WorkspaceTree(source,tightLog,()=>32L<<30);
         LocalDrives.Bind(request,session,again,tightLog.Fingerprint,default);
+        Require(again.AdmissionSpace?.CapacityBytes==32L<<30 && LocalDrives.Remaining(again)>0,
+            "a confirmed legacy journal can resume under the new budget");
         Require(again.Find(longest)?.Key==firstFile.Key && again.Find(@"\a")?.Key==first+1 &&
             again.LocalItems==limit && !again.Failed,"shorten another name and retry after a full directory");
         tightLog.VerifyCommitted(default);

@@ -11,7 +11,7 @@ internal static partial class Program
     static async Task LocalItemCards(string language,DriveStatus active)
     {
         int limit=LocalDrives.MaxEntries;
-        var atLimit=active with{LocalItemCount=limit};
+        var atLimit=active with{LocalItemCount=limit,LocalCapacityBytes=LocalDrives.CapacityBytes};
         var window=new DriveCenter(list:_=>Task.FromResult<IReadOnlyList<DriveStatus>>([atLimit]),letters:()=>[])
         {
             ShowActivated=false,ShowInTaskbar=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,
@@ -23,6 +23,12 @@ internal static partial class Program
             window.Show();
             await Until(()=>window.Actions.IsEnabled && window.Cards.Items.Count==1,"local drive inventory");
             var full=(DriveCard)window.Cards.Items[0];
+            var earlier=new DriveCard(atLimit with{LocalCapacityBytes=16L<<30},true);
+            string free=DriveSpace.Format(active.WorkspaceFreeBytes!.Value);
+            Need(full.Details.Contains(DriveText.FreeOf(free,DriveSpace.Format(32L<<30))) &&
+                earlier.Details.Contains(DriveText.FreeOf(free,DriveSpace.Format(16L<<30))) &&
+                !earlier.Details.Contains(DriveSpace.Format(32L<<30)),
+                "the local drive card uses the running worker's capacity");
             Need(full.Details.Contains(DriveText.ItemCount(limit,limit)) && full.DetailWrap==TextWrapping.Wrap &&
                 full.Warning==DriveText.ItemLimit && full.ShowWarning==Visibility.Visible &&
                 full.Warning.Contains(language=="en"?"limit":"上限") && DriveCard.ReviewHint(atLimit)=="" &&
@@ -30,7 +36,8 @@ internal static partial class Program
             var current=new DriveCard(active with{LocalItemCount=limit-1},true);
             Need(current.Warning=="" && current.Details.Contains(DriveText.ItemCount(limit-1,limit)) &&
                 current.ShowSave==Visibility.Visible,"last item is still available");
-            var unknown=new DriveCard(active,true);
+            var unknown=new DriveCard(active with{LocalCapacityBytes=null},true);
+            Need(unknown.Details==DriveText.FreeSpace(free),"no guessed total when an older host omits it");
             Need(unknown.DetailWrap==TextWrapping.NoWrap && !unknown.Details.Contains(limit.ToString("N0")) &&
                 unknown.Warning=="","legacy drive has no invented count");
             var blocked=new DriveCard(atLimit with{Errors=1,Warning="Volume warning"});
