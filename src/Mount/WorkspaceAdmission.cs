@@ -57,14 +57,10 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
             throw new WorkspaceRefused(STATUS_INVALID_PARAMETER);
     }
 
-    static void CheckName(string name)
+    static void CheckName(WorkspaceName entry)
     {
-        if(name.Length>120)throw new WorkspaceRefused(STATUS_NAME_TOO_LONG);
-        if(!WorkspaceManifest.ValidName(name))throw new WorkspaceRefused(STATUS_OBJECT_NAME_INVALID);
-        foreach(var rune in name.EnumerateRunes())
-            if(rune.Value is >=0xfdd0 and <=0xfdef || (rune.Value&0xffff)>=0xfffe)
-                throw new WorkspaceRefused(STATUS_OBJECT_NAME_INVALID);
-        if(!name.IsNormalized())throw new WorkspaceRefused(STATUS_OBJECT_NAME_INVALID);
+        if(entry.Name is {Length:>120})throw new WorkspaceRefused(STATUS_NAME_TOO_LONG);
+        if(!entry.Portable)throw new WorkspaceRefused(STATUS_OBJECT_NAME_INVALID);
     }
 
     // Transaction publication has a stricter format than a standalone
@@ -86,17 +82,49 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
     // keys starting at 2. A blank volume can only contain freshly issued keys.
     internal long CheckMerged(WorkspaceManifest candidate)=>CheckVisible(candidate,2);
 
+    // The dispatcher normally checks one revision at a time. Reuse only
+    // empty table storage, never a validation result or a previous entry.
+    // A concurrent caller gets its own scratch tables.
+    sealed class Tables(bool local)
+    {
+        internal readonly Dictionary<ulong,WorkspaceName> Nodes=[];
+        internal readonly HashSet<WorkspaceName>? Names=local?new(Siblings.Instance):null;
+        internal readonly HashSet<(ulong,uint)>? Buckets=local?null:new();
+        internal void Clear()
+        {
+            Nodes.Clear();
+            Names?.Clear();
+            Buckets?.Clear();
+        }
+    }
+    Tables? spare;
+
     long CheckVisible(WorkspaceManifest candidate,ulong first)
     {
         if(candidate.Names.Length>(standalone?StandaloneItems:MaxItems))throw new WorkspaceRefused(STATUS_DISK_FULL);
-        var nodes=new Dictionary<ulong,WorkspaceName>();
-        HashSet<WorkspaceName>? siblings=standalone?new(Siblings.Instance):null;
-        HashSet<(ulong,uint)>? buckets=standalone?null:new();
+        var tables=Interlocked.Exchange(ref spare,null)??new Tables(standalone);
+        try{return Inspect(candidate,first,tables);}
+        finally
+        {
+            tables.Clear();
+            Interlocked.CompareExchange(ref spare,tables,null);
+        }
+    }
+
+    long Inspect(WorkspaceManifest candidate,ulong first,Tables tables)
+    {
+        var nodes=tables.Nodes;
+        var siblings=tables.Names;
+        var buckets=tables.Buckets;
+        int size=candidate.Names.Length;
+        nodes.EnsureCapacity(size);
+        siblings?.EnsureCapacity(size);
+        buckets?.EnsureCapacity(size);
         foreach(var entry in candidate.Names)
         {
             if(entry.Deleted || entry.Key<first || !nodes.TryAdd(entry.Key,entry))
                 throw new WorkspaceRefused(STATUS_NOT_SUPPORTED);
-            CheckName(entry.Name);
+            CheckName(entry);
             bool unique=siblings?.Add(entry)??buckets!.Add((entry.Parent,Bucket(entry.Name)));
             if(!unique)throw new WorkspaceRefused(STATUS_OBJECT_NAME_COLLISION);
         }

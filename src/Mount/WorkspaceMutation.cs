@@ -7,13 +7,16 @@ internal sealed partial class WorkspaceTree
     // updated after that point. Any uncertain flush makes this instance terminal.
     sealed class Revision(WorkspaceTree tree)
     {
-        readonly Dictionary<ulong,WorkspaceName> paths=new(tree.names);
+        // A content-only edit leaves the directory untouched. Keep the
+        // committed dictionary until there is an actual path change.
+        Dictionary<ulong,WorkspaceName> paths=tree.names;
         readonly Dictionary<ulong,WorkspaceContent> data=new(tree.contents);
         readonly Dictionary<Body,WorkspaceContent> update=[];
         long size=tree.ManifestBytes;
         internal ulong Next=tree.next;
         void Path(ulong key,WorkspaceName? value)
         {
+            if(ReferenceEquals(paths,tree.names))paths=new(tree.names);
             if(paths.Remove(key,out var old))size-=WorkspaceManifest.SizeOf(old);
             if(value==null)return;
             paths.Add(key,value);

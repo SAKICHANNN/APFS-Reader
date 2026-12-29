@@ -7,7 +7,33 @@ using Apfs.Core;
 
 namespace Apfs.Mount;
 
-internal sealed record WorkspaceName(ulong Key,ulong Parent,string Name,bool Folder,bool Deleted);
+// Strings are immutable. Derive spelling facts once, including on with
+// expressions that replace the name. Do not cache parent, key, deletion,
+// sibling or path validity here. They depend on the current revision.
+internal sealed record WorkspaceName(ulong Key,ulong Parent,string Name,bool Folder,bool Deleted)
+{
+    readonly record struct Spelling(bool Valid,bool Portable,int Bytes);
+    readonly Spelling spelling=Describe(Name);
+    public string Name
+    {
+        get;
+        init {field=value;spelling=Describe(value);}
+    }=Name;
+    internal bool Valid=>spelling.Valid;
+    internal bool Portable=>spelling.Portable;
+    internal int Utf8Length=>spelling.Bytes;
+
+    static Spelling Describe(string name)
+    {
+        if(!WorkspaceManifest.ValidName(name))return default;
+        int bytes=Encoding.UTF8.GetByteCount(name);
+        if(name.Length>120)return new(true,false,bytes);
+        foreach(var rune in name.EnumerateRunes())
+            if(rune.Value is >=0xfdd0 and <=0xfdef || (rune.Value&0xffff)>=0xfffe)
+                return new(true,false,bytes);
+        return new(true,name.IsNormalized(),bytes);
+    }
+}
 internal sealed record WorkspaceContent(ulong Key,uint Attributes,ulong Creation,ulong Access,ulong Write,ulong Change,WorkspaceData? Data);
 
 // v1：小端、定宽整数。标识 / 下一编号 / 两个计数 / 按键排序的名称和内容 / SHA-256。
@@ -61,7 +87,7 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         {
             if(item.Key>=NewKey || item.Parent!=0 || item.Name!="")throw Invalid();
         }
-        else if(item.Parent==0 || item.Parent>=next || !ValidName(item.Name))throw Invalid();
+        else if(item.Parent==0 || item.Parent>=next || !item.Valid)throw Invalid();
     }
 
     static void CheckContent(WorkspaceContent item,ulong previous,ulong next,bool encoding)
@@ -113,6 +139,33 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         }
     }
 
+    // Dictionary values are usually in key order. Keep the defensive
+    // copies, but skip comparison sorting when a linear scan proves order.
+    // CheckName and CheckContent still reject duplicate and invalid keys.
+    static T[] Ordered<T>(T[] input,Func<T,ulong> key) where T:class
+    {
+        var copy=(T[])input.Clone();
+        ulong last=0;
+        bool sorted=true;
+        for(int i=0;i<copy.Length;i++)
+        {
+            var row=copy[i]??throw Invalid();
+            ulong id=key(row);
+            // Touching root on the first edit can put it last in an
+            // otherwise sorted file table. Move just that row to front.
+            if(sorted && id==1 && last>1 && i==copy.Length-1)
+            {
+                Array.Copy(copy,0,copy,1,i);
+                copy[0]=row;
+                break;
+            }
+            if(id<last)sorted=false;
+            last=id;
+        }
+        if(!sorted)Array.Sort(copy,(a,b)=>key(a).CompareTo(key(b)));
+        return copy;
+    }
+
     internal byte[] Encode()=>Encode(null,0,out _);
 
     internal byte[]? EncodeForCommit(byte[] buffer,int expected)
@@ -126,18 +179,15 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         digest=null;
         if(Names==null || Contents==null)throw Invalid();
         Header(NextKey,Names.Length,Contents.Length,Limit);
-        if(Names.Any(x=>x==null) || Contents.Any(x=>x==null))throw Invalid();
-        var names=(WorkspaceName[])Names.Clone();
-        var contents=(WorkspaceContent[])Contents.Clone();
-        Array.Sort(names,static (a,b)=>a.Key.CompareTo(b.Key));
-        Array.Sort(contents,static (a,b)=>a.Key.CompareTo(b.Key));
+        var names=Ordered(Names,static x=>x.Key);
+        var contents=Ordered(Contents,static x=>x.Key);
         long size=Envelope+names.Length*NameBytes+contents.Length*ContentBytes;
         ulong previous=0;
         foreach(var item in names)
         {
             CheckName(item,previous,NextKey);
             previous=item.Key;
-            size+=Utf8.GetByteCount(item.Name);
+            size+=item.Utf8Length;
         }
         previous=0;
         int blocks=0;

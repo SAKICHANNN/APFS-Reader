@@ -249,6 +249,17 @@ produces both checksums. The first covers the body. The second also
 covers the 32-byte trailer. A delta still carries its own checksum.
 Reopening verifies the stored bytes independently.
 
+#### Repeated directory checks
+
+Each immutable name records its Windows validity, UTF-8 length and
+eligibility for standalone export. Replacing the string, including in
+a record copy, computes new values. Every full directory check still
+rebuilds the key and sibling sets and verifies the parent chain. Only
+empty table storage can be reused. The encoder snapshots its input and
+checks the order of both tables before deciding whether to sort them.
+A content-only edit keeps the current path map. The first addition,
+removal or rename in a revision takes a separate copy.
+
 #### Large directory updates
 
 A single create can move two different regions of the manifest. The

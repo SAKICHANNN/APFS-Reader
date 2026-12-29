@@ -20,6 +20,7 @@ internal static partial class Suite
     static void RunLocalScale(string root,Action<FreshImage>? inspect)
     {
         int before=count;
+        ChangedDirectoryNames();
         var watch=Stopwatch.StartNew();
         string dir=Directory.CreateDirectory(Path.Combine(root,"scratch","local-scale-"+Guid.NewGuid().ToString("N"))).FullName;
         var created=LocalDrives.Create(Path.Combine(dir,"Scale.apfswork"),"Scale");

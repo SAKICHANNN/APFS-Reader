@@ -105,6 +105,22 @@ to a full encoding, checks the seal count and reads every appended byte.
 Compare multiple runs on the same machine. The stream is memory-backed,
 so these figures do not measure a drive's flush latency.
 
+### Directory performance
+
+After a Release build, run the following command to profile local edits
+without opening a disk or assigning a drive letter.
+
+```powershell
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe directory-profile
+```
+
+It starts with 32,756 entries, adds 12 files and times repeated 64 KiB
+writes and renames. It also measures name admission and manifest encoding
+separately. Compare several alternating runs on the same machine with
+the same runtime settings. The journal is in memory, so these timings
+exclude device latency. The final file contents and revision count must
+match after replay regardless of elapsed time.
+
 ### Independent APFS readback
 
 After the regular build, you can check the generated images with a
