@@ -211,28 +211,28 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         if(reuse && (expected!=size || target!.Length<expected))throw Invalid();
         byte[] result=target??new byte[size];
         int bodyLength=(int)size-32;
-        using var output=new MemoryStream(result,0,bodyLength,true);
-        using var writer=new BinaryWriter(output,Utf8,true);
-        writer.Write(extended?Extended:Signature);
-        writer.Write(NextKey);
-        writer.Write(names.Length);
-        writer.Write(contents.Length);
-        Span<byte> scratch=stackalloc byte[255*3];
+        Span<byte> body=result.AsSpan(0,bodyLength);
+        (extended?Extended:Signature).CopyTo(body);
+        BinaryPrimitives.WriteUInt64LittleEndian(body[8..],NextKey);
+        BinaryPrimitives.WriteInt32LittleEndian(body[16..],names.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(body[20..],contents.Length);
+        var remaining=body[24..];
         foreach(var item in names)
         {
-            writer.Write(item.Key);
-            writer.Write(item.Parent);
-            writer.Write((byte)((item.Folder?1:0)|(item.Deleted?2:0)));
-            int n=Utf8.GetBytes(item.Name,scratch);
-            writer.Write((ushort)n);
-            writer.Write(scratch[..n]);
+            int n=item.Utf8Length;
+            var row=remaining[..(NameBytes+n)];
+            BinaryPrimitives.WriteUInt64LittleEndian(row,item.Key);
+            BinaryPrimitives.WriteUInt64LittleEndian(row[8..],item.Parent);
+            row[16]=(byte)((item.Folder?1:0)|(item.Deleted?2:0));
+            BinaryPrimitives.WriteUInt16LittleEndian(row[17..],checked((ushort)n));
+            if(Utf8.GetBytes(item.Name,row[NameBytes..])!=n)throw Invalid();
+            remaining=remaining[row.Length..];
         }
         long[]? rented=null;
         Span<long> ranges=blocks<=128?stackalloc long[blocks]:(rented=ArrayPool<long>.Shared.Rent(blocks)).AsSpan(0,blocks);
         try
         {
-            WriteContents(writer,contents,ranges,result,reuse);
-            if(output.Position!=size-32)throw Invalid();
+            WriteContents(remaining,contents,ranges,reuse);
             CheckRanges(ranges);
         }
         finally
@@ -243,7 +243,6 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
                 ArrayPool<long>.Shared.Return(rented);
             }
         }
-        var body=result.AsSpan(0,bodyLength);
         var trailer=result.AsSpan(bodyLength,32);
         if(reuse && size>=65536)
         {
@@ -260,42 +259,39 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         return result;
     }
 
-    static void WriteContents(BinaryWriter writer,WorkspaceContent[] contents,Span<long> ranges,byte[] result,bool reuse)
+    static void WriteContents(Span<byte> remaining,WorkspaceContent[] contents,Span<long> ranges,bool reuse)
     {
-        Span<byte> row=stackalloc byte[BlockBytes];
-        int count=0;
         foreach(var item in contents)
         {
-            writer.Write(item.Key);
-            writer.Write(item.Attributes);
-            writer.Write(item.Creation);
-            writer.Write(item.Access);
-            writer.Write(item.Write);
-            writer.Write(item.Change);
-            writer.Write((byte)(item.Data==null?0:1));
+            var record=remaining[..SizeOf(item)];
+            remaining=remaining[record.Length..];
+            BinaryPrimitives.WriteUInt64LittleEndian(record,item.Key);
+            BinaryPrimitives.WriteUInt32LittleEndian(record[8..],item.Attributes);
+            BinaryPrimitives.WriteUInt64LittleEndian(record[12..],item.Creation);
+            BinaryPrimitives.WriteUInt64LittleEndian(record[20..],item.Access);
+            BinaryPrimitives.WriteUInt64LittleEndian(record[28..],item.Write);
+            BinaryPrimitives.WriteUInt64LittleEndian(record[36..],item.Change);
+            record[44]=(byte)(item.Data==null?0:1);
             if(item.Data is not {} data)continue;
-            writer.Write(data.Length);
-            writer.Write(data.SourceLimit);
-            writer.Write(data.BlockCount);
-            var rows=result.AsSpan(checked((int)writer.BaseStream.Position),data.BlockCount*BlockBytes);
-            var positions=ranges.Slice(count,data.BlockCount);
-            if(reuse && data.TryWriteRows(rows,positions))
-            {
-                writer.BaseStream.Position+=rows.Length;
-                count+=data.BlockCount;
-                continue;
-            }
+            var header=record[ContentBytes..];
+            BinaryPrimitives.WriteInt64LittleEndian(header,data.Length);
+            BinaryPrimitives.WriteInt64LittleEndian(header[8..],data.SourceLimit);
+            BinaryPrimitives.WriteInt32LittleEndian(header[16..],data.BlockCount);
+            if(data.BlockCount==0)continue;
+
+            var rows=header[DataBytes..];
+            var positions=ranges[..data.BlockCount];
+            ranges=ranges[data.BlockCount..];
+            if(reuse && data.TryWriteRows(rows,positions))continue;
+            int i=0;
             foreach(var (number,chunk) in data.PageIndex)
             {
-                data.ValidateBlock(number,chunk,row[20..]);
-                ranges[count++]=Range(chunk);
-                BinaryPrimitives.WriteInt64LittleEndian(row,number);
-                BinaryPrimitives.WriteInt64LittleEndian(row[8..],chunk.Offset);
-                BinaryPrimitives.WriteInt32LittleEndian(row[16..],chunk.Length);
-                writer.Write(row);
+                data.Pack(number,chunk,rows[..BlockBytes],out positions[i++]);
+                rows=rows[BlockBytes..];
             }
+            if(!rows.IsEmpty)throw Invalid();
         }
-        if(count!=ranges.Length)throw Invalid();
+        if(!remaining.IsEmpty || !ranges.IsEmpty)throw Invalid();
     }
 
     ref struct Cursor(ReadOnlySpan<byte> bytes)

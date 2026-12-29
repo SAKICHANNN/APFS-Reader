@@ -57,6 +57,34 @@ internal static partial class Suite
         var sample=new WorkspaceManifest(added+3,[child,tomb,dir,Item(2)],
             [Content(added+1,pages),Content(added),Content(5,WorkspaceData.Original(16)),Content(1)]);
         byte[] canonical=sample.Encode();
+        // Independent packed vectors include Unicode names, a directory,
+        // tombstone, inherited file, mixed integer widths and a page table
+        // on either side of the v1/v2 boundary. Check the reusable buffer
+        // separately, including the bytes just outside its active span.
+        foreach(var (count,digest) in new[]{
+            (2,"3c759fd5d3ef08d250f03bea1a5e07d6aacf02b8fcb82c7dcebd872f6d147a1f"),
+            (65536,"375478443c852c3923cce53c76966b7ec9ac005a964ba89f2f9499332ebefbbc"),
+            (65537,"7eb053a277afef4e18b8d826b622aebc25e77e5b58b324702a865a685163ba7d")})
+        {
+            var blocks=pages.Blocks;
+            for(int i=2;i<count;i++)blocks.Add(i,tail with{Offset=(17L+i)*4096});
+            var rows=(WorkspaceContent[])sample.Contents.Clone();
+            rows[0]=rows[0] with{Data=new WorkspaceData(65536L*count,0,blocks)};
+            var vector=sample with{Contents=rows};
+            byte[] packed=vector.Encode();
+            Require(Convert.ToHexStringLower(SHA256.HashData(packed))==digest,"mixed manifest vector "+count);
+            var buffer=new byte[packed.Length+4096];
+            Array.Fill(buffer,(byte)0xaf);
+            for(int pass=0;pass<2;pass++)
+            {
+                var hash=vector.EncodeForCommit(buffer,packed.Length);
+                Require(buffer.AsSpan(0,packed.Length).SequenceEqual(packed) &&
+                    !buffer.AsSpan(packed.Length).ContainsAnyExcept((byte)0xaf) &&
+                    (count==2?hash==null:hash!=null && Convert.ToHexStringLower(hash)==digest),
+                    "exact commit encoding and digest "+count);
+                buffer.AsSpan(0,packed.Length).Fill(0x74);
+            }
+        }
         Require(sample.Names[0]==child && sample.Contents[0].Key==added+1,"input order unchanged");
         var shuffled=sample with{Names=sample.Names.Reverse().ToArray(),Contents=sample.Contents.Reverse().ToArray()};
         Require(canonical.AsSpan().SequenceEqual(shuffled.Encode()),"deterministic unique key order");

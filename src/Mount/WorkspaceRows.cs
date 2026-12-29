@@ -53,7 +53,7 @@ internal sealed partial record WorkspaceData
     static Group CopyGroup(ReadOnlySpan<byte> rows,ReadOnlySpan<long> ranges,int start)=>
         new(rows.Slice(start*RowBytes,GroupSize*RowBytes).ToArray(),ranges.Slice(start,GroupSize).ToArray());
 
-    void Pack(long number,WorkspaceChunk chunk,Span<byte> row,out long position)
+    internal void Pack(long number,WorkspaceChunk chunk,Span<byte> row,out long position)
     {
         ValidateBlock(number,chunk,row[20..]);
         BinaryPrimitives.WriteInt64LittleEndian(row,number);
