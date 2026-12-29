@@ -61,6 +61,7 @@ if(args is ["image-reopen-check"])
 }
 if(args is ["image-fit"]){Suite.ImageFitTests();return 0;}
 if(args is ["sparse-output"]){Suite.SparseOutputTests();return 0;}
+if(args is ["interop-images"]){Suite.InteroperabilityImages("artifacts");return 0;}
 if(args is ["local-scale"]){Suite.LocalScaleTests("artifacts");return 0;}
 if(args is ["standalone-names"]){Suite.StandaloneNames();return 0;}
 if(args is ["standalone-catalog"])

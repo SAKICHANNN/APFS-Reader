@@ -10,7 +10,7 @@ internal static partial class Suite
     const string FirstPeer="13976149490633136",LastPeer="30014987371679333";
     const string AlbumPeer="album-HDR-761332.jpg",FilmPeer="🎞️1392355.heic";
 
-    public static void StandaloneNames()
+    public static void StandaloneNames(Action<FreshImage>? inspect=null)
     {
         int start=count;
         static ImageTreeRecord Row(string name,ulong id=2)=>new(ImageTree.DirectoryKey(id,name),new byte[18]);
@@ -72,6 +72,7 @@ internal static partial class Suite
             Require(row.ObjectId==item.Id && row.Length==item.Length && actual.AsSpan().SequenceEqual(reference),
                 "payload retained by parent, spelling and file ID "+item.Name);
         }
+        inspect?.Invoke(image);
         Console.WriteLine($"PASS  {count-start} standalone directory checks, {items.Count} entries, {wide.PageCount} catalog pages");
     }
 }

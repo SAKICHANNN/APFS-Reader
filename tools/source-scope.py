@@ -38,7 +38,7 @@ def check_path(name):
             or any(ord(c) < 32 for c in name)
             or name not in ROOT_FILES and path.suffix not in SUFFIXES):
         raise ValueError("Unexpected path or type in source tree")
-    if path.suffix == ".txt" and name != "docs/User-Guide.txt":
+    if path.suffix == ".txt" and name not in {"docs/User-Guide.txt", "tools/interop-requirements.txt"}:
         raise ValueError("Unexpected text attachment in source tree")
 
 
@@ -49,6 +49,14 @@ def check_text(name, data):
     private = {str(p).casefold().replace("\\", "/") for p in (ROOT, Path.home())
                if p != Path(p.anchor)}
     text = data.decode("utf-8-sig")
+    if name == "tools/interop-requirements.txt":
+        # A single optional reader, one pinned version and exactly two
+        # wheel hashes. Reject pip options, links or extra dependencies.
+        lines = [line for line in text.splitlines() if not line.startswith("# ")]
+        if (len(lines) != 3 or not re.fullmatch(r"libfsapfs-python==[0-9]{8} \\", lines[0])
+                or not re.fullmatch(r"    --hash=sha256:[0-9a-f]{64} \\", lines[1])
+                or not re.fullmatch(r"    --hash=sha256:[0-9a-f]{64}", lines[2])):
+            raise ValueError("Unexpected optional reader requirements")
     for line_no, line in enumerate([name, *text.splitlines()]):
         line = line.replace("\\\\", "/").replace("\\", "/")
         folded = line.casefold()

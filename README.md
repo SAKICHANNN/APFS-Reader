@@ -76,7 +76,7 @@ A matching SHA-256 shows that the bytes compared in that operation agreed. It ca
 
 ## Development
 
-[Build and test](CONTRIBUTING.md) · [Report a problem safely](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Build and test](CONTRIBUTING.md) · [Independent APFS readback](CONTRIBUTING.md#independent-apfs-readback) · [Report a problem safely](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 The project provides a Windows user-mode file system built on **WinFsp**. The APFS parser, file operations, copy verification and Windows app are developed in this repository.
 

@@ -10,14 +10,14 @@ namespace Apfs.Tests;
 
 internal static partial class Suite
 {
-    public static void LocalScaleTests(string root)
+    public static void LocalScaleTests(string root,Action<FreshImage>? inspect=null)
     {
         MountRuntime.Prepare();
-        RunLocalScale(root);
+        RunLocalScale(root,inspect);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    static void RunLocalScale(string root)
+    static void RunLocalScale(string root,Action<FreshImage>? inspect)
     {
         int before=count;
         var watch=Stopwatch.StartNew();
@@ -98,6 +98,7 @@ internal static partial class Suite
         catalog.Read(catalog.Find("replacement.raw")!,0,data);
         Require(data.AsSpan().SequenceEqual(new byte[]{7,2,9,11,16,5,4}),"replacement content after export");
         output.VerifyWorkspace();
+        inspect?.Invoke(output);
         Require(log.Generation==generation+4 && new FileInfo(created.Workspace).Length==4096,
             "the synthetic journal stayed in memory");
         // For many long names the block table can fill before the 16 GiB

@@ -105,6 +105,41 @@ to a full encoding, checks the seal count and reads every appended byte.
 Compare multiple runs on the same machine. The stream is memory-backed,
 so these figures do not measure a drive's flush latency.
 
+### Independent APFS readback
+
+After the regular build, you can check the generated images with a
+second APFS implementation. This optional test uses
+[libfsapfs](https://github.com/libyal/libfsapfs) in a separate Python
+environment. Its Windows x64 wheels are pinned by version and SHA-256.
+The app and the default build do not import or ship this library.
+
+From the checkout root with x64 CPython 3.14 or 3.12, use a new environment.
+Only the package installation needs network access.
+
+```powershell
+python -I -m venv artifacts\interop-env
+$python = ".\artifacts\interop-env\Scripts\python.exe"
+& $python -I -m pip install --only-binary=:all: --no-deps --require-hashes -r tools/interop-requirements.txt
+& $python -I -B -X utf8 tools/check-interop.py
+```
+
+The script generates three images under `artifacts/scratch`. It accepts
+no disk or image arguments and assigns no drive letter. It verifies the
+generated file digests before passing the bytes to the second reader.
+
+| Image | What the independent reader checks |
+| --- | --- |
+| Two checkpoints | The published hierarchy, empty file, note and 65,539-byte payload |
+| Shared directory hashes | 4,103 entries, exact lookup of both pairs, child folders, file data and nanosecond timestamps |
+| Exported local drive | All 32,768 entries after deletion, replacement, write and rename |
+
+Every path, parent, type, file length and payload is compared against
+the generator's expected values. This checks container length. Individual
+volume capacity is outside the test because the pinned reader's
+[volume size method](https://github.com/libyal/libfsapfs/blob/f5f7bff407c2e82c9c6e47e6d53c16bbf6b28518/libfsapfs/libfsapfs_volume.c#L1439-L1520)
+is unfinished. This test does not establish macOS mount compatibility,
+allocation correctness or durability after a power failure.
+
 ### Live integration
 
 Use the `windows` profile only in a dedicated test environment. It creates

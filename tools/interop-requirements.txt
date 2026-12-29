@@ -1,0 +1,5 @@
+# Optional independent test reader for CPython 3.12 or 3.14 on Windows x64.
+# Keep this test dependency outside the distributed application.
+libfsapfs-python==20261030 \
+    --hash=sha256:e1cd6da76b53c559aa32f44056bc6d739bf5322878bc097c9e2c4a49a7bb5cc8 \
+    --hash=sha256:a86a739059e307384fa129d32ebff7e07df44a6be459999265ce7822e3dcf42f
