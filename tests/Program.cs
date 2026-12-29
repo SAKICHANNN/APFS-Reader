@@ -65,6 +65,13 @@ if(args is ["chunk-stage-512"] or ["chunk-stage-1024"])
     return 0;
 }
 if(args is ["continuation"]){Suite.ContinuationTests();return 0;}
+if(args is ["native-stream-edits"]){Suite.NativeStreamEdits();return 0;}
+if(args is ["chunk-geometry"])
+{
+    Suite.LabChunkLayoutTests("artifacts");
+    Suite.LabChunkAdmissionTests("artifacts");
+    return 0;
+}
 if(args is ["chunk-key-compat"]){Suite.ChunkKeyCompatibilityTests();return 0;}
 if(args is ["chunk-history-64"]){Suite.ChunkContinuationTests(false,review64:true);return 0;}
 if(args is ["chunk-continuation-huge"]){Suite.ChunkContinuationTests(false,huge:true);return 0;}

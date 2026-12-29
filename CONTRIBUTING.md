@@ -165,6 +165,24 @@ to a full encoding, checks the seal count and reads every appended byte.
 Compare multiple runs on the same machine. The stream is memory-backed,
 so these figures do not measure a drive's flush latency.
 
+### Rewriting a large recording
+
+In the same offline environment, run `chunk-geometry` to check each
+multi-chunk layout and its Windows file limits. For the managed callback
+test, install the WinFsp runtime and run the following from the checkout
+root. It loads the runtime without mounting anything.
+
+```powershell
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe native-stream-edits
+```
+
+The test writes across 4 GiB and 8 GiB, fills the slot, checks that a
+rejected write leaves the journal unchanged and flushes the file. It then
+truncates through a partial page, regrows the file and changes two ranges.
+After the second flush, it reads the old and new files through their own
+APFS checkpoints and checks every byte against independent SHA-256 values.
+Only a small journal is written to disk. The APFS image stays in memory.
+
 ### Directory performance
 
 After a Release build, run the following command to profile local edits
