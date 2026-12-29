@@ -406,6 +406,7 @@ internal static partial class Program
             reopened.ExpectedIndex==digest && reopened.ExpectedWorkspace==whole && reopened.Workspace==log &&
             reopened.PartitionIndex==index && scans==2 && publications==2 && captures==1,
             "new window and disk number reuse neither paths, consent nor sessions");
+        await DeviceVersionChecks(run,new(selected,DeviceWorkspaceReceipt.Capture(end),index,log),copy);
         await RecoveryDetailsChecks(run,device,selected,api,index,log,copy,digest,result);
         await AdvancedSelectionChecks(device,selected,other,api,index,log,copy,digest,result);
         await EnglishDeviceReceipts(run,end,identifiable,selected,api,differentPath);

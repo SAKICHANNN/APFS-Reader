@@ -8,6 +8,23 @@ public static class HistoryText
         "查看已关闭工作区的早期版本，原文件保持不变。");
     public static string LocalHint=>Pick("Choose the latest saved check to browse earlier versions.",
         "选择最近保存的核对记录后，即可浏览早期版本。");
+    public static string ReadDisk=>Pick("Check disk","检查磁盘");
+    public static string DeviceIntro=>Pick(
+        "Find an earlier step in the edits saved on this PC. The Mac disk stays read-only. Windows may ask for permission to check it.",
+        "从这台电脑保存的编辑记录中找回早期版本。原盘保持只读。检查时 Windows 可能会请求许可。");
+    public static string DeviceKeep=>Pick(
+        "Changing steps or saving checks the disk again. Keep the disk, index, changes file and original receipt.",
+        "切换步骤或另存时会重新检查磁盘。请保留原盘、索引、改动文件和原凭证。");
+    public static string DeviceVerify=>Pick("Checking the disk and saved edits…","正在核对磁盘和已保存的编辑…");
+    public static string DeviceFailure=>Pick(
+        "Couldn’t check the earlier version. Keep the disk connected. Check the details before trying again.",
+        "无法核对早期版本。请保持磁盘连接，查看详细原因后再试。");
+    public static string DeviceSaved=>Pick(
+        "Your current edits are unchanged. Choose this copy to review it with the same disk and index. The original receipt belongs to the original changes file.",
+        "当前编辑保持不变。选用副本后可搭配原盘和原索引核对文件。原凭证只对应原改动文件。");
+    public static string ChooseCopy=>Pick("Choose this copy","选用此副本");
+    public static string Index=>Pick("Disk index","磁盘索引");
+    public static string Volume=>Pick("Volume","卷");
     public static string OpenReadOnly=>Pick("Open read-only","只读打开");
     public static string InExplorer=>Pick("Opens in File Explorer","将在资源管理器中打开");
     public static string CheckFiles=>Pick("An app can save a document in several steps. Check the file before using it.",

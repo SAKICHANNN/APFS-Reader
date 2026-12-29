@@ -108,6 +108,9 @@
       <DockPanel>
         <Button DockPanel.Dock="Right" x:Name="Save" Style="{DynamicResource MainAction}" Content="{x:Static word:HistoryText.Save}"
                 Click="PickName" IsEnabled="False" AutomationProperties.AutomationId="SaveCopy" Margin="8,0,0,0" Padding="13,7"/>
+        <Button DockPanel.Dock="Right" x:Name="ChooseCopy" Style="{DynamicResource MainAction}" Visibility="Collapsed"
+                Content="{x:Static word:HistoryText.ChooseCopy}" Click="ChooseSaved" Margin="8,0,0,0" Padding="13,7"
+                AutomationProperties.AutomationId="ChooseEarlierDeviceCopy"/>
         <Button DockPanel.Dock="Right" x:Name="Back" Style="{DynamicResource PlainAction}" Content="{x:Static word:HistoryText.Close}"
                 Click="BackClick" AutomationProperties.AutomationId="Back" Padding="13,7"/>
         <TextBlock x:Name="Cost" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource Faint}"

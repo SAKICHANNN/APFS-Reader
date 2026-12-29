@@ -17,8 +17,10 @@ public partial class HistoryDialog:Window
     {
         public Visibility ParentVisible=>Parent.Length>1?Visibility.Visible:Visibility.Collapsed;
     }
-    readonly ImageInputs inputs;
-    readonly DriveRequest source;
+    readonly string workspace,reference;
+    readonly bool local;
+    readonly DeviceHistoryRequest? device;
+    readonly Func<long?,string?,WorkspaceVersion?,CancellationToken,IProgress<ScanProgress>,Task<WorkspaceVersion>> inspect;
     readonly Func<bool> matches;
     string? digest;
     bool launched,closeAfterCancel,closed;
@@ -27,11 +29,10 @@ public partial class HistoryDialog:Window
     internal string? Result {get;private set;}
     internal long? LocalStep {get;private set;}
     internal bool Working=>running!=null;
+    internal bool ChoseDeviceCopy {get;private set;}
 
     internal HistoryDialog(DriveRequest source,ImageInputs inputs,Func<bool> matches)
     {
-        this.source=source;
-        this.inputs=inputs;
         this.matches=matches;
         if(source.Demo || source.Device!=null || source.Snapshot!=null || source.NativeTarget!=null ||
             source.Images is not [var image] || inputs.Live!=null ||
@@ -42,8 +43,40 @@ public partial class HistoryDialog:Window
             LocalDrives.StarterPath(inputs.Workspace)!=image))
             throw new ArgumentException(HistoryText.Failed);
         digest=inputs.Expected;
+        workspace=inputs.Workspace;
+        reference=inputs.Image;
+        local=inputs.ClosedLocal;
+        inspect=(generation,destination,reviewed,cancel,progress)=>Task.Run(()=>local?
+            WorkspaceHistory.PreviewLocal(workspace,inputs.Expected!,generation,cancel,progress):
+            destination==null?WorkspaceHistory.Preview(source,workspace,generation,cancel,progress):
+            WorkspaceHistory.SaveAs(source,workspace,destination,reviewed!,cancel,progress),cancel);
+        Setup();
+    }
+
+    internal HistoryDialog(DeviceHistoryRequest request,DeviceHistoryOperations operations,Func<bool> matches)
+    {
+        device=request;
+        this.matches=matches;
+        digest=request.Receipt.WorkspaceSha256;
+        workspace=request.Workspace;
+        reference=request.PartitionIndex;
+        inspect=(generation,destination,reviewed,cancel,progress)=>destination==null?
+            operations.Preview(request,generation,cancel,progress):
+            operations.Save(request,destination,reviewed!,cancel,progress);
+        Setup();
+    }
+
+    void Setup()
+    {
         InitializeComponent();
-        if(inputs.ClosedLocal)
+        if(device!=null)
+        {
+            Notice.Text=HistoryText.DeviceIntro;
+            Retry.Content=HistoryText.ReadDisk;
+            Retry.Visibility=Visibility.Visible;
+            Save.Visibility=Visibility.Collapsed;
+        }
+        if(local)
         {
             Save.Content=HistoryText.OpenReadOnly;
             System.Windows.Automation.AutomationProperties.SetAutomationId(Save,"OpenEarlierReadOnly");
@@ -51,8 +84,8 @@ public partial class HistoryDialog:Window
         var work=SystemParameters.WorkArea;
         Width=Math.Clamp(work.Width-40,MinWidth,Width);
         Height=Math.Clamp(work.Height-60,MinHeight,Height);
-        FileName.Text=Label(Path.GetFileName(inputs.Workspace));
-        FileName.ToolTip=Label(inputs.Workspace);
+        FileName.Text=Label(Path.GetFileName(workspace));
+        FileName.ToolTip=Label(workspace);
         Contrast(SystemParameters.HighContrast);
         SystemParameters.StaticPropertyChanged+=ColorsChanged;
         Closed+=(_,_)=>{closed=true;SystemParameters.StaticPropertyChanged-=ColorsChanged;};
@@ -82,23 +115,33 @@ public partial class HistoryDialog:Window
 
     async void Opened(object sender,EventArgs e)
     {
-        if(!launched)await Preview();
+        if(!launched && device==null)await Preview();
     }
 
     void ShowVersion(WorkspaceVersion version)
     {
         bool saved=Result!=null;
+        if(Result is {} copy)
+        {
+            FileName.Text=Label(Path.GetFileName(copy));
+            FileName.ToolTip=Label(copy);
+        }
         Selection=version;
         Boundary.Text=saved?HistoryText.Saved:HistoryText.EarlierTitle(version.CurrentGeneration-version.Generation);
         Location.Text=HistoryText.Range(version.Generation,version.CurrentGeneration);
-        Cost.Text=inputs.ClosedLocal?HistoryText.InExplorer:HistoryText.Saving(Display.Size(version.TargetBytes));
+        Cost.Text=local?HistoryText.InExplorer:HistoryText.Saving(Display.Size(version.TargetBytes));
         var changes=version.Changes!;
         Highlights.Text=HistoryText.Examples(changes.Count);
         var paths=new List<string>
         {
-            HistoryText.Image+"    "+Label(inputs.Image),
-            HistoryText.Workspace+"    "+Label(inputs.Workspace)
+            (device==null?HistoryText.Image:HistoryText.Index)+"    "+Label(reference),
+            HistoryText.Workspace+"    "+Label(workspace)
         };
+        if(device!=null)
+        {
+            paths.Add(HistoryText.Volume+"    "+Label(device.Volume.Name));
+            paths.Add(HistoryText.Index+" SHA-256    "+device.Receipt.IndexSha256);
+        }
         if(Result is {} path)paths.Add(HistoryText.Copy+"    "+Label(path));
         var rows=new List<Row>();
         foreach(var example in new[]{changes.First,changes.Second,changes.Third})
@@ -125,10 +168,26 @@ public partial class HistoryDialog:Window
         Paging.Visibility=Jump.Visibility=version.CurrentGeneration>2 && !saved?Visibility.Visible:Visibility.Collapsed;
         SavedPath.Visibility=saved?Visibility.Visible:Visibility.Collapsed;
         SavedPath.Text=Result==null?"":Label(Result);
-        Advice.Text=inputs.ClosedLocal?HistoryText.CheckFiles:saved?HistoryText.UseCopy:HistoryText.AboutSteps;
-        Notice.Text=inputs.ClosedLocal?HistoryText.LocalCopy:HistoryText.Keep;
+        Advice.Text=local?HistoryText.CheckFiles:!saved?HistoryText.AboutSteps:
+            device!=null?HistoryText.DeviceSaved:HistoryText.UseCopy;
+        Notice.Text=local?HistoryText.LocalCopy:device!=null?HistoryText.DeviceKeep:HistoryText.Keep;
         Notice.Visibility=saved?Visibility.Collapsed:Visibility.Visible;
-        if(saved)Save.Visibility=Visibility.Collapsed;
+        Save.Visibility=saved?Visibility.Collapsed:Visibility.Visible;
+        ChooseCopy.Visibility=saved && device!=null && matches()?Visibility.Visible:Visibility.Collapsed;
+    }
+
+    void ChooseSaved(object sender,RoutedEventArgs e)
+    {
+        if(device==null || closed || running!=null || Result==null || Selection==null || !ChooseCopy.IsVisible)return;
+        if(!matches())
+        {
+            ChooseCopy.Visibility=Visibility.Collapsed;
+            Notice.Text=HistoryText.Changed;
+            Notice.Visibility=Visibility.Visible;
+            return;
+        }
+        ChoseDeviceCopy=true;
+        Close();
     }
 
     void Availability()
@@ -180,9 +239,9 @@ public partial class HistoryDialog:Window
     async void PickName(object sender,RoutedEventArgs e)
     {
         if(!Save.IsEnabled || closed || running!=null || Selection is not {} version || Result!=null)return;
-        if(inputs.ClosedLocal)
+        if(local)
         {
-            if(!matches() || !version.SourceSha256.Equals(inputs.Expected,StringComparison.OrdinalIgnoreCase))
+            if(!matches() || !version.SourceSha256.Equals(digest,StringComparison.OrdinalIgnoreCase))
             {
                 Failure(HistoryText.Changed,retry:false);
                 return;
@@ -208,7 +267,7 @@ public partial class HistoryDialog:Window
     internal Task SaveTo(string destination)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
-        if(inputs.ClosedLocal || !Save.IsEnabled || Selection==null)return Task.CompletedTask;
+        if(local || !Save.IsEnabled || Selection==null)return Task.CompletedTask;
         return Run(Selection.Generation,destination);
     }
 
@@ -222,6 +281,7 @@ public partial class HistoryDialog:Window
         Notice.Text=message;
         Notice.Visibility=Visibility.Visible;
         Cost.Text="";
+        Retry.Content=HistoryText.Retry;
         Retry.Visibility=retry?Visibility.Visible:Visibility.Collapsed;
         Availability();
         Viewport.ScrollToTop();
@@ -247,7 +307,7 @@ public partial class HistoryDialog:Window
         More.Header=HistoryText.Details;
         More.IsExpanded=false;
         Busy.Visibility=Notice.Visibility=Visibility.Visible;
-        string message=writing?HistoryText.Starting:HistoryText.Verify;
+        string message=writing?HistoryText.Starting:device!=null?HistoryText.DeviceVerify:HistoryText.Verify;
         Notice.Text=message;
         Back.Content=HistoryText.Cancel;
         Viewport.ScrollToTop();
@@ -260,12 +320,9 @@ public partial class HistoryDialog:Window
         });
         try
         {
-            var result=await Task.Run(()=>inputs.ClosedLocal?
-                WorkspaceHistory.PreviewLocal(inputs.Workspace,inputs.Expected!,generation,owner.Token,progress):
-                destination==null?
-                WorkspaceHistory.Preview(source,inputs.Workspace,generation,owner.Token,progress):
-                WorkspaceHistory.SaveAs(source,inputs.Workspace,destination,reviewed!,owner.Token,progress),
-                owner.Token);
+            var result=await inspect(generation,destination,reviewed,owner.Token,progress);
+            if(device!=null && (!DeviceHistoryOperations.Matches(device,generation,result) || writing && result!=reviewed))
+                throw new InvalidDataException(HistoryText.Changed);
             if(!writing)
             {
                 owner.Token.ThrowIfCancellationRequested();
@@ -296,7 +353,7 @@ public partial class HistoryDialog:Window
         catch(Exception error)
         {
             closeAfterCancel=false;
-            Failure(writing?HistoryText.NotSaved:HistoryText.Failed,error);
+            Failure(writing?HistoryText.NotSaved:device!=null?HistoryText.DeviceFailure:HistoryText.Failed,error);
         }
         finally
         {
