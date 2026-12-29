@@ -67,6 +67,59 @@ internal static partial class Suite
                 lab.Close(h);lab.Close(alias);
             },null,false);
 
+            run("allocation-grow-existing",lab=>
+            {
+                const ulong limit=16UL<<30;
+                lab.Space=64L<<30;
+                var h=lab.New(@"\part");
+                Require(lab.Put(h,[11,22])==0,"partial first page");
+                long before=lab.Log.FileBytes,generation=lab.Tree.Generation;
+                Require(lab.Fs.SetFileSize(h.Node,h.Desc,limit+4096,true,out _)==STATUS_FILE_TOO_LARGE,
+                    "existing bytes cannot bypass the dense page limit");
+                Info(lab,h,2,4096,"allocation refused");
+                Require(lab.Fs.SetFileSize(h.Node,h.Desc,limit,true,out _)==0 &&
+                    lab.Bytes(h) is [11,22] && lab.Log.FileBytes==before && lab.Tree.Generation==generation,
+                    "the already present last row is reused");
+                Info(lab,h,2,limit,"exact limit");
+                lab.Close(h,CleanupSetAllocationSize);
+            },null,false);
+
+            run("allocation-grow-tail",lab=>
+            {
+                var h=lab.New(@"\tail");
+                Require(lab.Put(h,[8],65531)==0,"almost full page");
+                long before=lab.Log.FileBytes,generation=lab.Tree.Generation;
+                lab.Space-=lab.Tree.FreeBytes-18*4096;
+                Require(lab.Fs.SetFileSize(h.Node,h.Desc,65537,true,out _)==STATUS_DISK_FULL,
+                    "charge both the rewritten partial page and the new aligned tail");
+                Info(lab,h,65532,65536,"framing refusal");
+                lab.Space+=4096;
+                Require(lab.Fs.SetFileSize(h.Node,h.Desc,65537,true,out _)==0 &&
+                    lab.Tree.Generation==generation && lab.Log.FileBytes==before && lab.Stops==0,
+                    "enough for all 19 records");
+                Info(lab,h,65532,69632,"two-page allocation");
+                Require(lab.Put(h,new byte[4100],end:true)==0 && lab.Bytes(h)[65531]==8,
+                    "the exact append fits with previous data intact");
+                lab.Close(h);
+            },null,false);
+
+            run("allocation-grow-sparse",lab=>
+            {
+                const ulong hole=23UL<<30,limit=16UL<<30;
+                lab.Space=64L<<30;
+                var h=lab.New(@"\distant");
+                Require(lab.Put(h,[55])==0 && lab.Fs.SetFileSize(h.Node,h.Desc,hole,false,out _)==0,
+                    "one page followed by a large logical hole");
+                Require(lab.Fs.SetFileSize(h.Node,h.Desc,hole+limit,true,out _)==STATUS_FILE_TOO_LARGE,
+                    "a distant existing page still consumes one row");
+                Require(lab.Fs.SetFileSize(h.Node,h.Desc,hole+limit-65536,true,out _)==0,
+                    "charge the appended suffix and do not fill the existing hole");
+                Info(lab,h,hole,hole+limit-65536,"distant suffix");
+                byte[] actual=[0];
+                Require(lab.Get(h,actual,out uint got)==0 && got==1 && actual[0]==55,"preserve first byte");
+                lab.Close(h);
+            },null,false);
+
             run("allocation-create",lab=>
             {
                 Require(lab.Fs.Create(@"\new",0,Edit,0,[],12288,out var n,out var d,out var created,out _)==0 &&

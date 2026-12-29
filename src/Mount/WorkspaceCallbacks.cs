@@ -140,8 +140,8 @@ internal sealed partial class WorkspaceFileSystem
                 return STATUS_DISK_FULL;
             try
             {
-                if(allocation && n.Length==0 && Align(size)>previous)
-                    tree.CheckEmptyAllocation(n,Align(size));
+                if(allocation && Align(size)>previous)
+                    tree.CheckGrowth(n,Align(size));
                 if(!allocation || size<(ulong)n.Length)tree.Resize(n,(long)size,granted:true);
                 // Preserve unused units on EOF changes. Explicit allocation
                 // and last-cleanup requests are the operations that trim it.

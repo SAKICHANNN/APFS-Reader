@@ -81,10 +81,13 @@ such as truncating an existing file when the commit fits.
 If an app supplies an allocation size when creating or overwriting a file,
 the workspace checks that a dense write could fit the per-file page count,
 journal framing and remaining manifest budget before changing the directory
-or truncating the old file. This early check also covers an initial
-allocation on an empty file. A program that supplies no size can still run
-out of space partway through writing. Logical file extensions can include
-large holes, so those remain subject to the usual per-write checks.
+or truncating the old file. Explicit allocation growth checks the cost of
+appending from the end of the file to the requested allocation boundary.
+It includes a rewrite of the last partial page and reuses its table entry
+when present. Earlier holes and untouched source pages stay as they are.
+A program that supplies no size can still run out of space partway through
+writing. Logical file extensions can include large holes, so those remain
+subject to the usual per-write checks.
 
 The file size reported to Windows is the logical end of the data. A
 separate allocation hint is shared by all names and handles of a file

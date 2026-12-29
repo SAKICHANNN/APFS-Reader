@@ -210,9 +210,12 @@ internal static partial class Suite
                 Refused(tree,STATUS_DISK_FULL,()=>tree.Create(@"\x",false,0,4096),"empty file fits but declared data does not");
                 Refused(tree,STATUS_DISK_FULL,()=>tree.Overwrite(a,0,true,Page+4096),"declared rows would not fit after truncation");
                 tree.CheckEmptyAllocation(a,Page); // exactly one row and one new file header fit
+                tree.CheckGrowth(a,Page);
+                Refused(tree,STATUS_DISK_FULL,()=>tree.CheckGrowth(a,Page+4096),"two suffix rows would not fit");
                 tree.CanDelete(b);
                 b.DeletePending=true;
                 Refused(tree,STATUS_DISK_FULL,()=>tree.Overwrite(a,0,true,Page),"pending alias and parent charge precede truncation");
+                Refused(tree,STATUS_DISK_FULL,()=>tree.CheckGrowth(a,Page),"pending alias and parent precede growth");
                 Refused(tree,STATUS_DISK_FULL,()=>tree.Write(a,0,[1]),"reserve deletion and parent touch");
                 Refused(tree,STATUS_DISK_FULL,()=>tree.Create(@"\x",true,0),"pending source parent also needs 45 bytes");
                 b.DeletePending=false;
@@ -229,6 +232,8 @@ internal static partial class Suite
                 probe.Cleanup(n,d,empty.Path,0);
                 probe.Close(n,d);
                 CheckCallback(tree,b.Path,Page,STATUS_DISK_FULL);
+                tree.CheckGrowth(b,Page);
+                Refused(tree,STATUS_DISK_FULL,()=>tree.CheckGrowth(b,Page+4096),"no room for next append row");
                 Refused(tree,STATUS_DISK_FULL,()=>tree.Basic(empty,0,1,0,0,0),"new attributes at limit");
                 Refused(tree,STATUS_DISK_FULL,()=>tree.Resize(empty,3),"new data descriptor");
                 Refused(tree,STATUS_DISK_FULL,()=>tree.CanDelete(a),"hard link tombstone");
@@ -256,6 +261,28 @@ internal static partial class Suite
                 Require(WorkspaceTree.AllocationCost((ulong)size)==clean.WriteCost(0,size),
                     "dense request matches actual append cost "+size);
             Console.WriteLine("PASS 1,025 allocation costs and preflight before a full manifest");
+            int count=0;
+            foreach(long start in new[]{1L,4036,4096,Page-1,Page,Page+1,Page*2-19,(25L<<30)+93})
+            foreach(bool onDisk in new[]{false,true})
+            {
+                var rows=new SortedDictionary<long,WorkspaceChunk>();
+                long last=(start-1)/Page;
+                if(last>0)rows.Add(0,new(4096,1,Pin));
+                if(onDisk)rows.Add(last,new(8192,(int)(start-last*Page),Pin));
+                var data=new WorkspaceData(start,onDisk?0:start,rows);
+                foreach(int n in Enumerable.Range(0,257).Select(x=>x*4096))
+                {
+                    ulong end=((ulong)start+4095 & ~4095UL)+(ulong)n;
+                    Require(WorkspaceTree.GrowthCost(data,end)==data.WriteCost(start,(int)((long)end-start)),
+                        "append allocation agrees with page-by-page write cost");
+                    count++;
+                }
+            }
+            const long edge=long.MaxValue-4095;
+            var high=WorkspaceData.Original(edge-4096);
+            Require(WorkspaceTree.GrowthCost(high,(ulong)edge)==high.WriteCost(edge-4096,4096),
+                "no overflow near maximum file position");
+            Console.WriteLine($"PASS {count} inherited, local and sparse append costs plus maximum offset");
             Require(Directory.GetFiles(dir).All(f=>new FileInfo(f).Length==0),"large samples stayed in memory");
             Console.WriteLine("PASS workspace quota: pre-append refusal, precise manifest and page limits, recovery");
         }

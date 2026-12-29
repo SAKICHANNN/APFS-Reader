@@ -51,6 +51,24 @@ internal sealed partial class WorkspaceTree
         return (full+(tail==0?0:1),records*4096);
     }
 
+    // Only the suffix beyond EOF must fit a dense append. Existing holes
+    // and inherited source pages consume no additional rows. Rewriting the
+    // last partial page costs a whole new record but can reuse its row.
+    internal static (int Blocks,long Bytes) GrowthCost(WorkspaceData data,ulong allocation)
+    {
+        const int page=WorkspaceData.Page;
+        ulong length=(ulong)data.Length;
+        if(allocation<length)throw new ArgumentOutOfRangeException(nameof(allocation));
+        if(allocation==length)return (data.BlockCount,0);
+        long first=data.Length/page;
+        var (blocks,bytes)=AllocationCost(allocation-(ulong)first*page);
+        int replaced=length%page!=0 && data.PageIndex.ContainsKey(first)?1:0;
+        return (data.BlockCount+blocks-replaced,bytes);
+    }
+
+    internal void CheckGrowth(Node node,ulong allocation)=>
+        CheckDataCost(node,GrowthCost(node.Info.Data!,allocation));
+
     internal void CheckEmptyAllocation(Node node,ulong allocation)
     {
         if(allocation!=0)CheckDataCost(node,AllocationCost(allocation));
