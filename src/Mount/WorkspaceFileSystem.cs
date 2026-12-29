@@ -119,14 +119,18 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
         finally{Monitor.Exit(gate);}
     }
 
-    internal bool Drain(CancellationToken cancel=default)
+    internal bool Drain(CancellationToken cancel=default)=>DrainRevision(cancel,null);
+
+    internal bool DrainRevision(CancellationToken cancel,long? generation)
     {
         lock(gate)
         {
             // A wait for callbacks can outlive the manager's release offer.
             // After counters.TryDrain succeeds, always finish the barrier.
             cancel.ThrowIfCancellationRequested();
-            if(Stopped || !counters.TryDrain())return false;
+            // Compare under the same gate as the last write and admission
+            // shutdown. A stale export plan cannot close a newer revision.
+            if(Stopped || generation.HasValue && generation.Value!=tree.Generation || !counters.TryDrain())return false;
             // No further handles or callbacks can change the tree. Include
             // late cleanup metadata and deletions before issuing any receipt.
             if(active && Barrier(final:true)!=STATUS_SUCCESS)throw new IOException("无法确认卸载时的最终保存。");

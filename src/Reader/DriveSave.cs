@@ -68,7 +68,7 @@ public static partial class DriveController
 
     internal static bool IsSaveCandidate(DriveStatus s)
     {
-        if(!NativeVolumes.Ordinary(s) || s is not {SourceKind:"image",ReadOnly:false,ResourceStreams:false,NeedsAttention:false,
+        if(!LocalDrives.Valid(s) || !NativeVolumes.Ordinary(s) || s is not {SourceKind:"image",ReadOnly:false,ResourceStreams:false,NeedsAttention:false,
             Snapshot:null,DeviceWorkspace:null,Partition:1,RecoveredTailBytes:0,HostPid:>0,
             Letter:>='D' and <='Z',VolumeSerialNumber:>0,WorkspaceGeneration:>=0,WorkspaceBytes:>=4096} ||
             s.SessionId==Guid.Empty || s.ContainerId==Guid.Empty || s.VolumeId==Guid.Empty ||
@@ -131,7 +131,7 @@ public static partial class DriveController
     {
         MatchSave(expected,final);
         CheckSavePaths(final,image,workspace);
-        if(final.WorkspaceSha256==null || !ValidReceipt(final,true) ||
+        if(!LocalDrives.SameRevision(expected,final) || final.WorkspaceSha256==null || !ValidReceipt(final,true) ||
             final.OpenReadHandles!=0 || final.ActiveReads!=0)
             throw new IOException("工作区没有完整的卸载回执。请保留工作区日志。");
         return new(final,image,workspace);
@@ -145,9 +145,14 @@ public static partial class DriveController
     }
 
     /// <summary>显式卸载可另存的工作区。不会代写镜像，也不会回退到普通卸载。</summary>
-    public static async Task<DetachedWorkspace> DetachWorkspaceAsync(DriveStatus expected,CancellationToken cancel=default)
+    public static Task<DetachedWorkspace> DetachWorkspaceAsync(DriveStatus expected,CancellationToken cancel=default)=>
+        DetachForExportAsync(expected,cancel,null);
+
+    internal static async Task<DetachedWorkspace> DetachForExportAsync(DriveStatus expected,CancellationToken cancel,
+        Action<LocalExportSize>? preflight)
     {
         ArgumentNullException.ThrowIfNull(expected);
+        if(expected.LocalDrive!=(preflight!=null))throw new ArgumentException("Choose a destination for this local drive.");
         cancel.ThrowIfCancellationRequested();
         MatchSave(expected,expected);
         string name=Control(expected.Letter);
@@ -164,7 +169,7 @@ public static partial class DriveController
             {
                 await peer.WaitForExitAsync(token).ConfigureAwait(false);
                 return peer.ExitCode;
-            }).ConfigureAwait(false);
+            },preflight).ConfigureAwait(false);
         }
         catch(OperationCanceledException) when(!cancel.IsCancellationRequested)
         {
@@ -173,8 +178,9 @@ public static partial class DriveController
     }
 
     internal static async Task<DetachedWorkspace> ExchangeSave(Stream pipe,DriveStatus expected,
-        CancellationToken cancel,Func<CancellationToken,Task<int>> waitForExit)
+        CancellationToken cancel,Func<CancellationToken,Task<int>> waitForExit,Action<LocalExportSize>? preflight=null)
     {
+        if(expected.LocalDrive!=(preflight!=null))throw new ArgumentException("Unexpected local drive handoff.");
         var id=expected.SessionId;
         await Send(pipe,new(SavePrepare,id,Status:expected),cancel).ConfigureAwait(false);
         var ready=await Receive(pipe,cancel).ConfigureAwait(false);
@@ -183,10 +189,16 @@ public static partial class DriveController
             await Acknowledge(pipe,ready.Id).ConfigureAwait(false);
             throw new IOException("未确认卸载。请核对工作区及后台程序版本。"+ready.Text);
         }
-        if(ready is not {Kind:SaveReady,Status:{WorkspaceSha256:null} current,Request:null,Text:null,Key:null} ||
+        if(ready is not {Kind:SaveReady,Status:{WorkspaceSha256:null} current,Request:null,Key:null,Offer:null,Selected:null} ||
+            expected.LocalDrive!=(ready.Text!=null) ||
             ready.Id!=id)throw new IOException("后台没有确认工作区交接，未发送卸载指令。");
         MatchSave(expected,current);
         cancel.ThrowIfCancellationRequested();
+        if(preflight!=null)
+        {
+            preflight(LocalExportSize.Parse(ready.Text));
+            cancel.ThrowIfCancellationRequested();
+        }
         // After committing, wait for a definitive answer even if the UI closes.
         using var finish=new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var token=finish.Token;

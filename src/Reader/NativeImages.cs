@@ -88,10 +88,14 @@ public static class NativeImages
         if(drive.ReadOnly)throw new IOException("只读盘符没有可另存的工作区，未卸载。");
         if(!CanDetachAndSave(drive))
             throw new IOException("该盘符不符合标准新卷的另存条件，未卸载。");
+        if(drive.LocalDrive && sizeMiB!=null)throw new ArgumentException("Local drives use automatic sizing.");
         if(sizeMiB is int size)RequireSize(size);
         long bytes=sizeMiB==null?drive.Capacity:(long)sizeMiB.Value*MiB;
         await Task.Run(()=>WorkspaceFileGuard.PreviewImage(destination,bytes),cancel).ConfigureAwait(false);
         cancel.ThrowIfCancellationRequested();
+        if(drive.LocalDrive)
+            return await DriveController.DetachForExportAsync(drive,cancel,
+                plan=>WorkspaceFileGuard.PreviewImage(destination,plan.Prefix)).ConfigureAwait(false);
         return await DriveController.DetachWorkspaceAsync(drive,cancel).ConfigureAwait(false);
     }
 
@@ -104,7 +108,10 @@ public static class NativeImages
         DriveController.CheckSavePaths(receipt.Status,receipt.Image,receipt.Workspace);
         if(!HasImageWorkspaceReceipt(receipt.Status))
             throw new InvalidDataException("工作区卸载回执未通过核对，未另存。");
-        return SaveCore(receipt.Image,receipt.Workspace,destination,sizeMiB,sha,receipt.Status,cancel,progress);
+        bool local=receipt.Status.LocalDrive;
+        if(local && sizeMiB!=null)throw new ArgumentException("Local drives use automatic sizing.");
+        return SaveCore(receipt.Image,receipt.Workspace,destination,sizeMiB,sha,receipt.Status,cancel,progress,
+            sparse:local,fit:local);
     }
 
     public static bool HasImageWorkspaceReceipt(DriveStatus s)=>s is
@@ -139,7 +146,8 @@ public static class NativeImages
         bool sparse=false,bool fit=false)
     {
         cancel.ThrowIfCancellationRequested();
-        if(fit && (handoff!=null || sizeMiB!=null))throw new InvalidOperationException();
+        if(fit && (handoff is {LocalDrive:false} || sizeMiB!=null) ||
+            handoff is {LocalDrive:true} && (!fit || !sparse))throw new InvalidOperationException();
         WorkspaceFileGuard.CheckImagePath(image);
         WorkspaceFileGuard.CheckPath(workspace);
         WorkspaceFileGuard.CheckImagePath(destination);

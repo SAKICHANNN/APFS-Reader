@@ -9,7 +9,7 @@ internal sealed class WorkspaceMount:IDisposable
     readonly WorkspaceTree tree;
     readonly TaskCompletionSource ending=new(TaskCreationOptions.RunContinuationsAsynchronously);
     IDisposable? host;
-    Func<CancellationToken,bool>? drain;
+    Func<CancellationToken,long?,bool>? drain;
     Action<Action,bool>? inspect;
     Func<bool>? saving;
     Action? activate;
@@ -40,7 +40,7 @@ internal sealed class WorkspaceMount:IDisposable
     void Connect(Action<bool>? publish)
     {
         var fs=new WorkspaceFileSystem(tree,Serial,Counters,Interrupt,pending:true,publish:publish);
-        drain=fs.Drain;activate=fs.Activate;pendingWrites=fs.PendingWriteClosures;inspect=fs.ReadState;
+        drain=fs.DrainRevision;activate=fs.Activate;pendingWrites=fs.PendingWriteClosures;inspect=fs.ReadState;
         saving=()=>fs.Saving;
         var owner=new FileSystemHost(fs);
         host=owner;
@@ -92,7 +92,7 @@ internal sealed class WorkspaceMount:IDisposable
         }
     }
     internal bool TryDrain()=>TryDrain(default);
-    internal bool TryDrain(CancellationToken cancel)
+    internal bool TryDrain(CancellationToken cancel,long? generation=null)
     {
         lock(gate)
         {
@@ -101,7 +101,7 @@ internal sealed class WorkspaceMount:IDisposable
             // and turn a completed save into an apparent volume failure.
             if(drain==null)return false;
             Settle();
-            if(!drain(cancel))return false;
+            if(!drain(cancel,generation))return false;
             drain=null;
             return true;
         }

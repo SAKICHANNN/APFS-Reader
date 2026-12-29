@@ -188,6 +188,8 @@ public static partial class DriveController
                     refusal=status.SessionId;
                     var offer=SaveOffer(command,status);
                     save=volume.PrepareSave(status);
+                    if(status.LocalDrive)
+                        offer=offer with{Text=LocalExportSize.Encode(volume.LocalExport(status,requestTime.Token))};
                     await Send(control,offer,requestTime.Token).ConfigureAwait(false);
                     var decision=await Receive(control,requestTime.Token).ConfigureAwait(false);
                     ConfirmSave(decision,status.SessionId);
@@ -196,6 +198,11 @@ public static partial class DriveController
                     refusal=null;
                     var latest=volume.Current();
                     MatchSave(status,latest);
+                    if(!LocalDrives.SameRevision(status,latest))
+                    {
+                        if(!volume.Stopping.IsCompleted)refusal=status.SessionId;
+                        throw new IOException("The drive changed during the space check. Refresh it and try again.");
+                    }
                     status=latest;
                     volume.PrepareSave(status);
                     if(peer.HasExited)throw new IOException("交接客户端已退出。");
@@ -214,9 +221,11 @@ public static partial class DriveController
                         ConfirmDeviceRelease(offer,confirmation,requestTime.Token);
                         if(peer.HasExited)throw new IOException("管理客户端已退出，未开始卸载。");
                     }
-                    if(!volume.TryDrain(status.DeviceWorkspace==null?default:requestTime.Token))
+                    long? generation=save!=null && status.LocalDrive?status.WorkspaceGeneration:null;
+                    if(!volume.TryDrain(status.DeviceWorkspace==null?default:requestTime.Token,generation))
                     {
                         if(save!=null && !volume.Stopping.IsCompleted)refusal=status.SessionId;
+                        if(generation!=null)throw new IOException("Files changed or are still open. Close them and try again.");
                         throw new IOException("仍有文件正在读取或尚未关闭。请先结束复制并关闭这些文件，再重试卸载。");
                     }
                     detaching=true;

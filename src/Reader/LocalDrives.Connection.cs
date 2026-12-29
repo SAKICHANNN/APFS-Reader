@@ -82,6 +82,12 @@ public static partial class LocalDrives
     internal static bool Ready(DriveRequest request,DriveStatus status)=>request.LocalDrive==status.LocalDrive &&
         (!request.LocalDrive || Valid(status) && status.SourceName==Path.GetFileName(request.Images[0]));
 
+    // An ordinary handoff accepts later commits. A fitted local handoff
+    // must export exactly the revision used for destination preflight.
+    internal static bool SameRevision(DriveStatus offered,DriveStatus current)=>
+        offered.LocalDrive==current.LocalDrive && (!offered.LocalDrive ||
+        offered.WorkspaceGeneration==current.WorkspaceGeneration && offered.WorkspaceBytes==current.WorkspaceBytes);
+
     internal static long Remaining(WorkspaceTree tree)
     {
         long free=tree.ReportedFreeBytes;

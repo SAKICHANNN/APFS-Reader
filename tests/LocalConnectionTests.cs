@@ -122,6 +122,12 @@ internal static partial class Suite
             Space(cap-4096-wide-17);
             long budget=Estimate(16L<<30).Prefix;
             Require(budget>wide && budget<wide+(128L<<20),"full sparse length including holes, bounded overhead");
+            long stale=tree.Generation;
+            tree.Write(node,wide-3,[7,8,9]);
+            Require(!fs.DrainRevision(default,stale) && fs.GetVolumeInfo(out _)==0,
+                "a late write leaves the drive active");
+            Reject<OperationCanceledException>(()=>fs.DrainRevision(new(true),tree.Generation),"cancel before drain");
+            Require(fs.GetVolumeInfo(out _)==0,"still active after canceled drain");
             next=log.Fingerprint!;
             Require(next!=initial && next.Length==64 && tree.StoredBytes<1<<20,"sparse test stayed bounded");
         }
@@ -129,7 +135,10 @@ internal static partial class Suite
         using(var log=new WorkspaceLog(pin.Stream,id,false))
             Reject<InvalidDataException>(()=>Prepare(log,initial),"initial check expires after an edit");
 
+        const int end=5<<20;
         string final;
+        DriveStatus measured;
+        SparseExport plan;
         using(var pin=WorkspaceFileGuard.Open(workspace,false))
         using(var log=new WorkspaceLog(pin.Stream,id,false))
         {
@@ -138,22 +147,32 @@ internal static partial class Suite
             var tail=new byte[4];
             Require(node.Length==wide && tree.Read(node,wide-4,tail)==4 &&
                 tail.AsSpan().SequenceEqual(new byte[]{0,7,8,9}),"reconnect with a wide sparse tail");
-            tree.Resize(node,65539);
-            tree.Write(node,65536,[10,11,12]);
+            tree.Resize(node,end+3);
+            tree.Write(node,end,[10,11,12]);
+            measured=status with{WorkspaceGeneration=tree.Generation,WorkspaceBytes=tree.StoredBytes,
+                WorkspaceFreeBytes=LocalDrives.Remaining(tree)};
+            plan=FreshWorkspace.MeasureLocal(tree,tree.Generation,tree.StoredBytes,default);
+            var fs=new WorkspaceFileSystem(tree,42,new MountCounters(),error=>throw new Exception(error));
+            Require(fs.DrainRevision(default,measured.WorkspaceGeneration) && fs.GetVolumeInfo(out _)!=0 &&
+                tree.Generation==measured.WorkspaceGeneration && tree.StoredBytes==measured.WorkspaceBytes,
+                "the matching revision drains exactly once");
             final=log.Fingerprint!;
         }
         string output=Path.Combine(Path.GetDirectoryName(workspace)!,"Saved.apfs");
         Reject<InvalidDataException>(()=>NativeImages.SaveFitted(starter,workspace,output,true,next),"stale export");
         Require(!File.Exists(output),"no output on stale export");
-        var saved=NativeImages.SaveFitted(starter,workspace,output,true,final);
-        Require(saved.Files==1 && saved.DataBytes==65539 && saved.WorkspaceSha256==final &&
-            saved.Bytes==4<<20 && saved.VolumeId!=created.Starter.VolumeId,"sparse standalone export");
+        var receipt=LocalHandoff(status,measured,plan,starter,workspace,final,output);
+        Reject<ArgumentException>(()=>NativeImages.SaveDetached(receipt,output,4),"no forced size on retry");
+        var saved=NativeImages.SaveDetached(receipt,output);
+        Require(saved.Files==1 && saved.DataBytes==end+3 && saved.WorkspaceSha256==final &&
+            saved.Bytes==plan.Length && saved.VolumeId!=created.Starter.VolumeId &&
+            File.GetAttributes(output).HasFlag(FileAttributes.SparseFile),"fitted sparse standalone export");
         using var other=Session.Image(output);
         var open=other.Inspect(other.Layout.Single());
         var result=other.Read(open.Selection.Volumes.Single());
-        var bytes=new byte[65539];
+        var bytes=new byte[end+3];
         result.Read(result.Root.Children.Single(),0,bytes);
-        Require(!bytes.AsSpan(0,65536).ContainsAnyExcept((byte)0) &&
-            bytes.AsSpan(65536).SequenceEqual(new byte[]{10,11,12}),"standalone exact payload");
+        Require(!bytes.AsSpan(0,end).ContainsAnyExcept((byte)0) &&
+            bytes.AsSpan(end).SequenceEqual(new byte[]{10,11,12}),"standalone exact payload");
     }
 }

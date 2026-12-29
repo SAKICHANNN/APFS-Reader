@@ -136,8 +136,17 @@ metadata first. The writer budgets this entire region rounded up to a
 4 MiB boundary, plus the usual 128 MiB safety margin. A file full of zeroes
 still contributes its length to that budget. Only the first sequential
 write to a new file can skip all-zero windows. A nonzero write beyond
-the planned region stops publication. The live detach workflow retains its
-full-size preflight.
+the planned region stops publication. An ordinary live image workspace
+retains its full-size preflight.
+
+A local drive uses automatic sizing and sparse output when disconnecting
+and saving in one action. The worker reports two lengths for the current
+revision. The manager checks the destination against the planned prefix
+before sending a disconnect confirmation. Only the manager sees this
+destination. A changed revision stops the handoff, including a write
+between the last status query and the final lock. The exporter checks
+the revision, source identity, whole journal digest and free space again
+before writing the new image.
 
 ### Checking a workspace before reconnecting
 

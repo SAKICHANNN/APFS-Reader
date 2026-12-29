@@ -26,8 +26,8 @@ internal sealed class HostedDrive
     internal Task<HelperExitStatus>? StartupHelperExit=>session?.HelperExit;
 
     internal Task Stopping=>workspace?.Stopping??drives!.Current.StopRequested;
-    internal bool TryDrain(CancellationToken cancel=default)=>!closed && !drained &&
-        (drained=workspace?.TryDrain(cancel)??drives!.Counters.TryDrain());
+    internal bool TryDrain(CancellationToken cancel=default,long? generation=null)=>!closed && !drained &&
+        (drained=workspace!=null?workspace.TryDrain(cancel,generation):generation==null && drives!.Counters.TryDrain());
     internal void Activate(CancellationToken cancel=default)
     {
         deviceJournal?.Revalidate(cancel);
@@ -45,6 +45,18 @@ internal sealed class HostedDrive
         save.CheckSource(status,session,workspace.Tree,pin);
         return save;
     }
+    internal SparseExport LocalExport(DriveStatus status,CancellationToken cancel)
+    {
+        if(!status.LocalDrive || !LocalDrives.Valid(status) || closed || drained || workspace==null ||
+            initial?.SessionId!=status.SessionId || workspace.Serial!=status.VolumeSerialNumber ||
+            workspace.Stopping.IsCompleted || save==null || !ReferenceEquals(log,workspace.Tree.CommittedLog))
+            throw new IOException("This local drive is unavailable.");
+        SparseExport? plan=null;
+        workspace.ReadState(()=>plan=Images.FreshWorkspace.MeasureLocal(workspace.Tree,
+            status.WorkspaceGeneration,status.WorkspaceBytes,cancel));
+        return plan!;
+    }
+
     internal DriveStatus Current(bool query=false)
     {
         if(workspace!=null)
