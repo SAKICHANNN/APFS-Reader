@@ -33,7 +33,7 @@ public partial class DriveCenter
         bool preview=pendingRecovery!=null;
         ClearRecovery();
         UpdateAction();
-        if(preview)Say("已取消预览，没有创建恢复副本。");
+        if(preview)Say(DriveText.PreviewCanceled);
         if(RecoverLog.IsVisible)RecoverLog.Focus();
     }
 
@@ -44,29 +44,29 @@ public partial class DriveCenter
     {
         var result=plan.Preview;
         var request=plan.Source.Request;
-        string source=request.Demo?"内置示例卷":Label(request.Images.Single());
+        string source=request.Demo?DriveText.DemoTitle:Label(request.Images.Single());
         pendingRecovery=saved?null:plan;
         RecoveryConsent.IsChecked=false;
         RecoveryApply.IsEnabled=false;
         RecoveryApply.Visibility=RecoveryConsent.Visibility=saved?Visibility.Collapsed:Visibility.Visible;
-        RecoveryBack.Content=saved?"完成":"取消";
-        RecoveryTitle.Text=saved?"恢复副本已创建并核验":"预览恢复范围";
-        RecoverySummary.Text=$"只保留到第 {result.Generation:N0} 次完整提交。副本不含末尾 {result.RecoveredTailBytes:N0} 字节未提交记录，"+
-            "最近编辑可能缺失。请保留原镜像和原工作区。副本仍需原镜像，也可能包含旧内容。";
+        RecoveryBack.Content=saved?DriveText.Done:DriveText.Cancel;
+        RecoveryTitle.Text=saved?DriveText.RecoveryVerified:DriveText.RecoveryPreview;
+        RecoverySummary.Text=DriveText.RecoveryBoundary(result.Generation,result.RecoveredTailBytes)+
+            DriveText.RecoveryWarning;
         RecoveryDetails.Text=string.Join(Environment.NewLine,
-            $"原镜像    {source}",
-            $"原工作区    {Label(plan.Workspace)}",
-            $"{(saved?"恢复副本":"拟新建副本")}    {Label(plan.Destination)}",
-            $"保留第 {result.Generation:N0} 次提交    舍去 {result.RecoveredTailBytes:N0} 字节未提交记录",
-            $"原工作区 {result.SourceBytes:N0} 字节    副本 {result.TargetBytes:N0} 字节    已核对 {result.Blocks:N0} 个数据块",
-            $"原工作区 SHA-256    {result.SourceSha256}",
-            $"{(saved?"副本":"预计副本")} SHA-256    {result.TargetSha256}",
-            "请同时保留原镜像和原工作区。副本可能含旧内容。仅凭日志不能排除整段回滚。");
+            DriveText.RecoveryImage(source),
+            DriveText.RecoveryWorkspace(Label(plan.Workspace)),
+            $"{(saved?DriveText.RecoveryCopy:DriveText.ProposedCopy)}    {Label(plan.Destination)}",
+            DriveText.KeepCommit(result.Generation,result.RecoveredTailBytes),
+            DriveText.CopySize(result.SourceBytes,result.TargetBytes,result.Blocks),
+            DriveText.SourceDigest(result.SourceSha256),
+            $"{(saved?DriveText.Copy:DriveText.ExpectedCopy)} SHA-256    {result.TargetSha256}",
+            DriveText.RecoveryKeep);
         RecoveryDetails.Select(0,0);
         RecoveryDetails.ScrollToHome();
         LogActions.Visibility=Visibility.Collapsed;
         RecoveryPane.Visibility=Visibility.Visible;
-        Say(saved?"副本已核验，仍选中原工作区。请核对最近编辑。":"尚未写入。请核对完整路径和恢复范围，再确认创建。");
+        Say(saved?DriveText.RecoveryComplete:DriveText.RecoveryCheckPaths);
         if(IsVisible)Dispatcher.BeginInvoke(()=>
         {
             if(closing || !RecoveryPane.IsVisible)return;
@@ -91,12 +91,12 @@ public partial class DriveCenter
     {
         ClearRecovery();
         if(Sources.SelectedItem is not DriveChoice source || logPath is not {} file || !RecoverySource(source,file))
-            throw new IOException("请先选择单个原镜像或示例，再打开已有的工作区。");
-        Say("正在核对原件、最后的完整提交和目标位置…");
+            throw new IOException(DriveText.RecoveryNeedsSource);
+        Say(DriveText.CheckingRecovery);
         var progress=RecoveryProgress(cancel);
         var result=await Task.Run(()=>WorkspaceRecovery.Preview(source.Request,file,destination,cancel,progress),cancel);
         cancel.ThrowIfCancellationRequested();
-        if(!RecoverySource(source,file))throw new IOException("选择已变化，请重新预览。");
+        if(!RecoverySource(source,file))throw new IOException(DriveText.PreviewChanged);
         ShowRecovery(new(source,file,destination,result),false);
     });
 
@@ -109,20 +109,20 @@ public partial class DriveCenter
         RecoveryConsent.IsChecked=false;
         await Run(async cancel=>
         {
-            Say("正在重新核对原件并创建恢复副本…");
+            Say(DriveText.CreatingRecovery);
             var progress=RecoveryProgress(cancel);
             try
             {
                 var result=await Task.Run(()=>WorkspaceRecovery.Recover(plan.Source.Request,plan.Workspace,
                     plan.Destination,plan.Preview.SourceSha256,cancel,progress),cancel);
                 if(result!=plan.Preview)
-                    throw new IOException("实际回执与预览不符。请保留原件，核对副本后再使用。");
+                    throw new IOException(DriveText.RecoveryMismatch);
                 ShowRecovery(plan,true);
             }
             catch(OperationCanceledException)
             {
                 ClearRecovery();
-                Say("已取消恢复。请保留原工作区，不要使用 .partial 文件。",true);
+                Say(DriveText.RecoveryCanceled,true);
             }
             catch
             {

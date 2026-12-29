@@ -78,7 +78,7 @@ public partial class MainWindow
 {
     internal Action<DriveChoice?,char?,bool>? ManagedDrives {get;set;}
     internal void DriveSelectionDeferred()=>
-        Toast("盘符管理中还有操作或工作区选择。请处理后再从浏览窗口选择卷。");
+        Toast(DriveText.ManagerBusy);
 }
 
 public partial class DriveCenter

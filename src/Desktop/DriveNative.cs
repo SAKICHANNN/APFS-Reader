@@ -17,7 +17,7 @@ public partial class DriveCenter
 
     sealed record Publication(string Name,Guid Volume,int Xid,string Digest,string? Key,NativeVolumeReceipt? Receipt,bool WholeDisk=false)
     {
-        public string Label {get;}=$"{DateTimeOffset.Now:HH:mm:ss}  ·  镜像  ·  {DriveCenter.Label(Name)}  ·  检查点 {Xid}";
+        public string Label {get;}=DriveText.ImageReceipt(DateTimeOffset.Now,DriveCenter.Label(Name),Xid);
         public override string ToString()=>Label;
     }
 
@@ -35,23 +35,23 @@ public partial class DriveCenter
         if(HistoryRows.Items.Count==0)return;
         HomeSaved.Visibility=Visibility.Collapsed;
         HomeSavedTitle.Text=HomeSavedHint.Text="";
-        HistoryPanel.Header=$"保存回执  ·  {HistoryRows.Items.Count} 条   关闭窗口前请另行保存";
+        HistoryPanel.Header=DriveText.ReceiptCount(HistoryRows.Items.Count);
         if(!Everyday)return;
         if(SelectedDeviceReceipt is {} pair){ShowSavedDevice(pair);return;}
         if(SelectedReceipt is not {} receipt || HistoryRows.SelectedItem is not Publication item)return;
         bool done=exported.Contains(receipt);
         HomeSaved.Visibility=Visibility.Visible;
-        HomeSavedTitle.Text="已保存  ·  "+Label(item.Name);
-        HomeSavedHint.Text=done?"凭证已另存。下次点「继续编辑本机盘」，选择磁盘文件和对应凭证。":
-            "下次编辑需要凭证。请在关闭窗口前把它另存到可信的位置，与磁盘文件分开保管。";
-        HomeExport.Content=done?"再存一份凭证":"保存编辑凭证";
-        HistoryPanel.Header=$"详细信息和其他保存记录  ·  {HistoryRows.Items.Count} 条";
+        HomeSavedTitle.Text=DriveText.SavedPrefix+Label(item.Name);
+        HomeSavedHint.Text=done?DriveText.ReceiptInstructions:
+            DriveText.ReceiptNeeded;
+        HomeExport.Content=done?DriveText.SaveCopy:DriveText.SaveEditReceipt;
+        HistoryPanel.Header=DriveText.ReceiptDetails(HistoryRows.Items.Count);
     }
 
     internal void RememberPublication(DriveStatus ended)
     {
         if(!NativeVolumes.HasPublicationReceipt(ended))
-            throw new IOException("没有完整的镜像卸载回执。请保留来源和工作区。");
+            throw new IOException(DriveText.ImageReceiptMissing);
         DisplayReceipt(new Publication(ended.NativeTargetName!,ended.NativeVolumeId!.Value,ended.NativeXid!.Value,
             ended.NativeDiskSha256??ended.NativeSha256!,ended.NativeHistoryKey,
             ended.NativeXid is not >=2?null:ended.NativeDisk!=null?
@@ -72,12 +72,12 @@ public partial class DriveCenter
             var picker=new SaveFileDialog
             {
                 AddToRecent=false,DereferenceLinks=false,CreateTestFile=false,CreatePrompt=false,OverwritePrompt=false,
-                AddExtension=true,DefaultExt=".apfsreceipt",Filter="APFS 镜像回执|*.apfsreceipt",
+                AddExtension=true,DefaultExt=".apfsreceipt",Filter=DriveText.ReceiptFilter,
                 FileName=$"APFS-{receipt.Xid}-{receipt.Sha256[..12]}.apfsreceipt",
-                Title=Everyday?"保存编辑凭证，请与磁盘文件分开保管":"另存到可信的本机 NTFS 位置，请与镜像分开保管"
+                Title=Everyday?DriveText.ChooseReceiptPath:DriveText.TrustedReceiptPath
             };
             if(picker.ShowDialog(this)!=true || running!=null || closing)return;
-            if(!ReferenceEquals(SelectedReceipt,receipt))throw new IOException("所选回执已变化，请重新选择。");
+            if(!ReferenceEquals(SelectedReceipt,receipt))throw new IOException(DriveText.ReceiptChanged);
             await ExportVolumeReceipt(receipt,picker.FileName);
         }
         catch(Exception ex){Say(Display.Error(ex),true);}
@@ -85,12 +85,12 @@ public partial class DriveCenter
 
     internal Task ExportVolumeReceipt(NativeVolumeReceipt receipt,string path)=>Run(async cancel=>
     {
-        if(!ReferenceEquals(SelectedReceipt,receipt))throw new IOException("所选回执已变化，请重新选择。");
-        Say(Everyday?"正在保存和核对编辑凭证…":"正在另存并回读核对镜像回执…");
+        if(!ReferenceEquals(SelectedReceipt,receipt))throw new IOException(DriveText.ReceiptChanged);
+        Say(Everyday?DriveText.SavingEditReceipt:DriveText.SavingImageReceipt);
         await Task.Run(()=>receipt.SaveNew(path,cancel),cancel);
         exported.Add(receipt);
         RefreshSaved();
-        Say(Everyday?"编辑凭证已另存并核对。请妥善保管。":$"已另存第 {receipt.Xid} 个检查点的回执。继续编辑时选择镜像，再点「载入回执」。");
+        Say(Everyday?DriveText.EditReceiptSaved:DriveText.ImageReceiptSaved(receipt.Xid));
     });
 
     internal string? SelectedCode=>HistoryRows.SelectedItem switch
@@ -103,15 +103,15 @@ public partial class DriveCenter
     void CopyKeyClick(object sender,RoutedEventArgs e)
     {
         if(SelectedCode is not {} key)return;
-        try{Clipboard.SetText(key);CopyKey.Content="已复制";}
-        catch(System.Runtime.InteropServices.ExternalException){CopyKey.Content="重试复制";}
+        try{Clipboard.SetText(key);CopyKey.Content=DriveText.Copied;}
+        catch(System.Runtime.InteropServices.ExternalException){CopyKey.Content=DriveText.CopyAgain;}
     }
 
     void CopyDigestClick(object sender,RoutedEventArgs e)
     {
         if(displayedDigest is not {Length:64} digest || !Notice.Text.Contains(digest,StringComparison.Ordinal))return;
-        try{Clipboard.SetText(digest);CopyDigest.Content="已复制";}
-        catch(System.Runtime.InteropServices.ExternalException){CopyDigest.Content="重试复制";}
+        try{Clipboard.SetText(digest);CopyDigest.Content=DriveText.Copied;}
+        catch(System.Runtime.InteropServices.ExternalException){CopyDigest.Content=DriveText.CopyAgain;}
     }
 
     internal NewVolumeDialog ResumeDialog()
@@ -144,7 +144,7 @@ public partial class DriveCenter
         if(running!=null || closing || pendingRecovery!=null)return;
         try
         {
-            if(MountRuntime.Version==null)throw new IOException("请先安装 WinFsp x64 及配套组件，再打开可编辑的磁盘。");
+            if(MountRuntime.Version==null)throw new IOException(DriveText.EditRequiresRuntime);
             var dialog=ResumeDialog();
             if(dialog.ShowDialog()!=true || dialog.ResumePlan is not {} plan)return;
             await StartVolume(dialog.Destination,dialog.SizeMiB,dialog.VolumeLabel,dialog.Letter,plan,
@@ -158,7 +158,7 @@ public partial class DriveCenter
         if(running!=null || closing || pendingRecovery!=null)return;
         try
         {
-            if(MountRuntime.Version==null)throw new IOException("请先安装 WinFsp x64 及配套组件，再新建磁盘。");
+            if(MountRuntime.Version==null)throw new IOException(DriveText.CreateRequiresRuntime);
             var dialog=new NewVolumeDialog(Everyday?null:SelectedLetter(),NativeVolumes.CapacityBytes,
                 NativeVolumes.Preview,unverified,simple:Everyday){Owner=this};
             if(dialog.ShowDialog()!=true)return;
@@ -172,7 +172,7 @@ public partial class DriveCenter
         bool continueHistory=false,string? historyKey=null,bool createDisk=false)=>Run(async cancel=>
     {
         if(Everyday)EndHomeSelection();
-        Say(Everyday?(prior==null?$"正在本机创建 {letter}:，请勿移动相关文件。":$"正在核对原件并创建新版本 {letter}:，请勿移动相关文件。"):continueHistory?$"正在核对 {letter}: 的原件和历史…":$"正在准备 {letter}: 的底本和可写新卷…");
+        Say(Everyday?(prior==null?DriveText.CreatingDrive(letter):DriveText.CreatingVersion(letter)):continueHistory?DriveText.CheckingHistory(letter):DriveText.PrepareNative(letter));
         var owner=running;
         bool complete=false;
         var progress=new Progress<string>(p=>
@@ -184,7 +184,7 @@ public partial class DriveCenter
         {
             if(createDisk && (prior!=null || Everyday) || continueHistory && prior==null || !continueHistory && historyKey!=null ||
                 prior!=null && (prior.MiB!=size || prior.Label!=label))
-                throw new InvalidOperationException("来源卷信息已变化。请重新核对。");
+                throw new InvalidOperationException(DriveText.SourceChanged);
             drive=createDisk?await NativeVolumes.StartDiskAsync(path,size,label,letter,cancel:cancel,progress:progress):
                 prior==null?await NativeVolumes.StartAsync(path,size,label,letter,cancel,progress):
                 continueHistory?await NativeVolumes.ContinueAsync(prior,path,letter,cancel,progress,historyKey):
@@ -192,7 +192,7 @@ public partial class DriveCenter
         }
         catch(OperationCanceledException)
         {
-            Say("已取消。请刷新盘符列表并保留来源镜像及已创建的工作区。",true);
+            Say(DriveText.NativeCanceled,true);
             return;
         }
         finally{complete=true;}
@@ -206,7 +206,7 @@ public partial class DriveCenter
                 card.Status.VolumeSerialNumber!=drive.VolumeSerialNumber || card.Status.Letter!=letter ||
                 card.Status.NativePreviousSha256!=prior?.Sha256 || card.Status.NativeDisk!=drive.NativeDisk ||
                 card.Status.NativeHistoryStartXid!=(continueHistory?prior!.Xid:null))
-                throw new IOException("可写盘的会话已变化。");
+                throw new IOException(DriveText.WritableChanged);
             Cards.UpdateLayout();
             (Cards.ItemContainerGenerator.ContainerFromItem(card) as FrameworkElement)?.BringIntoView();
             if(Everyday)
@@ -214,19 +214,19 @@ public partial class DriveCenter
                 if(closing || cancel.IsCancellationRequested)
                 {
                     closing=false;
-                    Say($"{letter}: 已创建。可从下方打开，完成后请点「卸载并保存」。");
+                    Say(DriveText.Created(letter));
                     return;
                 }
                 await RevealChecked(card.Status,cancel);
-                Say($"已请求打开 {letter}:。完成后请关闭文件，点「卸载并保存」。");
+                Say(DriveText.CreatedExplorer(letter));
                 return;
             }
-            Say($"{letter}: 已挂载。可在资源管理器中编辑普通文件。关闭文件并选择「卸载并保存」后生成 {Label(Path.GetFileName(path))}。");
+            Say(DriveText.ReadyForEdit(letter,Label(Path.GetFileName(path))));
         }
         catch(Exception e)
         {
             closing=false;
-            Say($"{letter}: 已创建，但未能确认打开。请刷新后核对磁盘。"+
+            Say(DriveText.RefreshCreated(letter)+
                 (e is OperationCanceledException?"":Display.Error(e)),true);
         }
     });

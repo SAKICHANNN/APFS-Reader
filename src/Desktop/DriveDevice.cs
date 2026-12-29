@@ -22,7 +22,7 @@ public partial class DriveCenter
             string.IsNullOrWhiteSpace(receipt.FileName) ||
             receipt.Pair is {} pair && (pair.VolumeId!=receipt.Volume || pair.Checkpoint!=receipt.Checkpoint ||
                 pair.WorkspaceSha256!=receipt.Sha256))
-            throw new IOException("收到的设备回执不完整，请核对来源。");
+            throw new IOException(DriveText.ReceiptIncomplete);
         DisplayReceipt(receipt);
     }
 
@@ -30,8 +30,8 @@ public partial class DriveCenter
     {
         if(ended is not {ReadOnly:false,SourceKind:"device",DeviceWorkspace:not null,WorkspaceName:{} file,
             WorkspaceSha256:{} digest,ActiveReads:0,OpenReadHandles:0,Errors:0})
-            throw new IOException("设备工作区已关闭，但没有可用的最终摘要。请保留原件。");
-        RememberDevice(new(ended.WorkspaceGeneration==0?"空工作区卸载":$"卸载 · {ended.WorkspaceGeneration:N0} 次提交",file,
+            throw new IOException(DriveText.WorkspaceDigestMissing);
+        RememberDevice(new(ended.WorkspaceGeneration==0?DriveText.EmptyWorkspace:DriveText.ClosedCommits(ended.WorkspaceGeneration),file,
             ended.VolumeId,ended.Checkpoint,digest,DeviceWorkspaceReceipt.Capture(ended)));
         closing=false; // Do not dismiss a just-issued final receipt on window close.
         return digest;
@@ -43,34 +43,34 @@ public partial class DriveCenter
         SavedKey.Clear();
         SavedHistory.Visibility=Visibility.Collapsed;
         ReceiptOwner.Text="";
-        CopySaved.Content="复制摘要";
-        CopyKey.Content="复制接续凭据";
-        KeyPurpose.Text="接续此版本时，还需这份凭据。";
-        System.Windows.Automation.AutomationProperties.SetName(SavedKey,"本次卸载的接续凭据");
+        CopySaved.Content=DriveText.CopyDigest;
+        CopyKey.Content=DriveText.CopyKey;
+        KeyPurpose.Text=DriveText.ContinuationHint;
+        System.Windows.Automation.AutomationProperties.SetName(SavedKey,DriveText.ContinuationKey);
         ExportDevice.Visibility=ExportReceipt.Visibility=Visibility.Collapsed;
         switch(HistoryRows.SelectedItem)
         {
             case DeviceReceipt device:
                 SavedDigest.Text=device.Sha256;
-                ReceiptOwner.Text=$"卷  {device.Volume:D}    ·    SHA-256";
+                ReceiptOwner.Text=DriveText.DeviceHash(device.Volume);
                 if(device.Pair is {} pair)
                 {
                     ExportDevice.Visibility=Visibility.Visible;
                     SavedKey.Text=pair.Encode();
-                    KeyPurpose.Text="继续编辑时，一条设备回执可代替两项摘要。";
-                    CopyKey.Content="复制设备回执";
-                    System.Windows.Automation.AutomationProperties.SetName(SavedKey,"本次卸载的设备回执");
+                    KeyPurpose.Text=DriveText.ReceiptNote;
+                    CopyKey.Content=DriveText.CopyDeviceReceipt;
+                    System.Windows.Automation.AutomationProperties.SetName(SavedKey,DriveText.SessionReceipt);
                     SavedHistory.Visibility=Visibility.Visible;
                 }
                 break;
             case ImageLog journal:
                 SavedDigest.Text=journal.Digest;
-                ReceiptOwner.Text=$"工作区 SHA-256    ·    底本 {Label(journal.Image)}    ·    卷 {journal.Volume:D}";
+                ReceiptOwner.Text=DriveText.JournalHash(Label(journal.Image),journal.Volume);
                 break;
             case Publication image:
                 SavedDigest.Text=image.Digest;
                 if(image.Receipt!=null)ExportReceipt.Visibility=Visibility.Visible;
-                ReceiptOwner.Text=image.WholeDisk?"完整磁盘镜像文件（.img）  ·  SHA-256":$"镜像卷  {image.Volume:D}    ·    SHA-256";
+                ReceiptOwner.Text=image.WholeDisk?DriveText.DiskHash:DriveText.VolumeHash(image.Volume);
                 if(image.Key!=null)
                 {
                     SavedKey.Text=image.Key;
@@ -91,8 +91,8 @@ public partial class DriveCenter
             _=>null
         };
         if(digest==null || digest!=SavedDigest.Text)return;
-        try{Clipboard.SetText(digest);CopySaved.Content="已复制";}
-        catch(System.Runtime.InteropServices.ExternalException){CopySaved.Content="重试复制";}
+        try{Clipboard.SetText(digest);CopySaved.Content=DriveText.Copied;}
+        catch(System.Runtime.InteropServices.ExternalException){CopySaved.Content=DriveText.CopyAgain;}
     }
 
     async void DeviceClick(object sender,RoutedEventArgs e)
@@ -106,7 +106,7 @@ public partial class DriveCenter
             if(dialog.ShowDialog()!=true || dialog.Request is not {} request)return;
             if(!ReferenceEquals(choice,Sources.SelectedItem) || request.Letter!=SelectedLetter() ||
                 !ReferenceEquals(request.Device,choice.Request.Device))
-                throw new IOException("所选设备或盘符已变化，请重新核对。");
+                throw new IOException(DriveText.DeviceChanged);
             await ConnectDeviceEdits(request,null);
         }
         catch(Exception error){Say(Display.Error(error),true);}
@@ -120,10 +120,10 @@ public partial class DriveCenter
             cancel.ThrowIfCancellationRequested();
             if(!ReferenceEquals(disk.Target,request.Device) || request.Letter is not char chosen ||
                 CheckDeviceEdit(disk,chosen)!=chosen || request.Workspace==null || request.PartitionIndex==null)
-                throw new IOException("选择已变化，请重新核对硬盘和本机文件。");
+                throw new IOException(DriveText.LocalSelectionChanged);
             EndHomeSelection();
         }
-        Say(disk==null?"正在准备设备工作区，原盘保持只读…":"正在核对硬盘和本机文件，原盘保持只读…");
+        Say(disk==null?DriveText.PrepareDevice:DriveText.CheckDevice);
         var owner=running;
         bool complete=false;
         var progress=new Progress<string>(message=>
@@ -145,7 +145,7 @@ public partial class DriveCenter
             if(row==null || !DriveController.SameConnection(status,row.Status) || row.Status.DeviceWorkspace==null || row.Status.DeviceWorkspace!=status.DeviceWorkspace ||
                 row.Status.HostPid!=status.HostPid || row.Status.Letter!=status.Letter ||
                 row.Status.VolumeSerialNumber!=status.VolumeSerialNumber)
-                throw new IOException("新盘符与已核对的设备工作区不符。");
+                throw new IOException(DriveText.DeviceMismatch);
             Cards.UpdateLayout();
             (Cards.ItemContainerGenerator.ContainerFromItem(row) as FrameworkElement)?.BringIntoView();
             if(disk!=null)
@@ -153,20 +153,20 @@ public partial class DriveCenter
                 if(closing || cancel.IsCancellationRequested)
                 {
                     closing=false;
-                    Say($"{status.Letter}: 已连接，未打开资源管理器。请从下方打开或安全卸载。");
+                    Say(DriveText.DeviceConnected(status.Letter));
                     return;
                 }
                 await RevealChecked(row.Status,cancel);
-                Say($"已请求打开 {status.Letter}:。改动只保存在电脑上。请在卸载后保存设备凭证。");
+                Say(DriveText.DeviceExplorer(status.Letter));
                 return;
             }
-            Say($"{status.Letter}: 已挂载设备工作区。改动只保存在 {Label(status.WorkspaceName!)}。"+
-                "请在卸载后另存设备凭证。");
+            Say(DriveText.DeviceWorkspaceOpen(status.Letter,Label(status.WorkspaceName!))+
+                DriveText.KeepDeviceReceipt);
         }
         catch(Exception error)
         {
             closing=false;
-            Say($"已收到 {status.Letter}: 连接确认，未能确认打开。请刷新后核对并保持硬盘连接。"+Display.Error(error),true);
+            Say(DriveText.DeviceRefresh(status.Letter)+Display.Error(error),true);
         }
     });
 }

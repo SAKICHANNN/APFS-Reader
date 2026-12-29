@@ -14,10 +14,11 @@ public partial class App:Application
             Shutdown(await Task.Run(()=>DriveController.RunWorkerAsync(e.Args)));
             return;
         }
-        if(DesktopWindows.Handles(e.Args))
+        var args=UiLanguage.Start(e.Args,System.Globalization.CultureInfo.CurrentUICulture);
+        if(DesktopWindows.Handles(args))
         {
             ShutdownMode=ShutdownMode.OnLastWindowClose;
-            new DesktopWindows(this,()=>new DriveCenter(),()=>new MainWindow()).Start(e.Args);
+            new DesktopWindows(this,()=>new DriveCenter(),()=>new MainWindow()).Start(args);
             return;
         }
         if(e.Args is ["--self-test"])
@@ -30,7 +31,7 @@ public partial class App:Application
         }
         var w=new MainWindow();
         MainWindow=w;
-        w.Loaded+=async (_,_)=>await w.InitializeAsync(e.Args);
+        w.Loaded+=async (_,_)=>await w.InitializeAsync(args);
         w.Show();
     }
 }

@@ -1,6 +1,20 @@
 APFS Reader for Windows
 =======================
 
+Drive manager language
+----------------------
+
+The drive manager starts in Simplified Chinese on a Chinese Windows
+desktop and English otherwise. To choose the language for one session,
+start the app with one of these commands.
+
+    .\APFSReader.exe --lang en
+    .\APFSReader.exe --lang zh
+
+You can add --drives to open the advanced view. The language choice
+does not change disk labels, filenames, saved receipts or system settings.
+The file browser, setup dialogs and some diagnostics still use Chinese.
+
 Start with the built-in demo
 ----------------------------
 
@@ -17,7 +31,7 @@ from the command line also starts without a device scan.
 
 To try File Explorer, open APFSReader.exe without arguments. Try demo
 (试用示例) on the home screen assigns a free drive letter and opens Explorer.
-The demo is read-only. Close files and unmount the demo (卸载) when finished.
+The demo is read-only. Close files and choose Disconnect safely when finished.
 Closing the manager alone leaves the drive running in the background.
 If the browser stays open, returning to the manager keeps its verified
 connections. Opening the same source from Home rechecks the current drive.

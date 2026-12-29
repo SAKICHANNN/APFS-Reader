@@ -23,7 +23,7 @@ Open an APFS volume as a Windows drive letter. Browse folders in File Explorer, 
 
 ## Try it without a disk
 
-This is a **source distribution** for x64 Windows. Command help is available in English and Simplified Chinese. The current desktop interface and some diagnostics are in Simplified Chinese. The [guide](docs/User-Guide.txt) includes shortcuts and the names of the main controls.
+This is a **source distribution** for x64 Windows. The drive manager and command help use English or Simplified Chinese based on your Windows display language. The file browser, setup dialogs and some diagnostics still use Chinese. See the [guide](docs/User-Guide.txt) for shortcuts and the names of key controls.
 
 1. Install [Git](https://git-scm.com/downloads/win), [Python 3.11 or newer](https://www.python.org/downloads/windows/), the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the x64 C++ tools and Windows SDK, and [WinFsp 2.x](https://github.com/winfsp/winfsp/releases) with its .NET interface.
 2. Open a regular PowerShell window in a local NTFS folder. Run the following commands. The first build downloads pinned decoder sources and restores the projects. It uses generated data and does not assign a drive letter.
@@ -52,7 +52,7 @@ $cli = ".\src\Cli\bin\Release\net10.0-windows\apfs.exe"
 .\src\Desktop\bin\Release\net10.0-windows\APFSReader.exe --demo
 ```
 
-To use a drive letter, start the same app without `--demo`. The home screen's **Try demo** (试用示例) opens a read-only drive in Explorer. Close your files and unmount it in APFS Reader when finished. Closing the manager window alone leaves the drive available.
+To use a drive letter, start the same app without `--demo`. Use `APFSReader.exe --lang en` for the English manager or `--lang zh` for Chinese. The home screen's **Try demo** (试用示例) opens a read-only drive in Explorer. Close your files and unmount it in APFS Reader when finished. Closing the manager window alone leaves the drive available.
 
 ## What can I open?
 

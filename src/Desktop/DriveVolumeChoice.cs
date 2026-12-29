@@ -9,22 +9,23 @@ namespace Apfs.Desktop;
 internal sealed record HomeVolume(int Index,string Title,string Summary,string? Reason,string? Button=null)
 {
     public bool Available=>Reason==null;
-    public string ButtonLabel=>Available?Button??"打开":"不可用";
-    public string Action=>Available?$"{ButtonLabel} {Title}，{Summary}":$"{Title}，{Reason}";
+    public string ButtonLabel=>Available?Button??DriveText.Open:DriveText.Unavailable;
+    public string Action=>Available?DriveText.SourceAction(ButtonLabel,Title,Summary):DriveText.VolumeAction(Title,Reason);
     public string Id=>"OpenVolume"+Index;
     internal static HomeVolume[] Describe(IReadOnlyList<ReadOnlyVolume> volumes)
     {
-        var names=volumes.Select(v=>DriveCenter.Label(v.Name).Trim() is {Length:>0} name?name:"未命名").ToArray();
+        var names=volumes.Select(v=>DriveCenter.Label(v.Name).Trim() is {Length:>0} name?name:DriveText.Untitled).ToArray();
         var duplicates=names.GroupBy(s=>s.Normalize(),StringComparer.OrdinalIgnoreCase).Where(g=>g.Count()>1)
             .Select(g=>g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         bool manyPartitions=volumes.Select(v=>v.Partition).Distinct().Skip(1).Any();
         return volumes.Select((v,i)=>
         {
-            string detail=v.Problem??$"{v.Files:N0} 个文件  ·  {v.Folders:N0} 个文件夹";
-            if(manyPartitions)detail+="  ·  分区 "+v.Partition;
+            var problem=DriveText.Restriction(v);
+            string detail=problem??DriveText.Counts(v.Files,v.Folders);
+            if(manyPartitions)detail+=DriveText.PartitionSuffix+v.Partition;
             if(duplicates.Contains(names[i].Normalize()))
-                detail+=$"  ·  同名卷 {i+1}（标识末 {v.Volume.ToString("N")[^8..]}）";
-            return new HomeVolume(i,names[i],detail,v.Problem);
+                detail+=DriveText.DuplicateName(i+1,v.Volume.ToString("N")[^8..]);
+            return new HomeVolume(i,names[i],detail,problem);
         }).ToArray();
     }
 }
@@ -39,7 +40,7 @@ public partial class DriveCenter
     {
         cancel.ThrowIfCancellationRequested();
         if(offers.Count==1)return Task.FromResult<int?>(0);
-        if(offers.Count<2)throw new IOException("未找到可打开的卷。请用「浏览与核对」查看。");
+        if(offers.Count<2)throw new IOException(DriveText.NoVolumes);
         return Dispatcher.InvokeAsync(()=>PresentVolumes(offers,cancel),
             DispatcherPriority.Normal,cancel).Task.Unwrap();
     }
@@ -51,7 +52,7 @@ public partial class DriveCenter
     {
         cancel.ThrowIfCancellationRequested();
         if(selection!=null || !Everyday || running==null || closing)
-            throw new IOException("窗口状态已变化。请重新选择硬盘。");
+            throw new IOException(DriveText.WindowChanged);
         var pending=new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
         selection=pending;
         try
@@ -62,15 +63,15 @@ public partial class DriveCenter
             Busy.Visibility=Visibility.Collapsed;
             Volumes.ScrollToTop();
             bool any=choices.Any(c=>c.Available);
-            VolumePrompt.Text=reusePrompt??(any?"这块磁盘分为几部分。请选择要查看的内容，原件保持只读。":
-                "这些卷暂时都无法打开。请查看下方说明，点「取消」返回。");
-            Say(reusePrompt!=null?"取消会保留当前连接。":any?"请按名称选择。取消后不会打开新的盘符。":"没有可打开的卷。",!any);
+            VolumePrompt.Text=reusePrompt??(any?DriveText.PickVolume:
+                DriveText.VolumeBlocked);
+            Say(reusePrompt!=null?DriveText.CancelNote:any?DriveText.VolumeNote:DriveText.NoEligible,!any);
             Cancel.Focus();
             int? selected=await pending.Task.WaitAsync(cancel);
             cancel.ThrowIfCancellationRequested();
             if(selected is not int index || (uint)index>=(uint)choices.Length || !choices[index].Available)
-                throw new IOException("还未确认要打开的卷，请重新选择。");
-            Say(reusePrompt==null?"正在读取所选内容…":"正在重新核对盘符…");
+                throw new IOException(DriveText.ConfirmSelection);
+            Say(reusePrompt==null?DriveText.ReadingVolume:DriveText.RecheckLetters);
             return index;
         }
         finally

@@ -27,37 +27,37 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     public string Letter=>Status.Letter+":";
     public string Volume=>DriveCenter.Label(Status.VolumeName);
     bool Native=>Status.NativeTargetName!=null;
-    public string DetailsTitle=>home?"详细信息":"卷信息与读取统计";
-    public string Mode=>home?(Status.ReadOnly?"只读":Native?"可编辑":"改动保存在本机"):Status.ReadOnly?"只读":Status.NativeHistoryStartXid!=null?"接续原卷":Status.NativePreviousSha256!=null?"继续编辑":Native?"可写新卷":Status.DeviceWorkspace!=null?"原盘只读 · 本地编辑":"本地改动";
-    public string Details=>home?(Native?$"剩余空间 {Display.Size(Status.NativeFreeBytes??0)}":
-        (Status.SourceKind=="demo"?"示例盘":Status.SourceKind=="device"?
-            DriveCenter.Label(string.IsNullOrWhiteSpace(hardware)?"Mac 硬盘":hardware):DriveCenter.Label(Status.SourceName))+"  ·  "+Display.Size(Status.Capacity)):Native?$"可用 {Display.Size(Status.NativeFreeBytes??0)} / {Display.Size(Status.NativeCapacityBytes??0)}"+
-        $"  ·  检查点 {Status.NativeXid}":DriveCenter.Label(Status.SourceName)+"  ·  "+
-        (Status.Snapshot is {} sx?"快照 "+sx:"版本 "+Status.VolumeXid)+"  ·  "+Display.Size(Status.Capacity);
+    public string DetailsTitle=>home?DriveText.Details:DriveText.ReadStatistics;
+    public string Mode=>home?(Status.ReadOnly?DriveText.ReadOnly:Native?DriveText.Editable:DriveText.LocalMode):Status.ReadOnly?DriveText.ReadOnly:Status.NativeHistoryStartXid!=null?DriveText.ContinueVolume:Status.NativePreviousSha256!=null?DriveText.Continue:Native?DriveText.NewVolume:Status.DeviceWorkspace!=null?DriveText.LocalReadOnly:DriveText.LocalChanges;
+    public string Details=>home?(Native?DriveText.FreeSpace(Display.Size(Status.NativeFreeBytes??0)):
+        (Status.SourceKind=="demo"?DriveText.DemoName:Status.SourceKind=="device"?
+            DriveCenter.Label(string.IsNullOrWhiteSpace(hardware)?DriveText.MacDisk:hardware):DriveCenter.Label(DriveText.Source(Status)))+"  ·  "+Display.Size(Status.Capacity)):Native?DriveText.FreeOf(Display.Size(Status.NativeFreeBytes??0),Display.Size(Status.NativeCapacityBytes??0))+
+        DriveText.CheckpointSuffix(Status.NativeXid):DriveCenter.Label(DriveText.Source(Status))+"  ·  "+
+        (Status.Snapshot is {} sx?DriveText.SnapshotPrefix+sx:DriveText.VersionPrefix+Status.VolumeXid)+"  ·  "+Display.Size(Status.Capacity);
     public string Activity=>home?(Status.OpenReadHandles+Status.ActiveReads>0?
-        "正在使用。卸载前请关闭文件，等待复制完成。":ReviewHint(Status)!=""?
-        "卸载前请等复制结束，再关闭文件。":Status.ReadOnly?"可以查看和复制文件，原盘不会改变。":
-        Native?"关闭文件后点「卸载并保存」。":"原盘保持只读，编辑的内容只在这台电脑上可见。"):(Status.OpenReadHandles+Status.ActiveReads>0?
-        $"使用中，{Status.OpenReadHandles} 个文件句柄，{Status.ActiveReads} 个读取请求":
-        Status.LastReadAgo.HasValue?"当前未见读取请求":"尚未收到文件读取请求")+
-        $"   ·   已读取 {Display.Size(Status.BytesRead)}"+(Status.ResourceStreams?"   ·   含资源分支":"");
+        DriveText.InUseHint:ReviewHint(Status)!=""?
+        DriveText.CloseFilesHint:Status.ReadOnly?DriveText.ReadOnlyHint:
+        Native?DriveText.FinishHint:DriveText.LocalHint):(Status.OpenReadHandles+Status.ActiveReads>0?
+        DriveText.CurrentRequests(Status.OpenReadHandles,Status.ActiveReads):
+        Status.LastReadAgo.HasValue?DriveText.Idle:DriveText.NoReads)+
+        DriveText.BytesRead(Display.Size(Status.BytesRead))+(Status.ResourceStreams?DriveText.ResourcesSuffix:"");
     public Visibility ShowLocal=>Status.ReadOnly?Visibility.Collapsed:Visibility.Visible;
     public Visibility ShowSave=>NativeImages.CanDetachAndSave(Status)?Visibility.Visible:Visibility.Collapsed;
     public string SaveId=>"Save-"+Session;
-    public string SaveAction=>$"卸载 {Letter} 并另存为 APFS 镜像";
+    public string SaveAction=>DriveText.SaveOnDisconnect(Letter);
     string NativeState=>Status.NativeGeneration==Status.WorkspaceGeneration?
-        $"已核对第 {Status.NativeGeneration:N0} 次提交":"有新改动，下次刷新文件或卸载时写入";
-    public string LocalState=>Status.ReadOnly?"":home?(Native?$"将保存为 {DriveCenter.Label(Status.NativeTargetName!)}":
-        $"请保留原件和本机的 {DriveCenter.Label(Status.WorkspaceName??"")}"):Native?
-        $"{NativeState}   ·   卸载后生成 {DriveCenter.Label(Status.NativeTargetName!)}":
+        DriveText.VerifiedCommit(Status.NativeGeneration):DriveText.PendingChanges;
+    public string LocalState=>Status.ReadOnly?"":home?(Native?DriveText.SaveTo(DriveCenter.Label(Status.NativeTargetName!)):
+        DriveText.KeepLocal(DriveCenter.Label(Status.WorkspaceName??""))):Native?
+        DriveText.FinalizeFile(NativeState,DriveCenter.Label(Status.NativeTargetName!)):
         $"{DriveCenter.Label(Status.WorkspaceName??"")}   ·   "+
-        $"第 {Status.WorkspaceGeneration:N0} 次提交   ·   本地文件 {Display.Size(Status.WorkspaceBytes)}";
+        DriveText.LocalCommit(Status.WorkspaceGeneration,Display.Size(Status.WorkspaceBytes));
     // Counters describe requests to this connection, never a count of affected files.
     // A preview can fail even when a later independent copy succeeds.
     internal static string ReviewHint(DriveStatus status)
     {
-        if(status.Errors>0)return "处理文件时遇到异常。请保留原件，核对已复制的文件。";
-        return status.DeniedDataRequests>0?"有内容未能读取，可能来自预览或复制。请保留原件，核对副本。":"";
+        if(status.Errors>0)return DriveText.OperationsFailed;
+        return status.DeniedDataRequests>0?DriveText.ReadFailed:"";
     }
     public string Warning
     {
@@ -70,23 +70,23 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     }
     public Visibility ShowWarning=>string.IsNullOrWhiteSpace(Warning)?Visibility.Collapsed:Visibility.Visible;
     public string Technical=>string.Join('\n',
-        Native?$"{(Status.NativeHistoryStartXid!=null?"沿用卷标识":"新卷标识")}  {Status.NativeVolumeId:D}    成品容量 {Display.Size(Status.Capacity)}":
-            $"卷标识  {Status.VolumeId:D}",
-        Native?$"底本  {DriveCenter.Label(Status.SourceName)}\n工作区  {DriveCenter.Label(Status.WorkspaceName!)}"+
-            $"\n本地提交 {Status.WorkspaceGeneration:N0} 次    APFS 已核对至第 {Status.NativeGeneration:N0} 次提交":
-            (Status.DeviceWorkspace is {} device?$"GPT 分区 {device.PartitionNumber}    {device.PartitionId:D}\n"+
-                $"索引 SHA-256  {device.IndexSha256}\n":$"分区 {Status.Partition}    ")+
-            $"检查点 {Status.Checkpoint}    卷版本 {Status.VolumeXid}"+
-            (Status.FreeBytes is long n?$"    容器可用 {Display.Size(n)}":""),
-        $"读取 {Status.Reads:N0} 次    数据请求被拒 {Status.DeniedDataRequests:N0} 次    异常 {Status.Errors:N0} 次",
-        $"开始于 {Status.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}    后台进程 {Status.HostPid}",
-        $"挂载会话  {Status.SessionId:D}"+(Status.ReadOnly?"":
-            $"\n应用写入 {Display.Size(Status.BytesWritten)}    工作区可用 {Display.Size(Status.WorkspaceFreeBytes??0)}    "+
-            (Status.DeviceWorkspace==null?"原始镜像保持只读":"原 APFS 分区保持只读")),
-        "统计仅涵盖送达此盘符的请求，Windows 缓存可能直接返回数据。");
-    public string OpenAction=>$"在资源管理器中打开 {Letter}";
+        Native?DriveText.ImageSummary((Status.NativeHistoryStartXid!=null?DriveText.RetainedId:DriveText.NewId),Status.NativeVolumeId,Display.Size(Status.Capacity)):
+            DriveText.VolumeId(Status.VolumeId),
+        Native?DriveText.BaseWorkspace(DriveCenter.Label(DriveText.Source(Status)),DriveCenter.Label(Status.WorkspaceName!))+
+            DriveText.WorkspaceProgress(Status.WorkspaceGeneration,Status.NativeGeneration):
+            (Status.DeviceWorkspace is {} device?DriveText.DevicePartition(device.PartitionNumber,device.PartitionId)+
+                DriveText.IndexHash(device.IndexSha256):DriveText.PartitionNumber(Status.Partition))+
+            DriveText.VersionSummary(Status.Checkpoint,Status.VolumeXid)+
+            (Status.FreeBytes is long n?DriveText.ContainerSpace(Display.Size(n)):""),
+        DriveText.Requests(Status.Reads,Status.DeniedDataRequests,Status.Errors),
+        DriveText.Startup(Status.StartedUtc.ToLocalTime(),Status.HostPid),
+        DriveText.Session(Status.SessionId)+(Status.ReadOnly?"":
+            DriveText.WorkspaceBytes(Display.Size(Status.BytesWritten),Display.Size(Status.WorkspaceFreeBytes??0))+
+            (Status.DeviceWorkspace==null?DriveText.ImageReadOnly:DriveText.PartitionReadOnly)),
+        DriveText.CacheNote);
+    public string OpenAction=>DriveText.OpenLetter(Letter);
     public string Session=>Status.SessionId.ToString("D");
-    public string StopLabel=>Native?"卸载并保存":home?"安全卸载":"卸载";
+    public string StopLabel=>Native?DriveText.DisconnectSave:home?DriveText.DisconnectSafely:DriveText.Disconnect;
     public string StopAction=>$"{StopLabel} {Letter}";
 }
 
@@ -121,7 +121,7 @@ public partial class DriveCenter:Window
         Sources.ItemsSource=choices;
         if(current!=null)choices.Add(current);
         if(current?.Request.Demo!=true || current.Request.Checkpoint!=null)
-            choices.Add(new("内置示例卷","不需要连接硬盘。可用示例试读文件、复制文件和卸载盘符。",new(){Demo=true}));
+            choices.Add(new(DriveText.DemoTitle,DriveText.DemoDescription,new(){Demo=true}));
         Streams.IsChecked=resources;
         Sources.SelectedIndex=0;
         RefreshLetters(prefer);
@@ -131,10 +131,10 @@ public partial class DriveCenter:Window
     {
         var request=DriveRequest.FromSession(session);
         var catalog=session.Catalog!;
-        string from=request.Device!=null?"磁盘分区":request.Demo?"内置示例":"已打开的镜像";
-        string name=$"当前卷  ·  {Label(catalog.Volume.Name)}  ·  版本 {catalog.Volume.Xid}";
-        string hint=request.Demo?"内置示例，无需连接硬盘。挂载的是当前选定的版本。":
-            from+"   "+Label(session.Location)+(request.Device!=null?"   后台进程需要单独确认 Windows 只读访问。":"");
+        string from=request.Device!=null?DriveText.DiskPartition:request.Demo?DriveText.DemoShort:DriveText.OpenImageLabel;
+        string name=DriveText.CurrentVolume(Label(catalog.Volume.Name),catalog.Volume.Xid);
+        string hint=request.Demo?DriveText.DemoVersion:
+            from+"   "+Label(session.Location)+(request.Device!=null?DriveText.ReadConsent:"");
         bool review=catalog.NeedsAttention || catalog.Stats.PathsToReview>0;
         var choice=new DriveChoice(name,hint,request,Display.Risk(catalog,false),review);
         if(request.Device is not {} target || review || request.Snapshot!=null)return choice;
@@ -143,8 +143,8 @@ public partial class DriveCenter:Window
     }
 
     internal static DriveChoice Physical(Target target)=>new(
-        $"{Label(target.ToString())}  ·  {Display.Size(target.Size)}",
-        $"分区 {target.PartitionId:D}。启动时需要在 Windows 中确认只读访问。",new(){Device=target});
+        $"{Label(DriveText.DiskName(target))}  ·  {Display.Size(target.Size)}",
+        DriveText.PartitionConsent(target.PartitionId),new(){Device=target});
 
     async void Initialize(object sender,RoutedEventArgs e)=>await Reload();
     async void RefreshClick(object sender,RoutedEventArgs e)=>await Reload();
@@ -187,7 +187,7 @@ public partial class DriveCenter:Window
     {
         ClearRecovery();
         logPath=null;createLog=false;
-        LogName.Text="请选择改动文件";
+        LogName.Text=DriveText.SelectWorkspace;
         LogName.ToolTip=null;
         LogActions.Visibility=Visibility.Collapsed;
     }
@@ -201,7 +201,7 @@ public partial class DriveCenter:Window
         bool required=(Sources.SelectedItem as DriveChoice)?.Request.CheckSpace==true;
         ReviewSpace.IsChecked=required || edit;
         ReviewSpace.IsEnabled=!required && !edit;
-        Connect.Content=edit?"挂载工作区":"只读挂载";
+        Connect.Content=edit?DriveText.SelectExisting:DriveText.ReadOnlyMount;
         UpdateAction();
         if(edit)LocalSetup.BringIntoView();
     }
@@ -213,10 +213,10 @@ public partial class DriveCenter:Window
             bool create=sender==NewLog;
             FileDialog picker=create?new SaveFileDialog
             {
-                Title="新建本机工作区，已有文件不会被覆盖",CreateTestFile=false,CreatePrompt=false,OverwritePrompt=false,
-                FileName="APFS 本地改动.apfswork",AddExtension=true,DefaultExt=".apfswork"
-            }:new OpenFileDialog{Title="选择与此镜像匹配的工作区",CheckFileExists=true,Multiselect=false};
-            picker.Filter="本地改动文件|*.apfswork";
+                Title=DriveText.CreateNote,CreateTestFile=false,CreatePrompt=false,OverwritePrompt=false,
+                FileName=DriveText.DefaultWorkspace,AddExtension=true,DefaultExt=".apfswork"
+            }:new OpenFileDialog{Title=DriveText.WorkspaceQuestion,CheckFileExists=true,Multiselect=false};
+            picker.Filter=DriveText.WorkspaceFilter;
             picker.AddToRecent=false;
             picker.DereferenceLinks=false;
             if(picker.ShowDialog(this)==true)SelectLog(picker.FileName,create);
@@ -226,12 +226,12 @@ public partial class DriveCenter:Window
     internal void SelectLog(string path,bool create)
     {
         if(LocalChanges.IsChecked!=true || Sources.SelectedItem is not DriveChoice owner || owner.Review ||
-            owner.Request.Device!=null || owner.Request.Snapshot!=null)throw new InvalidOperationException("请先选择可编辑的来源。");
+            owner.Request.Device!=null || owner.Request.Snapshot!=null)throw new InvalidOperationException(DriveText.EditingUnsupported);
         if(!Path.IsPathFullyQualified(path) || !path.EndsWith(".apfswork",StringComparison.OrdinalIgnoreCase))
-            throw new IOException("请选择本机的 .apfswork 文件。");
+            throw new IOException(DriveText.ChooseLocal);
         ClearRecovery();
         logPath=path;createLog=create;
-        LogName.Text=(create?"新建  ·  ":"打开  ·  ")+Label(Path.GetFileName(path));
+        LogName.Text=(create?DriveText.NewPrefix:DriveText.OpenPrefix)+Label(Path.GetFileName(path));
         LogName.ToolTip=Label(path);
         LogActions.Visibility=create?Visibility.Collapsed:Visibility.Visible;
         RefreshImageAction();
@@ -248,10 +248,10 @@ public partial class DriveCenter:Window
             {
                 var picker=new SaveFileDialog
                 {
-                    Title=recover?"为恢复副本选择新位置，下一步预览恢复范围":"另存当前改动，不覆盖已有文件",
+                    Title=recover?DriveText.RecoverTo:DriveText.CompactTo,
                     CreateTestFile=false,CreatePrompt=false,OverwritePrompt=false,
-                    FileName=recover?"恢复副本.apfswork":Path.GetFileNameWithoutExtension(logPath)+" · 当前版.apfswork",
-                    AddExtension=true,DefaultExt=".apfswork",Filter="本地改动文件|*.apfswork",
+                    FileName=recover?DriveText.RecoveryName:Path.GetFileNameWithoutExtension(logPath)+DriveText.CurrentSuffix,
+                    AddExtension=true,DefaultExt=".apfswork",Filter=DriveText.WorkspaceFilter,
                     AddToRecent=false,DereferenceLinks=false
                 };
                 if(picker.ShowDialog(this)!=true)return;
@@ -266,8 +266,8 @@ public partial class DriveCenter:Window
     internal Task MaintainSelected(string? destination)=>Run(async cancel=>
     {
         if(Sources.SelectedItem is not DriveChoice selected || selected.Review || LocalChanges.IsChecked!=true ||
-            createLog || logPath is not string file)throw new IOException("请先选择已有的本地工作区。");
-        Say("正在核对原镜像和工作区…");
+            createLog || logPath is not string file)throw new IOException(DriveText.SelectExistingFirst);
+        Say(DriveText.CheckingWorkspace);
         var owner=running;
         var progress=new Progress<ScanProgress>(p=>
         {
@@ -281,33 +281,33 @@ public partial class DriveCenter:Window
                 measureDigest:pair!=null),cancel);
             if(pair?.Expected is {} trusted &&
                 !trusted.Equals(result.WorkspaceSha256,StringComparison.OrdinalIgnoreCase))
-                throw new IOException("工作区与本窗口保存的卸载摘要不符，可能换用了旧日志。请保留文件并核对来源。");
+                throw new IOException(DriveText.ReceiptMismatch);
             string note=destination!=null && result.TargetBytes is long size?
-                $"已核验另存文件 {Label(Path.GetFileName(destination))}，{Display.Size(size)}。选中的仍是原工作区。":
-                result.Generation==0?"工作区尚无改动。":
-                $"工作区 {Display.Size(result.SourceBytes)}。压实后预计 {Display.Size(result.PackedBytes)}。";
+                DriveText.WorkspaceVerified(Label(Path.GetFileName(destination)),Display.Size(size)):
+                result.Generation==0?DriveText.NoSavedChanges:
+                DriveText.CompactedSize(Display.Size(result.SourceBytes),Display.Size(result.PackedBytes));
             if(result.WorkspaceSha256!=null)
-                note+=pair?.Expected==null?"本次测量不能排除旧副本。":"与本窗口的卸载摘要相符。";
-            Say($"第 {result.Generation:N0} 次提交，{result.Blocks:N0} 个数据块核对通过。{note}"+
-                (result.WorkspaceSha256==null?"":$"\n当前工作区 SHA-256  {result.WorkspaceSha256}"));
+                note+=pair?.Expected==null?DriveText.OlderCopy:DriveText.MatchesReceipt;
+            Say(DriveText.CommitChecked(result.Generation,result.Blocks,note)+
+                (result.WorkspaceSha256==null?"":DriveText.WorkspaceHash(result.WorkspaceSha256)));
             OfferDigest(result.WorkspaceSha256);
         }
         catch(OperationCanceledException) when(destination!=null)
         {
-            Say("已取消。请保留原工作区。若已生成另存文件，请勿使用未核验的副本。",true);
+            Say(DriveText.VerifyCanceled,true);
         }
     });
     void UpdateAction()
     {
-        LetterHint.Text=unavailableLetter is {} missing?$"原选盘符 {missing}: 暂不可用。请重新选择空闲盘符。":"";
+        LetterHint.Text=unavailableLetter is {} missing?DriveText.PreviousLetter(missing):"";
         LetterHint.Visibility=unavailableLetter==null?Visibility.Collapsed:Visibility.Visible;
         CreateNative.IsEnabled=running==null && MountRuntime.Version!=null && SelectedLetter()!=null;
         ContinueNative.IsEnabled=CreateNative.IsEnabled && pendingRecovery==null;
         Connect.IsEnabled=pendingRecovery==null && SelectedLetter()!=null && Sources.SelectedItem is DriveChoice selected &&
             (!selected.Review || AllowRisk.IsChecked==true) && MountRuntime.Version!=null &&
             (LocalChanges.IsChecked!=true || logPath!=null);
-        Connect.ToolTip=pendingRecovery!=null?"请先确认或取消恢复预览。":MountRuntime.Version==null?"缺少 WinFsp x64 或 .NET 组件。":SelectedLetter()==null?
-            (Letters.Items.Count==0?"当前没有空闲盘符。":"请重新选择空闲盘符。"):"创建独立的 Windows 盘符。关闭此窗口不会卸载。";
+        Connect.ToolTip=pendingRecovery!=null?DriveText.ReviewRecovery:MountRuntime.Version==null?DriveText.WinFspMissing:SelectedLetter()==null?
+            (Letters.Items.Count==0?DriveText.LettersExhausted:DriveText.SelectLetter):DriveText.MountHint;
     }
     void DriveContrast(bool high)
     {
@@ -392,7 +392,7 @@ public partial class DriveCenter:Window
         timer.Tick+=Tick;
         timer.Start();
         try{await work(current.Token);}
-        catch(OperationCanceledException){Say(Everyday?"已取消。可以刷新查看连接状态。":"操作已取消。可按 F5 刷新挂载状态。");}
+        catch(OperationCanceledException){Say(Everyday?DriveText.ActionCanceled:DriveText.RefreshAfterCancel);}
         catch(Exception ex)
         {
             // Closing the manager must not hide a device or release warning.
@@ -415,16 +415,16 @@ public partial class DriveCenter:Window
 
     internal Task Reload()=>Run(async cancel=>
     {
-        Say(Everyday?"正在检查已打开的磁盘…":"正在核实后台盘符…");
+        Say(Everyday?DriveText.CheckingDrives:DriveText.CheckingWorkers);
         await Populate(cancel);
-        if(MountRuntime.Version==null)Say("缺少 WinFsp。请先安装包含 .NET 组件的 WinFsp x64。",true);
-        else if(savingCount>0 && savingCount==unverified.Count)Say("请保持盘符连接。保存完成后按 F5 刷新，再执行卸载。");
-        else if(unverified.Count>0)Say("部分盘符未能核实。请稍后按 F5 刷新，已核实的盘符仍可管理。",true);
+        if(MountRuntime.Version==null)Say(DriveText.WinFspInstall,true);
+        else if(savingCount>0 && savingCount==unverified.Count)Say(DriveText.SavingHint);
+        else if(unverified.Count>0)Say(DriveText.RetryUnverified,true);
         else if(Cards.Items.Cast<DriveCard>().Any(c=>DriveCard.ReviewHint(c.Status)!=""))
-            Say(Everyday && ExploreFiles.IsVisible?"需要重新复制重要文件时，点「浏览与核对」，使用校验复制。":
-                "请保留原件，核对副本后再清理。",true);
-        else if(Letters.Items.Count==0)Say("没有空闲盘符。可以先卸载不再使用的盘符。",true);
-        else Say(Everyday?"准备就绪。":"用 F5 更新盘符和读取统计。卸载前请结束复制并关闭文件。");
+            Say(Everyday && ExploreFiles.IsVisible?DriveText.VerifiedCopyNote:
+                DriveText.KeepOriginals,true);
+        else if(Letters.Items.Count==0)Say(DriveText.FreeLetterNeeded,true);
+        else Say(Everyday?DriveText.Ready:DriveText.ActivityHint);
     });
 
     async Task Populate(CancellationToken cancel)
@@ -439,21 +439,21 @@ public partial class DriveCenter:Window
         unverified.UnionWith(issues.Select(s=>s.Letter));
         var saving=issues.Where(s=>s.Saving).Select(s=>s.Letter).Distinct().Order().ToArray();
         savingCount=saving.Length;
-        static string Names(IEnumerable<char> values)=>string.Join("、",values.Select(c=>c+":"));
+        static string Names(IEnumerable<char> values)=>string.Join(UiLanguage.English?", ":"、",values.Select(c=>c+":"));
         var messages=new List<string>();
-        if(savingCount>0)messages.Add(Names(saving)+(Everyday?" 正在保存文件。请勿断开。":" 正在保存并复核 APFS 检查点。请勿断开。"));
-        if(unverified.Count>savingCount)messages.Add(Names(unverified.Except(saving).Order())+" 暂时无法核实，可能仍在使用。");
+        if(savingCount>0)messages.Add(Names(saving)+(Everyday?DriveText.SavingSuffix:DriveText.CheckpointSavingSuffix));
+        if(unverified.Count>savingCount)messages.Add(Names(unverified.Except(saving).Order())+DriveText.UnknownStateSuffix);
         InventoryWarning.Text=string.Join(" ",messages);
         InventoryWarning.Visibility=issues.Count==0?Visibility.Collapsed:Visibility.Visible;
         RenderCards(volumes);
         foreach(var id in homeSessions.Keys.Where(id=>!unverified.Contains(homeSessions[id].Expected.Letter) &&
             volumes.All(v=>v.SessionId!=id)).ToArray())homeSessions.Remove(id);
-        RefreshStamp.Text=$"更新于 {DateTime.Now:HH:mm:ss}";
+        RefreshStamp.Text=DriveText.Updated(DateTime.Now);
     }
 
     async void DetectClick(object sender,RoutedEventArgs e)=>await Run(async cancel=>
     {
-        Say("正在查找 APFS 分区…");
+        Say(DriveText.FindingPartitions);
         foreach(var old in choices.Where(i=>i.Request.Device!=null).ToArray())choices.Remove(old);
         if(Sources.SelectedIndex<0)Sources.SelectedIndex=0;
         var scan=await Task.Run(()=>Discovery.Inspect(cancel),cancel);
@@ -461,9 +461,9 @@ public partial class DriveCenter:Window
         foreach(var item in eligible)choices.Add(item);
         if(eligible.Length>0)Sources.SelectedItem=eligible[0];
         int omitted=scan.Targets.Count+scan.Skipped.Count-eligible.Length;
-        Say($"可选 APFS 分区 {eligible.Length} 个。"+
-            (omitted>0?$"另有 {omitted} 个分区无法安全地在后台挂载，请在设备概览中核查。":"")+
-            (eligible.Length>1?"请先从列表中选定目标分区。":""),eligible.Length==0 || omitted!=0);
+        Say(DriveText.FoundPartitions(eligible.Length)+
+            (omitted>0?DriveText.SkippedPartitions(omitted):"")+
+            (eligible.Length>1?DriveText.SelectPartition:""),eligible.Length==0 || omitted!=0);
     });
 
     void PickClick(object sender,RoutedEventArgs e)
@@ -479,10 +479,10 @@ public partial class DriveCenter:Window
     internal void AddImage(string file)
     {
         ShowHome(false);
-        var choice=new DriveChoice("镜像  ·  "+Label(Path.GetFileName(file)),Label(file),new(){Images=[file]});
+        var choice=new DriveChoice(DriveText.ImagePrefix+Label(Path.GetFileName(file)),Label(file),new(){Images=[file]});
         choices.Add(choice);
         Sources.SelectedItem=choice;
-        Say("多分区或多卷镜像请在文件浏览窗口打开。选好卷后，再点「盘符管理」。");
+        Say(DriveText.MultipleVolumes);
     }
 
     async void ConnectClick(object sender,RoutedEventArgs e)=>await ConnectSelected();
@@ -492,27 +492,27 @@ public partial class DriveCenter:Window
         if(pendingRecovery!=null || Sources.SelectedItem is not DriveChoice selected || SelectedLetter() is not char c ||
             selected.Review && AllowRisk.IsChecked!=true)return;
         bool edit=LocalChanges.IsChecked==true;
-        if(edit && (logPath==null || selected.Review))throw new IOException("请先选择本机工作区。");
+        if(edit && (logPath==null || selected.Review))throw new IOException(DriveText.SelectLocal);
         var request=selected.Request with {ResourceStreams=Streams.IsChecked==true,CheckSpace=ReviewSpace.IsChecked==true,
             Workspace=edit?logPath:null,CreateWorkspace=edit && createLog,
             Letter=c,AllowPartial=selected.Review && AllowRisk.IsChecked==true};
-        Say($"正在准备 {c}: …");
+        Say(DriveText.PreparingDrive(c));
         var owner=running;
         var progress=new Progress<string>(p=>{if(owner==running && !cancel.IsCancellationRequested)Say(p);});
         var drive=await Task.Run(()=>DriveController.StartAsync(request,cancel,progress),cancel);
-        string outcome=drive.ReadOnly?$"{drive.Letter}: 已挂载。关闭窗口后仍可用。":
-            $"{drive.Letter}: 已挂载本地工作区，编辑只保存在 {Label(drive.WorkspaceName??"")}。";
+        string outcome=drive.ReadOnly?DriveText.Connected(drive.Letter):
+            DriveText.WorkspaceConnected(drive.Letter,Label(drive.WorkspaceName??""));
         if(edit){SelectLog(logPath!,false);StartedImage(drive);}
         try
         {
             await Populate(CancellationToken.None);
             if(Cards.Items.OfType<DriveCard>().FirstOrDefault(x=>x.Status.SessionId==drive.SessionId) is not {} card)
-                throw new IOException("无法再次确认该会话。");
+                throw new IOException(DriveText.SessionUnconfirmed);
             Cards.UpdateLayout();
             (Cards.ItemContainerGenerator.ContainerFromItem(card) as FrameworkElement)?.BringIntoView();
             Say(outcome);
         }
-        catch(Exception ex){Say($"已收到 {drive.Letter}: 的挂载确认，列表更新失败。"+Display.Error(ex),true);}
+        catch(Exception ex){Say(DriveText.ConnectedRefreshFailed(drive.Letter)+Display.Error(ex),true);}
     });
 
     async void BrowseClick(object sender,RoutedEventArgs e)
@@ -526,7 +526,7 @@ public partial class DriveCenter:Window
     }
     internal Task Detach(DriveStatus drive)=>Run(async _=>
     {
-        Say($"正在检查 {drive.Letter}: 的文件占用情况…");
+        Say(DriveText.CheckingOpenFiles(drive.Letter));
         var ended=await DriveController.DetachAsync(drive);
         bool captured=RememberFinal(ended);
         bool measured=NativeImages.HasImageWorkspaceReceipt(ended);
@@ -536,36 +536,36 @@ public partial class DriveCenter:Window
             RememberPublication(ended);
             RememberNative(ended);
         }
-        string message=$"{drive.Letter}: 已卸载。"+(drive.SourceKind=="device"?"拔线前请从 Windows 安全移除设备。":"");
+        string message=DriveText.Disconnected(drive.Letter)+(drive.SourceKind=="device"?DriveText.EjectHint:"");
         if(ended.NativeTargetName is {} target)
-            message+=$"已生成 {Label(target)}，检查点 {ended.NativeXid}。"+
-                (ended.NativeHistoryStartXid!=null?"请勿同时挂载新旧镜像。":"请保留底本和工作区。")+
-                (ended.NativeHistoryKey!=null?"请展开「保存回执」并另存接续凭据。":"")+
-                (ended.NativeDiskSha256 is {} whole?$"\n整份 .img 文件 SHA-256  {whole}":$"\nSHA-256  {ended.NativeSha256}");
+            message+=DriveText.SavedCheckpoint(Label(target),ended.NativeXid)+
+                (ended.NativeHistoryStartXid!=null?DriveText.NeverMountBoth:DriveText.KeepBaseAndLog)+
+                (ended.NativeHistoryKey!=null?DriveText.SaveKey:"")+
+                (ended.NativeDiskSha256 is {} whole?DriveText.ImageHash(whole):$"\nSHA-256  {ended.NativeSha256}");
         else if(ended.DeviceWorkspace!=null)
         {
             string sha=RecordDeviceEnd(ended);
-            message+=$"已核对工作区。请展开「保存回执」并保存设备凭证，或单独保留索引和工作区摘要。\nSHA-256  {sha}";
+            message+=DriveText.DeviceWorkspaceVerified(sha);
         }
-        else if(measured)message+=(captured?"已记录本次工作区摘要。":"请单独保存工作区摘要。")+
-            $"\n工作区 SHA-256  {ended.WorkspaceSha256}";
+        else if(measured)message+=(captured?DriveText.RecordedHash:DriveText.SeparateHash)+
+            DriveText.JournalDigest(ended.WorkspaceSha256);
         if(Everyday)
         {
             EndHomeSelection();
             if(ended.NativeTargetName is {} saved && ended.NativeSha256!=null)
             {
-                message=$"{drive.Letter}: 已保存为 {Label(saved)} 并卸载。请保留原件和改动文件。"+
-                    (ended.NativeHistoryStartXid!=null?"请勿同时打开新旧版本。":"")+
-                    (ended.NativeXid>=2?"下次要继续编辑，请先点「保存编辑凭证」。":"可以用「打开镜像」查看磁盘文件。");
+                message=DriveText.ImageSaved(drive.Letter,Label(saved))+
+                    (ended.NativeHistoryStartXid!=null?DriveText.OpenOneVersion:"")+
+                    (ended.NativeXid>=2?DriveText.SaveBeforeEditing:DriveText.OpenImageNote);
             }
             else if(ended.DeviceWorkspace!=null)
-                message=$"{drive.Letter}: 已卸载。改动留在本机，请点「保存设备凭证」。拔线前请从 Windows 安全移除硬盘。";
+                message=DriveText.DeviceEditsSaved(drive.Letter);
             else if(measured)
-                message=$"{drive.Letter}: 已卸载。改动留在本机，原件保持不变。请保留「保存回执」中的本次记录。";
+                message=DriveText.LocalEditsSaved(drive.Letter);
         }
         message=WithReadReminder(ended,message);
         try{await Populate(CancellationToken.None);Say(message,DriveCard.ReviewHint(ended)!="");}
-        catch(Exception ex){Say(message+"其他盘符刷新失败。"+Display.Error(ex),true);}
+        catch(Exception ex){Say(message+DriveText.RefreshOthersFailed+Display.Error(ex),true);}
         OfferDigest(ended.NativeDiskSha256??ended.NativeSha256??(measured || ended.DeviceWorkspace!=null?ended.WorkspaceSha256:null));
     },false);
 
@@ -584,14 +584,14 @@ public partial class DriveCenter:Window
         if(digest is not {Length:64} || !digest.All(char.IsAsciiHexDigit) ||
             !Notice.Text.Contains(digest,StringComparison.Ordinal))return;
         displayedDigest=digest;
-        CopyDigest.Content="复制摘要";
+        CopyDigest.Content=DriveText.CopyDigest;
         CopyDigest.Visibility=Visibility.Visible;
     }
 
     void CancelClick(object sender,RoutedEventArgs e)
     {
         Cancel.IsEnabled=false;
-        Say("正在停止本次操作…");
+        Say(DriveText.Stopping);
         running?.Cancel();
     }
     void BeforeClose(object? sender,CancelEventArgs e)

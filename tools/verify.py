@@ -205,6 +205,7 @@ def main():
         test("volume-choice")
         python("check-help",exe)
         check("offline-start","--offline-start")
+        check("english-home","--english-home")
         if args.profile=="build":
             test("sample")
         else:

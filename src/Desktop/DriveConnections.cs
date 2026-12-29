@@ -36,16 +36,16 @@ public partial class DriveCenter
         var choices=matches.Select((s,i)=>
         {
             string title=Label(s.VolumeName).Trim();
-            string details=$"已打开  ·  只读  ·  {Display.Size(s.Capacity)}";
+            string details=DriveText.ConnectedDetails(Display.Size(s.Capacity));
             var warning=new DriveCard(s,true).Warning;
-            if(!string.IsNullOrWhiteSpace(warning))details+="。"+warning;
-            return new HomeVolume(i,$"{s.Letter}:  ·  "+(title.Length==0?"未命名":title),details,null,$"打开 {s.Letter}:");
+            if(!string.IsNullOrWhiteSpace(warning))details+=(UiLanguage.English?". ":"。")+warning;
+            return new HomeVolume(i,$"{s.Letter}:  ·  "+(title.Length==0?DriveText.Untitled:title),details,null,DriveText.OpenShort(s.Letter));
         }).ToList();
-        string? reason=!free?"当前没有可用的空闲盘符。":MountRuntime.Version==null?"未检测到 WinFsp。":null;
-        choices.Add(new(matches.Length,"另外打开",reason??"使用新的只读盘符，保留上面的连接。",reason,"分配新盘符"));
-        string prompt=request.Demo?"示例盘已经打开。选择已有盘符可以直接查看文件。":
-            request.Device!=null?"有名称相同的硬盘。请先核对盘符和卷名，再选择已有连接或另外打开。":
-            "已有同名镜像。名称相同的文件可能来自不同文件夹。请选择已有盘符，或另外打开刚选的文件。";
+        string? reason=!free?DriveText.NoLetterAvailable:MountRuntime.Version==null?DriveText.NoWinFsp:null;
+        choices.Add(new(matches.Length,DriveText.SeparateDrive,reason??DriveText.PreserveDrives,reason,DriveText.NewLetter));
+        string prompt=request.Demo?DriveText.ExistingDemo:
+            request.Device!=null?DriveText.ExistingDisk:
+            DriveText.ExistingImage;
         return await PresentChoices([..choices],prompt,cancel)??throw new OperationCanceledException(cancel);
     }
 }

@@ -8,7 +8,7 @@
     <RootNamespace>Apfs.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('..\..\artifacts\assets\Reader.ico')">..\..\artifacts\assets\Reader.ico</ApplicationIcon>
-    <Description>APFS Reader · Windows 盘符管理与校验复制</Description>
+    <Description>APFS Reader · Windows drives and verified copies</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Reader\Apfs.Reader.csproj"/>

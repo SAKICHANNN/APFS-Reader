@@ -30,9 +30,9 @@ public partial class DriveCenter
         foreach(object row in HistoryRows.Items)
         {
             if(row is Publication {Receipt:{} volume} image && !exported.Contains(volume))
-                yield return (volume,"本机盘",image.Name);
+                yield return (volume,DriveText.LocalDrive,image.Name);
             if(row is DeviceReceipt {Pair:{} pair} device && !deviceExports.Contains(pair))
-                yield return (pair,"硬盘的本机改动",device.FileName);
+                yield return (pair,DriveText.LocalDiskEdits,device.FileName);
         }
     }
 
@@ -50,7 +50,7 @@ public partial class DriveCenter
             // Include only a short, visible, alphanumeric hint after our prefix.
             bool image=item.Receipt is NativeVolumeReceipt;
             string hint=string.Concat(Path.GetFileNameWithoutExtension(item.File).Where(char.IsLetterOrDigit).Take(22));
-            if(hint.Length==0)hint=image?"本机盘":"硬盘";
+            if(hint.Length==0)hint=image?DriveText.LocalDrive:DriveText.Disk;
             string suffix=image?"apfsreceipt":"apfsdevice";
             return new PendingReceipt(item.Receipt,item.Type+"  ·  "+Label(item.File),
                 $"APFS-{hint} {stamp}-{index+1:00}{attempt}.{suffix}");
@@ -58,11 +58,11 @@ public partial class DriveCenter
         ManagerSurface.IsEnabled=false;
         ManagerSurface.Visibility=Visibility.Collapsed;
         ExitPane.Visibility=Visibility.Visible;
-        ExitTitle.Text=$"还有 {pending.Length} 份编辑凭证未保存";
-        ExitHint.Text="改动已保存在电脑上。下次继续编辑还需要下列凭证。请选一个可信的本机文件夹，与原件分开保管。"+
-            "关窗后不能再从这里取回凭证。";
+        ExitTitle.Text=DriveText.PendingCount(pending.Length);
+        ExitHint.Text=DriveText.SaveInstructions+
+            DriveText.LostReceipts;
         ExitItems.ItemsSource=pending;
-        ExitSave.Content=pending.Length==1?"保存凭证并关闭…":"全部保存并关闭…";
+        ExitSave.Content=pending.Length==1?DriveText.SaveAndClose:DriveText.SaveClose;
         ExitMessage(warning);
         ExitSave.Focus();
     }
@@ -87,7 +87,7 @@ public partial class DriveCenter
         if(savingReceipts!=null)
         {
             ExitBack.IsEnabled=false;
-            ExitMessage("正在停止。已保存的凭证会保留。");
+            ExitMessage(DriveText.StoppingReceipts);
             savingReceipts.Cancel();
             return;
         }
@@ -106,7 +106,7 @@ public partial class DriveCenter
     void ExitWithoutClick(object sender,RoutedEventArgs e)
     {
         if(!ReviewingReceipts || pickingFolder || savingReceipts!=null)return;
-        if(!CurrentReceipts()){ReviewReceipts("待保存的记录已变化，请重新确认。");return;}
+        if(!CurrentReceipts()){ReviewReceipts(DriveText.PendingChanged);return;}
         dismissReceipts=true;
         try{Close();}
         finally{dismissReceipts=false;}
@@ -119,7 +119,7 @@ public partial class DriveCenter
         {
             var picker=new OpenFolderDialog
             {
-                Title="将列出的凭证另存到本机文件夹，与原件分开保管",
+                Title=DriveText.SaveDirectory,
                 Multiselect=false,DereferenceLinks=false,AddToRecent=false
             };
             pickingFolder=true;
@@ -133,13 +133,13 @@ public partial class DriveCenter
     internal async Task SaveBeforeClose(string directory)
     {
         if(!ReviewingReceipts || pickingFolder || savingReceipts!=null)return;
-        if(!CurrentReceipts()){ReviewReceipts("待保存的记录已变化，请重新选择位置。");return;}
+        if(!CurrentReceipts()){ReviewReceipts(DriveText.VerifyDestination);return;}
         var rows=pending;
         using var stop=new CancellationTokenSource();
         savingReceipts=stop;
         ExitSave.IsEnabled=ExitWithout.IsEnabled=false;
-        ExitBack.Content="停止保存";
-        ExitMessage("正在保存和核对凭证…");
+        ExitBack.Content=DriveText.StopSaving;
+        ExitMessage(DriveText.SavingReceipts);
         string? warning=null;
         int done=0;
         try
@@ -155,7 +155,7 @@ public partial class DriveCenter
                 }
             });
         }
-        catch(OperationCanceledException) when(stop.IsCancellationRequested){warning="已停止。";}
+        catch(OperationCanceledException) when(stop.IsCancellationRequested){warning=DriveText.Stopped;}
         catch(Exception ex){warning=Display.Error(ex);}
         finally
         {
@@ -168,18 +168,18 @@ public partial class DriveCenter
             }
             savingReceipts=null;
             ExitSave.IsEnabled=ExitBack.IsEnabled=ExitWithout.IsEnabled=true;
-            ExitBack.Content="返回";
+            ExitBack.Content=DriveText.Back;
         }
         if(Unsaved().Any())
         {
             saveAttempt++;
-            ReviewReceipts((done==0?"":$"已保存 {done} 份。")+(warning??"待保存的记录已变化。")+
-                (stop.IsCancellationRequested?"":"上方仅列出还没保存的凭证。"));
+            ReviewReceipts((done==0?"":DriveText.SavedCount(done))+(warning??DriveText.ReceiptsChanged)+
+                (stop.IsCancellationRequested?"":DriveText.UnsavedOnly));
             return;
         }
         ExitBackClick(this,new());
         if(warning!=null || stop.IsCancellationRequested)
-            Say("所有凭证都已保存，窗口已保留。"+warning,warning!=null);
+            Say(DriveText.AllSaved+warning,warning!=null);
         else Close();
     }
 }

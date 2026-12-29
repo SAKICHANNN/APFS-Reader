@@ -11,14 +11,14 @@ public partial class DriveCenter
 
     sealed record ImageLog(string Image,string File,Guid Volume,long Generation,string Digest)
     {
-        public string Label {get;}=$"{DateTimeOffset.Now:HH:mm:ss}  ·  镜像工作区  ·  {DriveCenter.Label(File)}  ·  第 {Generation:N0} 次提交";
+        public string Label {get;}=DriveText.JournalReceipt(DateTimeOffset.Now,DriveCenter.Label(File),Generation);
         public override string ToString()=>Label;
     }
 
     internal void RememberImageLog(DriveStatus status)
     {
         if(!NativeImages.HasImageWorkspaceReceipt(status))
-            throw new IOException("这次卸载未能确认工作区摘要。请保留原件和工作区。");
+            throw new IOException(DriveText.JournalHashMissing);
         DisplayReceipt(new ImageLog(status.SourceName,status.WorkspaceName!,status.VolumeId,
             status.WorkspaceGeneration,status.WorkspaceSha256!));
         closing=false;
@@ -45,8 +45,8 @@ public partial class DriveCenter
         var pair=CurrentImage();
         SaveImage.Visibility=pair==null?Visibility.Collapsed:Visibility.Visible;
         SaveImage.ToolTip=pair?.Expected==null?
-            "先卸载，再将本程序创建的标准新卷和工作区另存为独立的 APFS 镜像。":
-            "已保留上次卸载的摘要。会在另存前再次核对完整工作区。";
+            DriveText.ExportHintDisconnected:
+            DriveText.ExportDigest;
     }
 
     void StartedImage(DriveStatus status)
@@ -70,14 +70,14 @@ public partial class DriveCenter
 
     internal ImageDialog NewImageDialog(bool save)
     {
-        var pair=save?CurrentImage()??throw new IOException("请先选择本程序创建的原镜像和已卸载的工作区。"):null;
+        var pair=save?CurrentImage()??throw new IOException(DriveText.ExportChoose):null;
         return new(pair){Owner=this};
     }
 
     internal ImageDialog NewSaveDialog(DriveStatus drive)
     {
         if(!NativeImages.CanDetachAndSave(drive))
-            throw new IOException("该盘符不符合另存条件。请先刷新盘符列表。");
+            throw new IOException(DriveText.ExportBlocked);
         return new(new(drive.SourceName,drive.WorkspaceName!,Live:drive)){Owner=this};
     }
 
@@ -110,9 +110,9 @@ public partial class DriveCenter
                 AddImage(pair.Image);
                 LocalChanges.IsChecked=true;
                 SelectLog(pair.Workspace,false);
-                outcome=$"{pair.Status.Letter}: 已卸载，未完成另存。原镜像和工作区已选中，可点「另存 APFS 镜像」重试。";
+                outcome=DriveText.ExportIncomplete(pair.Status.Letter);
             }
-            else outcome=$"{pair.Status.Letter}: 已卸载，新镜像已核验并保存在 {Label(dialog.Result.Path)}。";
+            else outcome=DriveText.ExportComplete(pair.Status.Letter,Label(dialog.Result.Path));
             reminder=DriveCard.ReviewHint(pair.Status)!="";
             if(reminder)outcome=WithReadReminder(pair.Status,outcome??Notice.Text);
         }
@@ -121,7 +121,7 @@ public partial class DriveCenter
             await Populate(CancellationToken.None);
             if(outcome!=null)Say(outcome,reminder || dialog.Result==null);
         }
-        catch(Exception ex){Say((outcome??"")+"列表更新失败。"+Display.Error(ex),true);}
+        catch(Exception ex){Say((outcome??"")+DriveText.RefreshFailed+Display.Error(ex),true);}
     },false);
 
     internal void ChooseResult(ImageResult result)
@@ -129,8 +129,8 @@ public partial class DriveCenter
         AddImage(result.Path);
         bool blank=result.Generation==null;
         LocalChanges.IsChecked=blank;
-        Say(blank?"新镜像已核验。请点「新建工作区」，选好本地改动文件后即可挂载编辑。":
-            "新镜像已核验。可以直接只读挂载，或新建工作区继续编辑。");
+        Say(blank?DriveText.ExportEdit:
+            DriveText.ExportReadOnly);
         if(blank)NewLog.Focus();
         else Sources.Focus();
     }

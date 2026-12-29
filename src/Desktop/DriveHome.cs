@@ -20,11 +20,11 @@ internal sealed record HomeDisk(Target Target,string Title,string Subtitle,int I
     public char? Connected=>Opened?.Letter;
     public string Id=>"OpenHomeDisk"+Index;
     public string EditId=>"EditHomeDisk"+Index;
-    public string EditAction=>$"在本机编辑 {Title}，原盘只读，{Subtitle}";
+    public string EditAction=>DriveText.EditAction(Title,Subtitle);
     public Visibility LocalEdit=>!Editing && Connected==null && Target.Size is >0 and <=(16L<<40)?
         Visibility.Visible:Visibility.Collapsed;
-    public string OpenLabel=>Connected is {} letter?$"打开 {letter}:":"在资源管理器打开";
-    public string Action=>$"在资源管理器打开 {Title}，{Subtitle}";
+    public string OpenLabel=>Connected is {} letter?DriveText.OpenShort(letter):DriveText.OpenExplorer;
+    public string Action=>DriveText.RevealAction(Title,Subtitle);
 }
 
 // Construction is offline. Only the find button invokes the device inventory.
@@ -68,34 +68,34 @@ public partial class DriveCenter
         if(running!=null || closing)return;
         if(!Everyday && (pendingRecovery!=null || RecoveryPane.IsVisible))
         {
-            Say("请先完成或取消正在预览的恢复操作。",true);
+            Say(DriveText.PendingRecovery,true);
             return;
         }
         ShowHome(!Everyday);
         if(Everyday)FindDisks.Focus();else Sources.Focus();
-        Say(Everyday?"查看和复制文件时，原盘保持只读。":"选择来源和盘符，或在上方新建可写盘。");
+        Say(Everyday?DriveText.BrowsingHint:DriveText.SourceHint);
     }
 
     internal void ShowHome(bool enabled)
     {
-        if(Everyday==enabled && ChangeView.Content as string==(enabled?"高级工具":"返回首页"))return;
+        if(Everyday==enabled && ChangeView.Content as string==(enabled?DriveText.Advanced:DriveText.Home))return;
         Everyday=enabled;
         bool advanced=!enabled;
         ChangeView.Margin=enabled?new Thickness(0):new Thickness(0,0,8,0);
         HomeArt.Visibility=HomeBrand.Visibility=enabled && !contrastEnabled?Visibility.Visible:Visibility.Collapsed;
         HomeEdit.Visibility=HomeCreate.Visibility=Home.Visibility=enabled?Visibility.Visible:Visibility.Collapsed;
         ToolsPanel.Visibility=ContinueNative.Visibility=CreateNative.Visibility=advanced?Visibility.Visible:Visibility.Collapsed;
-        ChangeView.Content=enabled?"高级工具":"返回首页";
+        ChangeView.Content=enabled?DriveText.Advanced:DriveText.Home;
         ChangeView.Tag=enabled?"\uE713":"\uE80F";
-        TitleLine.Text=enabled?"APFS Reader":"盘符管理";
-        Title=enabled?"APFS Reader  ·  我的硬盘":"Windows 盘符管理  ·  APFS Reader";
-        SubtitleLine.Text=enabled?"在 Windows 中使用 Mac 硬盘":"关窗后仍可使用盘符。";
+        TitleLine.Text=enabled?"APFS Reader":DriveText.Drives;
+        Title=enabled?DriveText.HomeTitle:DriveText.WindowTitle;
+        SubtitleLine.Text=enabled?DriveText.HomeSubtitle:DriveText.BackgroundSubtitle;
         EmptyArt.Visibility=enabled?Visibility.Collapsed:Visibility.Visible;
-        EmptyTitle.Text=enabled?"还没有打开的磁盘":"还没有后台盘符";
-        EmptyMessage.Text=enabled?"打开后，你可以直接从「此电脑」和其他应用访问文件。":
-            "挂载后，可在资源管理器和其他 Windows 应用里直接打开文件。可以先试用内置示例卷。";
-        BottomHint.Text=enabled?"关闭窗口不会断开连接。卸载后，请在 Windows 中安全移除硬盘再拔线。":
-            "这里只列出同一程序目录、当前登录会话中的后台盘符。窗口内临时挂载的盘符请在原窗口管理。";
+        EmptyTitle.Text=enabled?DriveText.NothingOpen:DriveText.NoDrives;
+        EmptyMessage.Text=enabled?DriveText.ThisPcHint:
+            DriveText.TryOpening;
+        BottomHint.Text=enabled?DriveText.CloseWindowHint:
+            DriveText.BackgroundScope;
         if(!enabled)HomeDisks.ItemsSource=null;
         if(enabled)HistoryPanel.IsExpanded=false;
         RefreshSaved();
@@ -108,17 +108,17 @@ public partial class DriveCenter
     {
         Cards.ItemsSource=volumes.Select(v=>new DriveCard(v,Everyday,HomeDiskName(v))).ToArray();
         BottomHint.Visibility=Everyday && volumes.Count==0?Visibility.Collapsed:Visibility.Visible;
-        ListTitle.Text=Everyday?(volumes.Count==0?"我的磁盘":$"已打开  ·  {volumes.Count}"):
-            unverified.Count==0?$"后台盘符  ·  {volumes.Count}":$"已核实的盘符  ·  {volumes.Count}";
+        ListTitle.Text=Everyday?(volumes.Count==0?DriveText.MyDrives:DriveText.OpenCount(volumes.Count)):
+            unverified.Count==0?DriveText.BackgroundCount(volumes.Count):DriveText.VerifiedCount(volumes.Count);
         if(Everyday && HomeDisks.ItemsSource==null)ResetHomePrompt();
         Empty.Visibility=volumes.Count==0 && unverified.Count==0?Visibility.Visible:Visibility.Collapsed;
     }
 
     void ResetHomePrompt()
     {
-        HomeTitle.Text=Cards.Items.Count>0?"打开其他磁盘":"打开 Mac 硬盘";
-        HomePrompt.Text="连接硬盘后点「查找硬盘」。查看和复制文件不会改动原件。";
-        FindDisks.Content="查找硬盘";
+        HomeTitle.Text=Cards.Items.Count>0?DriveText.OpenAnother:DriveText.OpenMac;
+        HomePrompt.Text=DriveText.DrivePrompt;
+        FindDisks.Content=DriveText.FindDisks;
         ScanNote.Visibility=Visibility.Collapsed;
     }
 
@@ -129,7 +129,7 @@ public partial class DriveCenter
         if(!Everyday)return;
         HomeDisks.ItemsSource=null;
         ResetHomePrompt();
-        Say("正在查找 Mac 硬盘…");
+        Say(DriveText.FindingDisks);
         var found=await HomeOps.Find(cancel);
         cancel.ThrowIfCancellationRequested();
         await Populate(cancel);
@@ -140,30 +140,30 @@ public partial class DriveCenter
         {
             t.Validate();
             string name=Label(t.Model).Trim();
-            if(name.Length==0)name="Mac 硬盘";
+            if(name.Length==0)name=DriveText.MacDisk;
             string details=Display.Size(t.Size);
-            if(t.WindowsDriveLetter is {} known)details+=$"  ·  Windows 中显示为 {known}:";
+            if(t.WindowsDriveLetter is {} known)details+=DriveText.LetterSuffix(known);
             if(eligible.Length>1 && eligible.Any(x=>!ReferenceEquals(x,t) &&
                 (x.DiskNumber==t.DiskNumber || Label(x.Model).Trim()==Label(t.Model).Trim() && x.Size==t.Size)))
-                details+=$"  ·  磁盘 {t.DiskNumber}，分区 {t.PartitionNumber}";
+                details+=DriveText.DiskPartSuffix(t.DiskNumber,t.PartitionNumber);
             var active=Cards.Items.OfType<DriveCard>().FirstOrDefault(c=>
                 homeSessions.TryGetValue(c.Status.SessionId,out var prior) && prior.Request.Device is {} knownDisk &&
                 knownDisk.Matches(t) && DriveController.SameConnection(prior.Expected,c.Status));
-            if(active!=null)details+=$"  ·  已连接 {active.Letter}";
+            if(active!=null)details+=DriveText.OpenSuffix(active.Letter);
             var local=Cards.Items.Cast<DriveCard>().FirstOrDefault(c=>
                 c.Status.DeviceWorkspace?.PartitionId==t.PartitionId);
-            if(local!=null)details+=$"  ·  本机改动 {local.Letter}";
+            if(local!=null)details+=DriveText.EditSuffix(local.Letter);
             items.Add(new(t,name,details,items.Count,active?.Status,local!=null));
         }
         HomeDisks.ItemsSource=items;
         int omitted=found.Targets.Count+found.Skipped-items.Count;
-        FindDisks.Content="重新查找";
-        HomeTitle.Text=items.Count==0?"没找到可打开的硬盘":"选择要打开的硬盘";
-        HomePrompt.Text=items.Count==0?"请检查数据线和硬盘电源，等 Windows 识别后再试。":
-            "查看和复制文件时，原盘保持只读。如果 Windows 请求许可，请确认读取助手来自本程序目录。";
+        FindDisks.Content=DriveText.FindAgain;
+        HomeTitle.Text=items.Count==0?DriveText.NoDisks:DriveText.SelectDisk;
+        HomePrompt.Text=items.Count==0?DriveText.CheckCable:
+            DriveText.VerifyLocation;
         ScanNote.Visibility=omitted>0?Visibility.Visible:Visibility.Collapsed;
-        ScanNote.Text=omitted>0?$"有 {omitted} 个分区无法安全打开。可在「浏览与核对」中查看原因。":"";
-        Say(items.Count==0?"本次查找没有发现可打开的硬盘。":"请按硬盘名称和容量选择。程序会自动分配盘符。");
+        ScanNote.Text=omitted>0?DriveText.SkippedSummary(omitted):"";
+        Say(items.Count==0?DriveText.NoneFound:DriveText.ChooseByCapacity);
     });
 
     async void OpenDiskClick(object sender,RoutedEventArgs e)
@@ -185,8 +185,8 @@ public partial class DriveCenter
 
     async void SampleClick(object sender,RoutedEventArgs e)=>await OpenFromHome(new(){Demo=true});
 
-    internal static OpenFileDialog ImagePicker()=>new(){Title="选择本机上的磁盘镜像",DereferenceLinks=false,AddToRecent=false,
-        Multiselect=false,CheckFileExists=true,Filter="APFS 镜像|*.apfs;*.img;*.raw;*.dd;*.dmg;*.sparseimage;*.bin|所有文件|*.*"};
+    internal static OpenFileDialog ImagePicker()=>new(){Title=DriveText.ChooseImage,DereferenceLinks=false,AddToRecent=false,
+        Multiselect=false,CheckFileExists=true,Filter=DriveText.ImageFilter};
 
     internal Task OpenFromHome(DriveRequest input,HomeDisk? disk=null)=>Run(async cancel=>
     {
@@ -198,33 +198,33 @@ public partial class DriveCenter
         {
             if(!HomeDisks.Items.Cast<HomeDisk>().Any(x=>ReferenceEquals(x,disk)) ||
                 !ReferenceEquals(disk.Target,input.Device) || !disk.Target.HasHardwareToken)
-                throw new IOException("硬盘列表已变化。请重新查找，再选择要打开的硬盘。");
+                throw new IOException(DriveText.ListChanged);
             request=new(){Device=disk.Target};
         }
         else if(input.Demo && input.Device==null && input.Images.Length==0)request=new(){Demo=true};
         else if(input is {Demo:false,Device:null,Images:[var path]})request=new(){Images=[path]};
-        else throw new ArgumentException("请重新选择要打开的硬盘或镜像。");
+        else throw new ArgumentException(DriveText.Reselect);
         // Take a snapshot before Populate prunes detached sessions. A click
         // on "Open T:" must never silently turn into a new mount request.
         var known=homeSessions.Values.Where(pair=>pair.Request.Demo==request.Demo &&
             pair.Request.Images.SequenceEqual(request.Images,StringComparer.Ordinal) &&
             (pair.Request.Device==null?request.Device==null:
                 request.Device!=null && pair.Request.Device.Matches(request.Device))).ToArray();
-        Say("正在检查已打开的磁盘…");
+        Say(DriveText.CheckingDrives);
         await Populate(cancel);
         cancel.ThrowIfCancellationRequested();
         var active=Cards.Items.Cast<DriveCard>().Select(c=>c.Status).ToArray();
         if(known.Length>1 || disk?.Opened is {} chosen &&
             (known.Length!=1 || !DriveController.SameConnection(chosen,known[0].Expected)))
-            throw new IOException("已打开的磁盘连接发生变化。请重新查找并选择硬盘。");
+            throw new IOException(DriveText.ConnectionChanged);
         if(known.Length==1)
         {
             var expected=known[0].Expected;
             if(unverified.Contains(expected.Letter))
-                throw new IOException($"{expected.Letter}: 暂时无法核实。请稍后刷新，先不要断开硬盘。");
+                throw new IOException(DriveText.RetryLetter(expected.Letter));
             var existing=active.SingleOrDefault(v=>v.SessionId==expected.SessionId);
             if(existing==null || !DriveController.SameConnection(expected,existing))
-                throw new IOException("已打开的磁盘连接发生变化。请刷新并重新选择。");
+                throw new IOException(DriveText.RefreshDrive);
             EndHomeSelection();
             await RevealChecked(expected,cancel);
             return;
@@ -239,7 +239,7 @@ public partial class DriveCenter
             var current=PossibleConnections(request,active);
             if(current.Length!=similar.Length ||
                 !similar.Zip(current,DriveController.SameConnection).All(same=>same))
-                throw new IOException("已打开的磁盘连接发生变化。请刷新并重新选择。");
+                throw new IOException(DriveText.RefreshDrive);
             if(choice<similar.Length)
             {
                 // The user selected a particular drive. A name match does not
@@ -249,17 +249,17 @@ public partial class DriveCenter
                 return;
             }
         }
-        if(MountRuntime.Version==null)throw new IOException("此电脑缺少 WinFsp，暂时无法分配盘符。可先用「浏览与核对」查看文件。");
+        if(MountRuntime.Version==null)throw new IOException(DriveText.LettersRequireWinFsp);
         char letter=FreeHomeLetter(active);
-        if(letter==default)throw new IOException("没有空闲盘符。请先卸载不再使用的磁盘。");
+        if(letter==default)throw new IOException(DriveText.NoFreeLetters);
         request=request with{Letter=letter};
-        Say(disk==null?"正在打开文件…":"Windows 请求读取许可时，请确认是本程序的 Apfs.Bridge.exe。");
+        Say(disk==null?DriveText.OpeningFiles:DriveText.BridgeHint);
         var owner=running;
         bool finished=false;
         var progress=new Progress<string>(_=>
         {
             if(!finished && selection==null && running==owner && !cancel.IsCancellationRequested)
-                Say(disk==null?"正在读取目录，准备打开资源管理器…":"正在连接硬盘。若有权限提示，请核对 Apfs.Bridge.exe 的位置。");
+                Say(disk==null?DriveText.LoadingDirectory:DriveText.Connecting);
         });
         DriveStatus confirmed;
         try{confirmed=await HomeOps.Connect(request,cancel,progress,ChooseVolume);}
@@ -274,19 +274,19 @@ public partial class DriveCenter
                 confirmed.DeviceWorkspace!=null || confirmed.Snapshot!=null || confirmed.PublishedWorkspace ||
                 confirmed.Capacity<=0 || disk!=null && confirmed.Capacity>disk.Target.Size ||
                 !DriveController.SameConnection(confirmed,confirmed))
-                throw new IOException("返回的硬盘与所选的只读连接不一致。");
+                throw new IOException(DriveText.WrongReadOnly);
             if(!homeSessions.TryAdd(confirmed.SessionId,(request,confirmed)))
-                throw new IOException("已有同名连接。请刷新并重新核对盘符。");
+                throw new IOException(DriveText.AlreadyConnected);
             EndHomeSelection();
             await Populate(CancellationToken.None);
             var match=Cards.Items.Cast<DriveCard>().SingleOrDefault(c=>DriveController.SameConnection(confirmed,c.Status));
-            if(match==null)throw new IOException("暂时无法确认盘符对应的硬盘。");
+            if(match==null)throw new IOException(DriveText.LetterUnconfirmed);
             Cards.UpdateLayout();
             (Cards.ItemContainerGenerator.ContainerFromItem(match) as FrameworkElement)?.BringIntoView();
             if(closing || cancel.IsCancellationRequested)
             {
                 closing=false;
-                Say($"{letter}: 已连接，未打开资源管理器。可从下方打开或安全卸载。");
+                Say(DriveText.ExplorerPending(letter));
                 return;
             }
             await RevealChecked(match.Status,cancel);
@@ -294,7 +294,7 @@ public partial class DriveCenter
         catch(Exception error)
         {
             closing=false;
-            Say($"已收到 {letter}: 的连接确认。未自动打开，请刷新后核对。"+
+            Say(DriveText.RefreshConnected(letter)+
                 (error is OperationCanceledException?"":Display.Error(error)),true);
         }
     });
@@ -304,10 +304,10 @@ public partial class DriveCenter
         var current=await HomeOps.Confirm(status,cancel);
         cancel.ThrowIfCancellationRequested();
         if(closing || current==null || !DriveController.SameConnection(status,current))
-            throw new IOException("这个盘符的连接已变化。请刷新并重新选择硬盘。");
+            throw new IOException(DriveText.LetterReused);
         HomeOps.Reveal(current.Root);
         string hint=DriveCard.ReviewHint(current);
-        Say($"已请求资源管理器打开 {current.Letter}:。"+
-            (hint!=""?hint:current.ReadOnly?"可以查看和复制文件。":"请在卸载前关闭已打开的文件。"),hint!="");
+        Say(DriveText.AskedExplorer(current.Letter)+
+            (hint!=""?hint:current.ReadOnly?DriveText.BrowseCopy:DriveText.FinishFirst),hint!="");
     }
 }

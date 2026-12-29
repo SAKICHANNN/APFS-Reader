@@ -1,0 +1,112 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Input;
+using Apfs.Desktop;
+using Apfs.Device;
+using Apfs.Reader;
+
+namespace Apfs.DesktopTests;
+
+internal static partial class Program
+{
+    static async Task EnglishHome()
+    {
+        var zh=CultureInfo.GetCultureInfo("zh-CN");
+        var en=CultureInfo.GetCultureInfo("en-US");
+        var culture=CultureInfo.CurrentCulture;
+        Need(UiLanguage.Start([],zh).Length==0 && !UiLanguage.English && DriveText.FindDisks=="查找硬盘","Chinese default");
+        Need(UiLanguage.Start(["--drives"],en) is ["--drives"] && UiLanguage.English,"English default");
+        Need(UiLanguage.Start(["--lang","zh","--image","照片.img"],en) is ["--image","照片.img"] &&
+            !UiLanguage.English,"explicit language preserves filenames");
+        Need(UiLanguage.Start(["--lang","bad","--browse"],en) is ["--lang","bad","--browse"],"unknown language rejected");
+        Need(UiLanguage.Start(["--lang","en"],zh).Length==0 && UiLanguage.English &&
+            CultureInfo.CurrentCulture==culture,"English interface, unchanged culture");
+
+        const string label="我的相册";
+        var disk=new Target(8,1,"Archive · "+label,"USB",512,16L<<30,1<<20,4L<<30,Guid.NewGuid(),Guid.NewGuid());
+        typeof(Target).GetProperty("HardwareToken",System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.NonPublic)!.SetValue(disk,new string('C',64));
+        var status=new DriveStatus
+        {
+            SessionId=Guid.NewGuid(),Letter='T',HostPid=500,StartedUtc=DateTimeOffset.UtcNow,
+            SourceKind="device",SourceName=disk.ToString(),VolumeName=label,ContainerId=Guid.NewGuid(),
+            VolumeId=Guid.NewGuid(),VolumeSerialNumber=501,VolumeXid=20,Checkpoint=20,Partition=1,Capacity=disk.Size
+        };
+        var offer=new ReadOnlyVolume(1,status.ContainerId,20,disk.Size,status.VolumeId,20,label,12000,9,VolumeRestriction.None);
+        var rows=HomeVolume.Describe([offer,offer with{Volume=Guid.NewGuid(),Restriction=VolumeRestriction.Encrypted},
+            offer with{Volume=Guid.NewGuid(),Restriction=VolumeRestriction.Sealed},
+            offer with{Volume=Guid.NewGuid(),Restriction=(VolumeRestriction)99}]);
+        Need(rows.All(r=>r.Title==label && r.Summary.Contains("Same name")) && rows[0].Available &&
+            rows[0].Summary.Contains(12000.ToString("N0")) && rows[1].Summary.Contains("encrypted") &&
+            rows[2].Summary.Contains("protected") && rows[3].Summary.Contains("not supported") &&
+            rows.Skip(1).All(r=>!r.Available && r.ButtonLabel=="Unavailable"),"localized volume choices preserve restrictions");
+        Need(DriveCenter.Physical(disk).Name.Contains("Disk 8 · Partition 1 · "+disk.Model) &&
+            DriveText.Source(status).EndsWith(disk.Model) && DriveText.Source(status with{SourceKind="image"})==disk.ToString(),
+            "device labels keep user data intact");
+
+        int scans=0,attempts=0;
+        var active=new List<DriveStatus>();
+        var win=new DriveCenter(list:_=>Task.FromResult<IReadOnlyList<DriveStatus>>(active.ToArray()),letters:()=>['U','V'])
+        {
+            HomeOps=new(_=>{scans++;return Task.FromResult(new AvailableDisks([disk],1));},
+                (_,_,_,_)=>{attempts++;throw new InvalidOperationException();},
+                (_,_)=>{attempts++;throw new InvalidOperationException();},_=>attempts++),
+            ShowActivated=false,ShowInTaskbar=false,Opacity=0,
+            WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000
+        };
+        void KeyDown(Key key)
+        {
+            var ev=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(win)!,Environment.TickCount,key)
+            {
+                RoutedEvent=Keyboard.PreviewKeyDownEvent,Source=win
+            };
+            win.RaiseEvent(ev);
+            Need(ev.Handled,"handled "+key);
+        }
+        win.EnableBrowser(()=>{});
+        win.ShowHome(true);
+        win.Show();
+        try
+        {
+            await Until(()=>win.Actions.IsEnabled && win.IsVisible,"drive manager ready");
+            Need(scans==0 && win.FindDisks.Content as string=="Find disks" && win.Title.Contains("My drives") &&
+                win.ChangeView.Content as string=="Advanced","English, offline startup");
+            await CenterSnap(win,"home-en");
+            win.Width=710;
+            win.Height=490;
+            await CenterSnap(win,"home-en-small");
+            active.Add(status);
+            await win.FindHomeDisks();
+            var row=win.HomeDisks.Items.Cast<HomeDisk>().Single();
+            var card=win.Cards.Items.Cast<DriveCard>().Single();
+            Need(scans==1 && row.Title==disk.Model && row.Action.Contains("File Explorer") &&
+                row.OpenLabel=="Open in Explorer" && card.Mode=="Read-only" && card.Volume==label &&
+                card.StopLabel=="Disconnect safely" && card.Technical.Contains(status.SessionId.ToString("D")) &&
+                win.ScanNote.Text.Contains("safely"),"user names, warnings, accessibility and drive identity");
+            await CenterSnap(win,"home-en-disks");
+            var selection=win.OpenHomeDisk(row);
+            await Until(()=>win.Volumes.IsVisible || selection.IsCompleted,"existing drive prompt");
+            Need(!selection.IsCompleted && win.VolumePrompt.Text.Contains("Check the letter") &&
+                win.VolumeRows.Items.Cast<HomeVolume>().First().Title.Contains(label),"existing drive prompt in English");
+            await CenterSnap(win,"home-en-choose");
+            Need(win.Cancel.Content as string=="Cancel","visible cancel command");
+            KeyDown(Key.Escape);
+            await selection;
+            Need(attempts==0 && !win.Volumes.IsVisible && win.Notice.Text.Contains("Canceled"),"cancel cannot open anything");
+            active[0]=status with{DeniedDataRequests=1};
+            KeyDown(Key.F5);
+            await Until(()=>win.Actions.IsEnabled && win.Cards.Items.Cast<DriveCard>().Single().Warning.Contains("check your copies"),
+                "F5 refreshes the existing drive warning");
+            Need(scans==1 && attempts==0,"no new disk discovery or open on refresh");
+            Click(win.ChangeView);
+            Need(!win.Everyday && win.ChangeView.Content as string=="Home" &&
+                win.Cards.Items.Cast<DriveCard>().Single().Details.Contains("Disk 8 · Partition 1"),"English advanced tools");
+            await CenterSnap(win,"advanced-en-small");
+            Click(win.ChangeView);
+            win.Scroll.ScrollToBottom();
+            await CenterSnap(win,"home-en-cards");
+        }
+        finally{win.Close();}
+        Console.WriteLine("PASS  localized manager and volume choices with inert disks and no drive operations");
+    }
+}
