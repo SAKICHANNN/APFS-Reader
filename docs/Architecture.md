@@ -78,6 +78,16 @@ backing space without waiting for the journal scan. Actual writes check
 their exact cost separately, so a zero estimate still allows operations
 such as truncating an existing file when the commit fits.
 
+The file size reported to Windows is the logical end of the data. A
+separate allocation hint is shared by all names and handles of a file
+during the session. Setting it below the end truncates the file. Writes
+that pass the allocation grow it to the next 4 KiB boundary. A WinFsp
+cleanup request can release unused units. This hint does not preallocate
+NTFS clusters, guarantee future writes or survive a remount. Each real
+write still needs room for the journal and any image quota. See the
+[Windows allocation rules](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_allocation_information)
+and [WinFsp file size and cleanup callbacks](https://github.com/winfsp/winfsp/blob/master/inc/winfsp/winfsp.h).
+
 The manifest keeps the original `APFSMAN1` encoding through 65,536 pages
 per file. A larger per-file table requires `APFSMAN2`. The record widths,
 digest coverage and total metadata budget stay the same. Earlier readers

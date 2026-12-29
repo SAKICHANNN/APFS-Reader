@@ -79,6 +79,9 @@ internal sealed partial class WorkspaceTree
         internal WorkspaceContent Item=item;
         internal readonly Entry? Source=source;
         internal int Links,Deleting;
+        // A Windows allocation hint belongs to the shared file, not to a
+        // name or handle. Keep it out of the APFS data and durable manifest.
+        internal ulong AllocationHint;
         internal bool Available=>Source==null || Source.IsFolder || Source.Readable;
     }
     internal sealed class Node(ulong key,string name,Body body,bool folder)

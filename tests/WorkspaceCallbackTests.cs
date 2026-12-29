@@ -145,6 +145,7 @@ internal static partial class Suite
                     Console.WriteLine($"FAIL {name} generation={lab.Tree.Generation} stops={lab.Stops} open={lab.Counters.Activity.OpenReadHandles} {e.Message}");
                 }
             }
+            AllocationCases(Case);
             Case("overwrite-readonly",lab=>
             {
                 var h=lab.Open(@"\dir\file");

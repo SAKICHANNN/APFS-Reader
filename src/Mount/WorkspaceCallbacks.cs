@@ -113,8 +113,8 @@ internal sealed partial class WorkspaceFileSystem
             try
             {
                 tree.Overwrite(n,attrs,replace);
+                n.Body.AllocationHint=Align(allocation);
                 info=Describe(n);
-                info.AllocationSize=Align(allocation);
                 return Completion();
             }
             catch(Exception ex){return ExceptionHandler(ex);}
@@ -131,16 +131,20 @@ internal sealed partial class WorkspaceFileSystem
             if(size>MaxFile)return STATUS_FILE_TOO_LARGE;
             var n=(Node)node;
             if(n.Folder)return STATUS_FILE_IS_A_DIRECTORY;
-            if(size>(ulong)n.Length && (size-(ulong)n.Length>(ulong)tree.FreeBytes ||
+            ulong previous=Allocation(n);
+            // Releasing unused allocation requires no new storage. Never
+            // count a hint as backing space for growing the actual file.
+            if(size>(ulong)n.Length && (!allocation || Align(size)>previous) &&
+                (size-(ulong)n.Length>(ulong)tree.FreeBytes ||
                 tree.AdmissionSpace is {} quota && Align(size)-Align((ulong)n.Length)>(ulong)quota.RemainingBytes))
                 return STATUS_DISK_FULL;
             try
             {
                 if(!allocation || size<(ulong)n.Length)tree.Resize(n,(long)size,granted:true);
+                // Preserve unused units on EOF changes. Explicit allocation
+                // and last-cleanup requests are the operations that trim it.
+                n.Body.AllocationHint=allocation?Align(size):Math.Max(previous,Align(size));
                 info=Describe(n);
-                // A reservation is advisory. The logical EOF is independent of
-                // increases to allocation size. A shrink past EOF truncates.
-                if(allocation)info.AllocationSize=Align(size);
                 return Completion();
             }
             catch(Exception ex){return ExceptionHandler(ex);}

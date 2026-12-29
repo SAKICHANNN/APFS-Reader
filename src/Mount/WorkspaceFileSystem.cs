@@ -143,13 +143,14 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
         return Completion();
     }
     static ulong Align(ulong n)=>(n+4095)&~4095UL;
+    static ulong Allocation(Node node)=>Math.Max(Align((ulong)node.Length),node.Body.AllocationHint);
     static Info Describe(Node node)
     {
         var item=node.Info;
         ulong size=(ulong)node.Length;
         return new Info
         {
-            FileAttributes=item.Attributes,FileSize=size,AllocationSize=Align(size),
+            FileAttributes=item.Attributes,FileSize=size,AllocationSize=Allocation(node),
             CreationTime=item.Creation,LastWriteTime=item.Write,ChangeTime=item.Change,LastAccessTime=item.Access,
             IndexNumber=item.Key,HardLinks=0
         };
@@ -268,7 +269,7 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
                 var n=tree.Create(path,folder,attrs);
                 int result=Opened(n,access,true,out node,out desc,out info,out normal);
                 if(result==STATUS_SUCCESS && (options&DeleteOnClose)!=0)n.DeletePending=true;
-                if(result==STATUS_SUCCESS && !folder)info.AllocationSize=Align(allocation);
+                if(result==STATUS_SUCCESS && !folder)info.AllocationSize=n.Body.AllocationHint=Align(allocation);
                 return result;
             }
             catch(Exception ex){return ExceptionHandler(ex);}
@@ -346,6 +347,7 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
             {
                 var n=(Node)node;
                 if(!n.Linked || !active || failed || tree.Failed)return;
+                if((flags&CleanupSetAllocationSize)!=0)n.Body.AllocationHint=0;
                 if((flags&CleanupDelete)!=0)
                 {
                     // The last cleanup may belong to a read-only handle after
