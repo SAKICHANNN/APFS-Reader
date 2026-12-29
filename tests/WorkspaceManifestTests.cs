@@ -94,6 +94,20 @@ internal static partial class Suite
             decoded.Contents[^1].Data!.Blocks[0]==first with{Sha256=first.Sha256.ToUpperInvariant()} &&
             decoded.Contents[^1].Data!.Blocks[1]==tail && decoded.Encode().AsSpan().SequenceEqual(canonical),
             "complete binary round trip");
+        var ordered=decoded.Contents;
+        for(int index=0;index<ordered.Length;index++)
+        {
+            var mixed=ordered.Skip(1).ToList();
+            mixed.Insert(index,ordered[0]);
+            var candidate=sample with{Contents=mixed.ToArray()};
+            Require(candidate.Encode().AsSpan().SequenceEqual(canonical) &&
+                candidate.Contents.SequenceEqual(mixed),"root position "+index);
+            mixed.Insert(index+1,ordered[0]);
+            Fail(sample with{Contents=mixed.ToArray()});
+        }
+        var descending=sample with{Contents=[ordered[3],ordered[0],ordered[2],ordered[1]]};
+        Require(descending.Encode().AsSpan().SequenceEqual(canonical),"unsorted keys following the root");
+        Fail(sample with{Contents=[ordered[1],ordered[0],ordered[2],ordered[0],ordered[3]]});
         Fail(empty with{NextKey=added-1});
         Fail(empty with{Names=[Item(1)]});
         Fail(empty with{Names=[Item(0)]});

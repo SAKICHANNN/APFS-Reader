@@ -151,13 +151,15 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         {
             var row=copy[i]??throw Invalid();
             ulong id=key(row);
-            // Touching root on the first edit can put it last in an
-            // otherwise sorted file table. Move just that row to front.
-            if(sorted && id==1 && last>1 && i==copy.Length-1)
+            // Touching the root can append it after all restored files.
+            // Later creates leave that row in the middle. Move it once,
+            // then keep comparing against the last non-root key. A second
+            // root must still fail validation, even in an unsorted table.
+            if(sorted && id==1 && last>1 && key(copy[0])!=1)
             {
                 Array.Copy(copy,0,copy,1,i);
                 copy[0]=row;
-                break;
+                continue;
             }
             if(id<last)sorted=false;
             last=id;
