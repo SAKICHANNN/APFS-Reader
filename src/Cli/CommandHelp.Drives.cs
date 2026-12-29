@@ -236,13 +236,15 @@ internal static partial class CommandHelp
             new("save-image",
                 """
                 apfs save-image --image SOURCE.apfs --workspace EXISTING.apfswork --to NEW.apfs
-                                [--size-mib N] [--expected-workspace SHA256] [--sparse] [--json] [--quiet]
+                                [--size-mib N | --fit] [--expected-workspace SHA256] [--sparse] [--json] [--quiet]
                 """,
                 english?"""
                 After unmounting, export the latest committed files and folders of a
                 supported app-created volume to a new absolute .apfs path. By default the
-                new image keeps the original capacity. --expected-workspace verifies the
-                entire change file. Multi-commit native bases require this digest.
+                new image keeps the original capacity. --fit chooses the smallest supported
+                size for all files, directories and required free space. Use --size-mib
+                instead to leave more room for later edits. --expected-workspace verifies
+                the entire change file. Multi-commit native bases require this digest.
                 Only the latest view transfers. New volume and container IDs, file IDs and
                 root timestamps are generated. Windows archive flags are omitted.
                 --sparse saves space on NTFS. Use an uncompressed, unencrypted folder.
@@ -251,7 +253,8 @@ internal static partial class CommandHelp
                 """:
                 """
                 save-image 仅支持本程序创建的标准卷。请先卸载工作区，再将最新已提交的普通文件和文件夹另存为独立镜像。
-                未指定容量时沿用原镜像大小。--expected-workspace 核对整个 .apfswork 文件的 SHA-256。
+                默认沿用原镜像容量。--fit 自动选能装下文件、目录和预留空间的最小规格。若想多留空间，请改用 --size-mib。
+                --expected-workspace 核对整个 .apfswork 文件的 SHA-256。
                 若底本是多次提交的可写卷成品，须提供工作区摘要。只复制当前版本，另存为独立新卷，无需接续凭据。
                 新镜像会重新生成容器和卷 UUID、文件编号及根目录时间，Windows 归档标记不保留。
                 --sparse 可在未压缩、未加密的 NTFS 文件夹里节省空间。仍会校验完整镜像。

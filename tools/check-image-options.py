@@ -95,6 +95,12 @@ def invalid(folder):
     yield save + ["--expected-workspace", "a"*64, "--expected-workspace", "b"*64]
     for command in (native, resume, keep, detach):
         yield command + ["--sparse"]
+    for command in (create, native, resume, keep, detach):
+        yield command + ["--fit"]
+    yield save + ["--fit", "--fit"]
+    yield save + ["--fit", "yes"]
+    yield save + ["--fit", "--size-mib", "64"]
+    yield save + ["--size-mib", "16", "--sparse", "--fit"]
     for command in (create, save):
         yield command + ["--sparse", "--sparse"]
         yield command + ["--sparse", "yes"]

@@ -197,6 +197,9 @@ following example creates a blank 4 GiB image in the current folder.
 
 To export a supported image and its closed workspace, run .\apfs.exe help
 save-image --lang en. Supply the saved workspace SHA-256 when available.
+Use --fit to choose the smallest supported size for the current contents.
+It works with or without --sparse. To leave extra room, specify --size-mib
+instead. By default the new image has the same size as the original.
 Keep both inputs. This option does not disconnect a live drive.
 
 The file still has the full size in Windows. Size on disk may be much

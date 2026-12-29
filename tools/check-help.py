@@ -42,6 +42,8 @@ def check(exe):
         syntax[language] = usage
         for command in sorted(commands):
             topic = run(exe, "help", command, "--lang", language)
+            if ("--fit" in topic) != (command == "save-image"):
+                raise RuntimeError(f"Unexpected automatic image sizing in {command}")
             if ("--sparse" in topic) != (command in ("create-image", "save-image")):
                 raise RuntimeError(f"Unexpected sparse storage options in {command}")
             shown = [line for line in topic.splitlines() if line.startswith("apfs ")]

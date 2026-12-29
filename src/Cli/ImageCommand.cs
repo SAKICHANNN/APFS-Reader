@@ -36,7 +36,7 @@ internal static partial class Program
         string destination=opt.Get("to")!;
         int? size=(int?)opt.Number("size-mib");
         var progress=ImageProgress();
-        bool sparse=opt.Has("sparse");
+        bool sparse=opt.Has("sparse"),fit=opt.Has("fit");
         ImageResult result;
         if(opt.Command=="create-image")
         {
@@ -48,10 +48,12 @@ internal static partial class Program
         {
             string image=opt.Get("image")!,workspace=opt.Get("workspace")!;
             string? expected=opt.Get("expected-workspace");
-            result=sparse?NativeImages.SaveSparse(image,workspace,destination,size,expected,Token,progress):
+            result=fit?NativeImages.SaveFitted(image,workspace,destination,sparse,expected,Token,progress):
+                sparse?NativeImages.SaveSparse(image,workspace,destination,size,expected,Token,progress):
                 NativeImages.Save(image,workspace,destination,size,expected,Token,progress);
         }
-        Emit(sparse?new {type=opt.Command,result,sparse}:new {type=opt.Command,result},
+        Emit(fit?new {type=opt.Command,result,fit,sparse}:
+            sparse?new {type=opt.Command,result,sparse}:new {type=opt.Command,result},
             $"已新建 APFS 镜像 {result.Path}  卷标 {result.Label}  {result.Bytes:N0} 字节，"+
             $"普通文件 {result.Files:N0} 个，文件夹 {result.Folders:N0} 个。");
         ImageSummary(result);

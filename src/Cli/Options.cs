@@ -35,7 +35,7 @@ internal sealed class Options
             "new-drive"=>"to size-mib label drive disk-image sector-size",
             "resume-drive"=>"image expected to drive disk-image",
             "continue-drive"=>"image expected to drive history-key",
-            "save-image"=>"image workspace to size-mib expected-workspace sparse",
+            "save-image"=>"image workspace to size-mib expected-workspace sparse fit",
             "space"=>"within-budget",
             "inspect"=>"snapshots",
             "image-check"=>"image demo expected logical",
@@ -86,7 +86,7 @@ internal sealed class Options
                 throw new ArgumentException("未知或不适用的选项 "+arg);
             var key=arg[2..];
             string value="1";
-            if(key is not ("json" or "quiet" or "disk-image" or "sparse" or "recursive" or "snapshots" or "demo" or "attributes" or "allow-partial" or
+            if(key is not ("json" or "quiet" or "disk-image" or "sparse" or "fit" or "recursive" or "snapshots" or "demo" or "attributes" or "allow-partial" or
                 "workspace-digest" or "preview" or "repeat" or "read" or "all-copies" or "check-space" or "within-budget" or "from-volume" or "resource-streams"))
             {
                 if(++i>=args.Length || args[i].StartsWith("--",StringComparison.Ordinal) || string.IsNullOrWhiteSpace(args[i]))
@@ -374,6 +374,7 @@ internal sealed class Options
                 throw new ArgumentException("--sector-size 只适用于新的 .img 磁盘镜像，可选 512 或 4096。");
             if(Has("disk-image"))_=NativeVolumes.MinimumDiskFreeBytes((int)nativeSize);
         }
+        if(Has("fit") && Has("size-mib"))throw new ArgumentException("自动选容量 --fit 不能与指定容量 --size-mib 同用。");
         if(Has("size-mib") || Command=="create-image")
         {
             if(Number("size-mib") is not ulong size || size>int.MaxValue || !NativeImages.SizesMiB.Contains((int)size))
