@@ -1,4 +1,5 @@
 """Independent large-file round trip. No user files, mounts or materialized image."""
+from dataclasses import dataclass
 import hashlib
 import io
 import os
@@ -11,11 +12,27 @@ import threading
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests/bin/Release/net10.0-windows/Apfs.Tests.exe"
 SIZE = 64 << 30
-LENGTH = 11_318_484_975
-EXPECTED_SHA256 = "13a41541ac69ff58d18d9be2227f0c4c81d262d978e4d7c825aeff6867a33a43"
-BLOCK = 4096
 WINDOW = 1 << 20
-PATTERN = bytes(((i * 37 + 17) ^ (i >> 7)) & 255 for i in range(BLOCK))
+
+
+@dataclass(frozen=True)
+class Fixture:
+    mode: str
+    magic: bytes
+    volume: str
+    name: str
+    length: int
+    digest: str
+
+
+TRANSACTION = Fixture(
+    "interop-wide-stream", b"APFS64v1", "APFS Video", "Footage.bin", 11_318_484_975,
+    "13a41541ac69ff58d18d9be2227f0c4c81d262d978e4d7c825aeff6867a33a43",
+)
+LOCAL = Fixture(
+    "interop-local-stream", b"APFSLD32", "Dense", "video.bin", (32 << 30) - 4096,
+    "6ac9d5163d61aa70ee92d945f07d4ecedc49aa730466cf9308b5f9330e98e201",
+)
 
 
 def require(condition, detail):
@@ -26,11 +43,11 @@ def require(condition, detail):
 class Image(io.RawIOBase):
     """Only expose the generated image to the second reader."""
 
-    def __init__(self, child):
+    def __init__(self, child, spec):
         super().__init__()
         self.child = child
         self.offset = self.requests = self.transferred = 0
-        require(child.stdout.read(16) == struct.pack("<8sq", b"APFS64v1", SIZE), "Missing test image")
+        require(child.stdout.read(16) == struct.pack("<8sq", spec.magic, SIZE), "Missing test image")
 
     def seekable(self):
         return True
@@ -63,66 +80,82 @@ class Image(io.RawIOBase):
         return size
 
 
-def expected(offset, count):
-    first = offset // BLOCK
-    end = (offset + count + BLOCK - 1) // BLOCK
-    data = bytearray(PATTERN * (end - first))
+def expected(pattern, offset, count):
+    size = len(pattern)
+    first = offset // size
+    end = (offset + count + size - 1) // size
+    data = bytearray(pattern) * (end - first)
     for block in range(first, end):
-        struct.pack_into("<Q", data, (block - first) * BLOCK, block * BLOCK)
-    start = offset % BLOCK
+        struct.pack_into("<Q", data, (block - first) * size, block * size)
+    start = offset % size
     return data[start:start + count]
 
 
-def payload(entry):
-    require(entry.name == "Footage.bin" and entry.identifier == 16 and entry.size == LENGTH, "Bad file record")
+def payload(entry, spec):
+    length = spec.length
+    require(entry.name == spec.name and entry.identifier == 16 and entry.size == length, "Bad file record")
     # Start near EOF. Jump backwards across multiple 32-bit boundaries.
-    probes = [LENGTH - 8193, 8 << 30, (1 << 32) - 1, 0, (10 << 30) + 3, (1 << 31) - 5, (8 << 30) - 7]
+    probes = [length - 8193, 8 << 30, (1 << 32) - 1, 0, (10 << 30) + 3, (1 << 31) - 5, (8 << 30) - 7]
+    if spec == LOCAL:
+        # Pin the first seeded page without relying on a specific .NET
+        # random generator in Python. Also pin the entire file below.
+        pattern = entry.read_buffer_at_offset(65536, 0)
+        require(len(pattern) == 65536 and hashlib.sha256(pattern).hexdigest() ==
+                "223bf6a1641d7805eb10b45516e6095ae78b91f0e441dd0bf0b183c884df8d69",
+                "Unexpected first local page")
+        probes += [(16 << 30) - 7, (24 << 30) + 3, (31 << 30) - 1, length - 65537]
+    else:
+        pattern = bytes(((i * 37 + 17) ^ (i >> 7)) & 255 for i in range(4096))
     for start in probes:
         data = entry.read_buffer_at_offset(16385, start)
-        require(data == expected(start, min(16385, LENGTH - start)), f"Random read mismatch at {start}")
+        require(data == expected(pattern, start, min(16385, length - start)), f"Random read mismatch at {start}")
     entry.seek(-1, os.SEEK_END)
-    require(entry.get_offset() == LENGTH - 1 and entry.read(2) == expected(LENGTH - 1, 1) and
-            entry.get_offset() == LENGTH and not entry.read(1), "Wrong file end")
+    require(entry.get_offset() == length - 1 and entry.read(2) == expected(pattern, length - 1, 1) and
+            entry.get_offset() == length and not entry.read(1), "Wrong file end")
     print(f"PASS  {len(probes)} random windows and EOF", flush=True)
     entry.seek(0, os.SEEK_SET)
     digest = hashlib.sha256()
-    for start in range(0, LENGTH, WINDOW):
+    for start in range(0, length, WINDOW):
         data = entry.read(WINDOW)
-        require(data == expected(start, min(WINDOW, LENGTH - start)), f"Sequential read mismatch at {start}")
+        require(data == expected(pattern, start, min(WINDOW, length - start)), f"Sequential read mismatch at {start}")
         digest.update(data)
-    require(entry.get_offset() == LENGTH and not entry.read(1), "Unexpected data past EOF")
-    require(digest.hexdigest() == EXPECTED_SHA256, "File differs from the fixed large-file fixture")
+        if (start + len(data)) % (8 << 30) == 0:
+            print(f"CHECKED {start + len(data):,} bytes", flush=True)
+    require(entry.get_offset() == length and not entry.read(1), "Unexpected data past EOF")
+    require(digest.hexdigest() == spec.digest, "File differs from the fixed large-file fixture")
     return digest.hexdigest()
 
 
-def verify(reader, stream):
+def verify(reader, stream, spec):
     image = reader.container()
     image.open_file_object(stream)
     try:
         require(image.size == SIZE and image.number_of_volumes == 1, "Bad container")
         volume = image.volumes[0]
         root = volume.root_directory
-        require(volume.name == "APFS Video" and root.identifier == 2 and
-                [entry.name for entry in root.sub_file_entries] == ["Footage.bin"], "Bad volume")
-        entry = root.get_sub_file_entry_by_name("Footage.bin")
+        require(volume.name == spec.volume and root.identifier == 2 and
+                [entry.name for entry in root.sub_file_entries] == [spec.name], "Bad volume")
+        entry = root.get_sub_file_entry_by_name(spec.name)
         require(entry is not None, "Exact lookup failed")
-        return payload(entry)
+        return payload(entry, spec)
     finally:
         image.close()
 
 
-def run(reader):
+def run(reader, spec):
     require(TESTS.is_file() and TESTS.resolve() == TESTS, "Build the Release tests first in a local checkout")
     for part in (TESTS, *TESTS.parents):
         require(not part.lstat().st_file_attributes & 0x441400, "Expected ordinary local files")
-    with subprocess.Popen([TESTS, "interop-wide-stream"], cwd=ROOT, stdin=subprocess.PIPE,
+    require(os.environ.get("APFS_LAB_CHECKOUT", str(ROOT)) == str(ROOT), "Clear any stale APFS_LAB_CHECKOUT")
+    env = dict(os.environ, APFS_BUILD_OFFLINE="1", APFS_LAB_CHECKOUT=str(ROOT))
+    with subprocess.Popen([TESTS, spec.mode], cwd=ROOT, stdin=subprocess.PIPE, env=env,
                           stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW) as child:
-        timer = threading.Timer(360, child.kill)
+        timer = threading.Timer(1500 if spec == LOCAL else 360, child.kill)
         timer.start()
         try:
-            raw = Image(child)
+            raw = Image(child, spec)
             with io.BufferedReader(raw, buffer_size=128 << 10) as stream:
-                digest = verify(reader, stream)
+                digest = verify(reader, stream, spec)
             child.stdin.write(bytes(12))
             child.stdin.flush()
             require(child.wait(timeout=15) == 0 and child.stdout.read(1) == b"", "Image generator failed")
@@ -131,14 +164,14 @@ def run(reader):
             timer.join()
             if child.poll() is None:
                 child.kill()
-    print(f"PASS  {LENGTH:,} bytes, SHA-256 {digest}")
+    print(f"PASS  {spec.length:,} bytes, SHA-256 {digest}")
     print(f"Image reads  {raw.requests:,} calls, {raw.transferred:,} bytes")
 
 
 if __name__ == "__main__":
-    if os.name != "nt" or not sys.flags.isolated or len(sys.argv) != 1:
-        raise SystemExit("Run on x64 Windows with python -I -B -X utf8 tools/check-wide-interop.py")
+    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--local"]):
+        raise SystemExit("Run on x64 Windows with python -I -B -X utf8 tools/check-wide-interop.py [--local]")
     import pyfsapfs
     require(pyfsapfs.get_version() == "20261030", "Use the pinned optional reader in tools/interop-requirements.txt")
     print("Independent APFS reader", pyfsapfs.get_version(), flush=True)
-    run(pyfsapfs)
+    run(pyfsapfs, LOCAL if sys.argv[1:] else TRANSACTION)

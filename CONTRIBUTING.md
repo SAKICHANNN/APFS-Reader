@@ -216,6 +216,29 @@ all 11,318,484,975 bytes in order and checks a fixed SHA-256. Allow several
 minutes for the two readers. This exercises the offline transaction writer.
 It does not enable 64 GiB writable drives or test device writes.
 
+### Independent readback of the largest local export
+
+On a fixed local NTFS checkout with the WinFsp interface available, use
+the same Python environment to repeat the full local file transfer and
+give the exported APFS image to the independent reader.
+
+```powershell
+& $python -I -B -X utf8 tools/check-wide-interop.py --local
+```
+
+The generator uses the normal starter and journal checks before writing
+and again on reopen. The test creates a small pair in `artifacts/scratch`
+and holds the large journal in memory. Allow several GiB of memory and
+several minutes. The reader checks the exact name, file ID, length,
+11 random windows through the last page, and EOF. It checks the first
+seeded page against a fixed digest and the offset of every 64 KiB page.
+A separate fixed SHA-256 covers all 34,359,734,272 bytes.
+
+Both runs transfer bounded read requests over a pipe. They never open
+a device or assign a drive letter. The local test covers the projected
+image before it is written to storage. It does not test a physical copy,
+Windows copy speed or a macOS mount.
+
 ### Windows file operations without drive letters
 
 This opt-in test exercises the installed WinFsp driver. First run the

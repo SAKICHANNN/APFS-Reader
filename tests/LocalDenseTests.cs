@@ -12,10 +12,10 @@ namespace Apfs.Tests;
 
 internal static partial class Suite
 {
-    public static void LocalDense(string root)
+    public static void LocalDense(string root,Action<FreshImage>? inspect=null)
     {
         MountRuntime.Prepare();
-        LimitCases.LocalDenseTransfer(root);
+        LimitCases.LocalDenseTransfer(root,inspect);
     }
 
     static partial class LimitCases
@@ -33,7 +33,7 @@ internal static partial class Suite
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static void LocalDenseTransfer(string root)
+        internal static void LocalDenseTransfer(string root,Action<FreshImage>? inspect)
         {
             string dir=Directory.CreateDirectory(Path.Combine(root,"scratch","local-dense-"+Guid.NewGuid().ToString("N"))).FullName;
             var pair=LocalDrives.Create(Path.Combine(dir,"Dense.apfswork"),"Dense");
@@ -57,7 +57,7 @@ internal static partial class Suite
                 log.StartFingerprint();
                 Require(log.Fingerprint==pair.InitialWorkspaceSha256,"fresh pair identity");
                 var tree=new WorkspaceTree(catalog,log,()=>64L<<30);
-                tree.Bind(LocalPolicy());
+                LocalDrives.Bind(LocalDrives.Connection(pair.Workspace),session,tree,pair.InitialWorkspaceSha256,default);
                 expected=FillDense(tree,data,clock);
                 fingerprint=log.Fingerprint??throw new InvalidDataException("Missing final journal check.");
                 Require(log.FileBytes>WideSize && WorkspaceManifest.IsWide(log.Metadata!),"dense wide snapshot");
@@ -73,7 +73,7 @@ internal static partial class Suite
                 Require(!frozen.CanWrite && cold.Fingerprint==fingerprint && cold.RecoveredTailBytes==0,
                     "cold storage fingerprint");
                 var reopened=new WorkspaceTree(catalog,cold,()=>64L<<30);
-                reopened.Bind(LocalPolicy());
+                LocalDrives.Bind(LocalDrives.Connection(pair.Workspace),session,reopened,fingerprint,default);
                 ReadDense(reopened,data,clock,expected);
                 var size=FreshWorkspace.MeasureLocal(reopened,reopened.Generation,reopened.StoredBytes,default);
                 Require(size.Length==64L<<30 && size.Prefix>DenseLength && size.Prefix<DenseLength+(256L<<20),
@@ -82,6 +82,7 @@ internal static partial class Suite
                 using var output=FreshWorkspace.Export(session,reopened,fit:true);
                 Require(output.Length==size.Length && output.UsedBytes<=size.Prefix &&
                     InspectFresh(output).Find("video.bin")?.Length==DenseLength,"verified fitted image");
+                inspect?.Invoke(output);
             }
             Require(new FileInfo(path).Length==0 && new FileInfo(copy).Length==0 &&
                 new FileInfo(pair.Workspace).Length==4096,"no physical file used for the large payload");

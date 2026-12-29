@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Apfs.Core;
 using Apfs.Reader;
 using Apfs.Reader.Transactions;
 
@@ -8,10 +9,18 @@ internal static partial class Suite
 {
     // A pipe carries reads of a single generated image. There is no file,
     // device or path parameter. Do not write text to standard output here.
-    internal static void WideInteropStream()
+    internal static void WideInteropStream(bool local)
     {
         if(!Console.IsInputRedirected || !Console.IsOutputRedirected)
             throw new InvalidOperationException("Use tools/check-wide-interop.py");
+        if(local)
+        {
+            // The binary protocol owns stdout. Progress from the callback
+            // tests goes to stderr, including failures before the handshake.
+            Console.SetOut(Console.Error);
+            LocalDense("artifacts",image=>ServeImage(image,"APFSLD32"u8,35L<<30,524288));
+            return;
+        }
         const int page=4096;
         const long size=64L<<30;
         var layout=ChunkLayout.For(65536);
@@ -50,21 +59,27 @@ internal static partial class Suite
             report.ComparedBytes==length && report.Mode==ChunkReadMode.Full &&
             latest.View.Length==size,"wide checkpoint readback");
 
+        ServeImage(latest.View,"APFS64v1"u8,13L<<30,262144);
+    }
+
+    static void ServeImage(ISource image,ReadOnlySpan<byte> magic,long remaining,int limit)
+    {
+        long size=image.Length;
+        Require(size==64L<<30 && magic.Length==8,"unexpected interop image");
         using var input=new BinaryReader(Console.OpenStandardInput());
         using var output=new BinaryWriter(Console.OpenStandardOutput());
-        output.Write("APFS64v1"u8);
-        output.Write(latest.View.Length);
+        output.Write(magic);
+        output.Write(size);
         output.Flush();
         var buffer=new byte[1<<20];
-        long remaining=13L<<30;
-        for(int requests=0;requests<262144;requests++)
+        for(int requests=0;requests<limit;requests++)
         {
             long offset=input.ReadInt64();
             int count=input.ReadInt32();
             if(offset==0 && count==0 && requests>0)return;
             if(count<1 || count>buffer.Length || count>remaining || offset<0 || offset>size-count)
                 throw new InvalidDataException("Invalid test image read.");
-            latest.View.Read(offset,buffer.AsSpan(0,count));
+            image.Read(offset,buffer.AsSpan(0,count));
             output.Write(buffer,0,count);
             output.Flush();
             remaining-=count;
