@@ -42,6 +42,7 @@ public partial class DriveCenter
         }
     }
 
+    bool WaitingForChecks=>localSessions.Values.Any(item=>item.Remember);
     bool CurrentReceipts()=>Unsaved().Select(e=>e.Receipt).SequenceEqual(pending.Select(e=>e.Receipt),
         ReferenceEqualityComparer.Instance);
 
@@ -70,13 +71,24 @@ public partial class DriveCenter
         ManagerSurface.Visibility=Visibility.Collapsed;
         ExitPane.Visibility=Visibility.Visible;
         bool hasCheck=pending.Any(row=>row.Receipt is ImageWorkspaceReceipt);
-        ExitTitle.Text=hasCheck?DriveText.UnsavedRecords(pending.Length):DriveText.PendingCount(pending.Length);
-        ExitHint.Text=hasCheck?DriveText.KeepWorkspaceChecks:DriveText.SaveInstructions+DriveText.LostReceipts;
-        ExitWithout.Content=hasCheck?DriveText.SkipRecords:DriveText.CloseWithoutSaving;
+        bool waiting=WaitingForChecks;
+        bool empty=pending.Length==0;
+        ExitTitle.Text=empty?LocalDriveText.ActiveTitle:
+            hasCheck?DriveText.UnsavedRecords(pending.Length):DriveText.PendingCount(pending.Length);
+        string hint=hasCheck?DriveText.KeepWorkspaceChecks:DriveText.SaveInstructions+DriveText.LostReceipts;
+        ExitHint.Text=empty?LocalDriveText.ActiveHint:waiting?LocalDriveText.ActiveHint+"\n\n"+hint:hint;
+        ExitWithout.Content=empty?LocalDriveText.CloseAnyway:hasCheck?DriveText.SkipRecords:DriveText.CloseWithoutSaving;
         ExitItems.ItemsSource=pending;
-        ExitSave.Content=pending.Length==1?DriveText.SaveAndClose:DriveText.SaveClose;
+        ExitSave.Visibility=empty?Visibility.Collapsed:Visibility.Visible;
+        ExitSave.Content=waiting?LocalDriveText.SaveCompleted:pending.Length==1?DriveText.SaveAndClose:DriveText.SaveClose;
         ExitMessage(warning);
-        ExitSave.Focus();
+        var target=waiting?ExitBack:ExitSave;
+        if(!target.Focus() && IsVisible)
+            _=Dispatcher.InvokeAsync(()=>
+            {
+                if(ReviewingReceipts && !ExitPane.IsKeyboardFocusWithin && target.IsVisible && target.IsEnabled)
+                    target.Focus();
+            },System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     void ExitMessage(string? text)
@@ -88,7 +100,7 @@ public partial class DriveCenter
     bool ShouldReviewReceipts()
     {
         if(ReviewingReceipts)return !(dismissReceipts && savingReceipts==null && !pickingFolder && CurrentReceipts());
-        if(!Unsaved().Any())return false;
+        if(!WaitingForChecks && !Unsaved().Any())return false;
         ReviewReceipts();
         return true;
     }
@@ -124,27 +136,35 @@ public partial class DriveCenter
         finally{dismissReceipts=false;}
     }
 
+    internal Func<string?>? SelectCheckFolder {get;init;}
+    string? PickCheckFolder()
+    {
+        if(SelectCheckFolder!=null)return SelectCheckFolder();
+        var picker=new OpenFolderDialog
+        {
+            Title=DriveText.SaveDirectory,
+            Multiselect=false,DereferenceLinks=false,AddToRecent=false
+        };
+        return picker.ShowDialog(this)==true?picker.FolderName:null;
+    }
+
     async void ExitSaveClick(object sender,RoutedEventArgs e)
     {
-        if(!ReviewingReceipts || pickingFolder || savingReceipts!=null)return;
+        if(!ReviewingReceipts || pending.Length==0 || pickingFolder || savingReceipts!=null)return;
         try
         {
-            var picker=new OpenFolderDialog
-            {
-                Title=DriveText.SaveDirectory,
-                Multiselect=false,DereferenceLinks=false,AddToRecent=false
-            };
+            string? folder;
             pickingFolder=true;
-            try{if(picker.ShowDialog(this)!=true)return;}
+            try{folder=PickCheckFolder();}
             finally{pickingFolder=false;}
-            await SaveBeforeClose(picker.FolderName);
+            if(folder!=null)await SaveBeforeClose(folder);
         }
         catch(Exception ex){ExitMessage(Display.Error(ex));}
     }
 
     internal async Task SaveBeforeClose(string directory)
     {
-        if(!ReviewingReceipts || pickingFolder || savingReceipts!=null)return;
+        if(!ReviewingReceipts || pending.Length==0 || pickingFolder || savingReceipts!=null)return;
         if(!CurrentReceipts()){ReviewReceipts(DriveText.VerifyDestination);return;}
         var rows=pending;
         using var stop=new CancellationTokenSource();
@@ -191,8 +211,8 @@ public partial class DriveCenter
             return;
         }
         ExitBackClick(this,new());
-        if(warning!=null || stop.IsCancellationRequested)
-            Say(DriveText.AllSaved+warning,warning!=null);
+        if(warning!=null || stop.IsCancellationRequested || WaitingForChecks)
+            Say(DriveText.AllSaved+warning+(WaitingForChecks?" "+LocalDriveText.AutoFinish:""),warning!=null);
         else Close();
     }
 }

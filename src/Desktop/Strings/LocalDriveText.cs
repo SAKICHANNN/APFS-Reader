@@ -41,9 +41,40 @@ public static class LocalDriveText
     internal static string RecordFilter=>En?"Workspace check (*.apfscheck)|*.apfscheck":"核对记录 (*.apfscheck)|*.apfscheck";
     public static string CheckTitle=>En?"Last saved check":"上次保存的核对记录";
     public static string ChooseCheck=>En?"Choose check":"选择记录";
+    public static string TryComputer=>En?"Use check on this PC":"使用本机记录";
+    public static string KeepHere=>En?"Save my check on this PC when I disconnect here":
+        "在本窗口断开本机盘时，自动保存核对记录";
+    internal static string FromComputer=>En?
+        "Using this PC’s check. The drive files will be verified before opening.":
+        "已选择本机记录，打开前会核对两个文件。";
+    internal static string MissingHere=>En?
+        "No check on this PC for this path. Choose your saved check.":
+        "本机没有这个路径的核对记录。请选择另存的记录。";
+    internal static string ComputerProblem=>En?
+        "Couldn’t verify the records on this PC. Choose the last check you saved separately.":
+        "无法核实本机记录。请选择上次单独保存的核对记录。";
+    internal static string CannotKeep=>En?
+        "This PC’s check is unavailable or different. Keep a separate check and untick the optional save to continue.":
+        "本机记录不可用或与所选记录不同。请保留单独的核对记录，取消自动保存后再继续。";
+    internal static string AutoFinish=>En?
+        "Disconnect this drive in this window to save your check on this PC.":
+        "请在本窗口断开盘符，以便自动保存本机记录。";
+    internal static string ActiveTitle=>En?"Your next check is still pending":"还有核对记录等待断开后保存";
+    internal static string ActiveHint=>En?
+        "Closing this window leaves connected drives running and stops automatic saving. Choose Back and disconnect here to save your next check.":
+        "关闭窗口会保留已连接的盘符，但会取消本次自动保存。请选择返回，并在这里断开盘符来保存新记录。";
+    internal static string CloseAnyway=>En?"Close without the next check":"放弃本次自动保存并关闭";
+    internal static string SaveCompleted=>En?"Save available checks…":"保存已有记录…";
+    internal static string SavedHere=>En?"Check saved on this PC.":"核对记录已保存在本机。";
+    internal static string StoredHere=>En?
+        "Check saved on this PC. Keep a separate copy for another PC or if you move the files.":
+        "记录已存到本机。换电脑或移动文件前，请另存一份记录。";
+    internal static string ManualCheck=>En?
+        "Drive disconnected. This PC couldn’t save the check. Choose Save check before closing.":
+        "盘符已断开，但本机未能保存记录。请在关闭前选择“保存核对记录”。";
     internal static string CheckHint=>En?
-        "Choose the last .apfscheck to verify your files or resume editing. Without it, a preview or copy could show an older version.":
-        "请选择上次保存的 .apfscheck 核对文件或继续编辑。没有记录时，预览和副本里的内容可能是旧版本。";
+        "Use this PC’s check or choose a saved file. Without a check, a preview or copy could show an older version.":
+        "请选择本机记录或单独保存的核对文件。没有记录时，预览和副本里的内容可能是旧版本。";
     public static string ViewOnly=>En?"Preview files read-only":"只读预览文件";
     internal static string CheckingPreview=>En?"Checking both files before opening a read-only preview…":
         "正在核对两个文件并准备只读预览…";
@@ -67,8 +98,8 @@ public static class LocalDriveText
     public static string Limit=>En?
         $"Up to {DriveSpace.Format(LocalDrives.CapacityBytes)} for {LocalDrives.MaxEntries:N0} files and folders. Available space depends on this PC and earlier edits.":
         $"文件和文件夹合计最多 {LocalDrives.MaxEntries:N0} 项，容量上限 {DriveSpace.Format(LocalDrives.CapacityBytes)}。可用空间取决于电脑余量和历次改动。";
-    public static string Confirm=>En?"I’ll keep both files and save the latest check when I disconnect.":
-        "我会一起保留两个文件，并在断开后保存最新核对记录。";
+    public static string Confirm=>En?"I’ll keep both drive files and a copy of the latest check.":
+        "我会保留两个配套文件和最新的核对记录。";
     internal static string PathProblem=>En?"Choose an absolute local path ending in .apfswork.":"请选择以 .apfswork 结尾的本机完整路径。";
     internal static string Creating=>En?"Creating and checking both files…":"正在创建并核对两个文件…";
     internal static string Opening=>En?"Checking the workspace before opening it in File Explorer…":"正在核对改动文件，完成后会在资源管理器中打开…";

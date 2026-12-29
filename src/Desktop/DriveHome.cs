@@ -300,17 +300,26 @@ public partial class DriveCenter
         }
     });
 
-    async Task RevealChecked(DriveStatus status,CancellationToken cancel)
+    async Task RevealChecked(DriveStatus status,CancellationToken cancel,string? rememberOpening=null)
     {
         var current=await HomeOps.Confirm(status,cancel);
         cancel.ThrowIfCancellationRequested();
         if(closing || current==null || !DriveController.SameConnection(status,current))
             throw new IOException(DriveText.LetterReused);
+        if(rememberOpening!=null)
+        {
+            if(!current.LocalDrive || !localSessions.TryGetValue(current.SessionId,out var tracked) ||
+                tracked.Inputs.Expected!=rememberOpening || !DriveController.SameConnection(tracked.Start,current))
+                throw new IOException(DriveText.ReceiptChanged);
+            localSessions[current.SessionId]=(tracked.Start,tracked.Inputs,true);
+        }
         HomeOps.Reveal(current.Root);
         string hint=DriveCard.ReviewHint(current);
         if(hint=="" && current.LocalPreviewChecked==false)hint=LocalDriveText.PreviewRisk;
+        bool autoSave=current.LocalDrive && localSessions.TryGetValue(current.SessionId,out var owned) &&
+            owned.Remember && DriveController.SameConnection(owned.Start,current);
         Say(DriveText.AskedExplorer(current.Letter)+
             (hint!=""?hint:current.ReadOnly?DriveText.BrowseCopy:
-                current.LocalDrive?LocalDriveText.Finish:DriveText.FinishFirst),hint!="");
+                autoSave?LocalDriveText.AutoFinish:current.LocalDrive?LocalDriveText.Finish:DriveText.FinishFirst),hint!="");
     }
 }

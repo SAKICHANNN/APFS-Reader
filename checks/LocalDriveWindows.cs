@@ -27,7 +27,8 @@ internal static partial class Program
             ReadOnly=false,WorkspaceName="Studio.apfswork",WorkspaceGeneration=1,LocalDrive=true,
             WorkspaceBytes=12288,WorkspaceFreeBytes=3L<<30,Capacity=4<<20,WorkspaceSha256=digest
         };
-        ImageWorkspaceReceipt.Capture(end).SaveNew(check);
+        var receipt=ImageWorkspaceReceipt.Capture(end);
+        receipt.SaveNew(check);
 
         async Task Render(LocalDriveDialog dialog,string name,double width=558,double height=590,bool end=false)
         {
@@ -114,11 +115,42 @@ internal static partial class Program
             }
             finally{starter.Close();}
 
-            var resume=new LocalDriveDialog(true,path=>path==changed?digest:null,workspace);
+            int reads=0;
+            bool missing=false,broken=false;
+            var resume=new LocalDriveDialog(true,path=>path==changed?digest:null,workspace)
+            {
+                CheckOps=new((file,_)=>
+                {
+                    Interlocked.Increment(ref reads);
+                    if(broken || file!=workspace)throw new InvalidDataException();
+                    return missing?null:receipt;
+                },(_,_,_,_)=>throw new InvalidOperationException("A dialog must never write checks."))
+            };
             try
             {
                 Need(resume.PickCheck.IsEnabled && !resume.Apply.IsEnabled && resume.NameField.Visibility==Visibility.Collapsed,
                     "resume expects a retained check");
+                Need(reads==0 && resume.KeepHere.IsChecked==false && !resume.KeepHere.IsEnabled &&
+                    resume.UseComputer.IsEnabled,"no lookup or check saving by default");
+                await resume.LoadCheck(null);
+                resume.Confirm.IsChecked=true;
+                resume.KeepHere.IsChecked=true;
+                Need(reads==1 && resume.CheckHint.Text==LocalDriveText.FromComputer &&
+                    resume.KeepHere.IsEnabled && resume.CopySelection()?.Expected==digest &&
+                    await resume.CheckSelection()==new LocalDrivePlan(workspace,null,digest,true),
+                    "an explicitly selected PC check applies to preview, copy and writable resume");
+                await Render(resume,lang+"-computer",560,735);
+                missing=true;
+                await resume.LoadCheck(null);
+                Need(!resume.ViewOnly.IsEnabled && !resume.CopyImage.IsEnabled && !resume.Apply.IsEnabled &&
+                    resume.KeepHere.IsChecked==false && resume.Status.Text==LocalDriveText.MissingHere,
+                    "a missing PC check does not downgrade to unchecked inspection");
+                missing=false;
+                broken=true;
+                await resume.LoadCheck(null);
+                Need(resume.Status.Text==LocalDriveText.ComputerProblem && resume.CopySelection()==null,
+                    "an inconsistent store cannot open the drive");
+                broken=false;
                 await resume.LoadCheck(check);
                 resume.Confirm.IsChecked=true;
                 Need(await resume.CheckSelection()==new LocalDrivePlan(workspace,null,digest) &&
@@ -132,6 +164,12 @@ internal static partial class Program
                 resume.Confirm.IsChecked=true;
                 Need(resume.Selection()==new LocalDrivePlan(changed,null,digest),"remembered selection");
                 await Render(resume,lang+"-known",410,340,true);
+                resume.FullPath.Text=workspace;
+                var recall=resume.LoadCheck(null);
+                resume.FullPath.Text=Work("Other");
+                await recall;
+                Need(resume.KeepHere.IsChecked==false && !resume.KeepHere.IsEnabled && resume.CheckHint.Text!=LocalDriveText.FromComputer,
+                    "a delayed PC read cannot cross paths");
                 resume.FullPath.Text=workspace;
                 var pending=resume.LoadCheck(check);
                 resume.FullPath.Text=Work("Other");
@@ -158,6 +196,7 @@ internal static partial class Program
         Need(await validation==null && slow.Plan==null && !slow.FixedImage &&
             folder.GetFiles().Select(f=>f.FullName).SequenceEqual(new[]{check}),"a closed dialog cannot start a drive");
         await LocalDriveHome(workspace,end);
+        await ComputerCheckWindow(workspace,end);
         await WorkspaceCloseChecks(folder.FullName,end);
         await LocalDriveCopyDialogs(folder.FullName,check);
         Console.WriteLine("PASS  local drive creation, bilingual layouts, saved checks, stale selection and cancellation");

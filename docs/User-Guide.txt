@@ -183,7 +183,10 @@ Create a drive on your PC
 2. Keep the .starter.apfs and .apfswork files together. The starter stays
    empty. The workspace contains your files and earlier changes. Keep an
    independent backup of both. Neither file alone is the full drive.
-3. Confirm and open the drive. The app chooses a free letter. Edit files
+3. To remember this version, select Save my check on this PC when I
+   disconnect here (在本窗口断开本机盘时，自动保存核对记录). This is
+   optional and applies to this session. Confirm and open the drive.
+   The app chooses a free letter. Edit files
    in Windows as usual. The 16 GB limit in Windows includes file and
    folder overhead. Earlier edits take additional space on your PC.
    Home shows the number of files and folders next to free space.
@@ -205,23 +208,30 @@ Create a drive on your PC
    the file in Explorer, choose Properties, clear Read-only and select OK.
    This works for individual files on an editable local drive. It cannot
    unlock a read-only drive or change a physical Mac disk.
-4. When done, close your files, disconnect the drive in the app and choose
-   Save check (保存核对记录). Save the new .apfscheck somewhere trusted.
-   If you close the window after disconnecting, you can save any missing
-   checks together. Each name shows a step number and a short code. If a
-   name is taken, the app keeps the existing file and offers a new name
-   for the unsaved record. Closing the window alone leaves a connected
-   drive running. Disconnect first to get a new check.
-5. To return, choose Resume drive (继续编辑本机盘) on Home, select your
-   .apfswork file and choose the latest check. The same window remembers
-   the check after a clean disconnect. If the check fails, keep all three
-   files and review your backups before continuing.
+4. Close your files and disconnect the drive in the same window. If you
+   chose automatic saving, wait for confirmation. Otherwise choose Save
+   check (保存核对记录) and keep the new .apfscheck somewhere trusted.
+   Use Save a copy for another PC or before moving your drive files.
+   Closing the window alone leaves the drive running and cancels automatic
+   saving. Choose Back to return and disconnect here. You can also save
+   completed checks together when closing the window.
+5. To return, choose Resume drive (继续编辑本机盘) on Home and select
+   your .apfswork. Choose Use check on this PC (使用本机记录) or select
+   your latest saved check. The same window remembers a clean disconnect.
+   If the check fails, keep all three files and review your backups.
+
+A check saved on this PC belongs to your Windows profile and the exact
+workspace path. It contains no photos, documents or backup of your edits.
+Keep a separate copy of important checks. The app cannot detect every
+rollback of a Windows profile. If saving here fails, choose Save check
+before closing. If this PC's check is older, use your separate latest
+check and leave automatic saving off.
 
 You can also drop one .apfswork file onto Home or use Open with and
 select APFSReader.exe in File Explorer. You can drop the matching
 .starter.apfs and .apfswork together. This opens the choice window.
 It does not connect a drive or look for a check in the same folder.
-Choose a trusted .apfscheck separately in that window.
+Use this PC’s check or choose a trusted .apfscheck in that window.
 
 If you pick a .starter.apfs file in Open image on Home, confirm the
 matching workspace and choose your saved check to open your files.

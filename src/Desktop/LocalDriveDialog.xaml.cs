@@ -11,7 +11,7 @@ using Microsoft.Win32;
 
 namespace Apfs.Desktop;
 
-internal sealed record LocalDrivePlan(string Workspace,string? Label,string? Expected)
+internal sealed record LocalDrivePlan(string Workspace,string? Label,string? Expected,bool Remember=false)
 {
     internal bool Create=>Label!=null;
 }
@@ -22,7 +22,8 @@ public partial class LocalDriveDialog:Window
     readonly Func<string,string?> known;
     readonly Action<string> preview;
     CancellationTokenSource? operation;
-    bool initialized,closed,invalidCheck;
+    internal ComputerCheckOperations CheckOps {get;init;}=ComputerCheckOperations.Local;
+    bool initialized,closed,invalidCheck,fromComputer;
     internal ImageInputs? ViewSource {get;private set;}
     internal ImageInputs? CopySource {get;private set;}
     long revision;
@@ -41,7 +42,7 @@ public partial class LocalDriveDialog:Window
         MinWidth=Math.Min(MinWidth,Math.Max(400,work.Width-18));
         MinHeight=Math.Min(MinHeight,Math.Max(320,work.Height-18));
         Width=Math.Clamp(work.Width-52,MinWidth,Math.Max(MinWidth,Width));
-        Height=Math.Clamp(work.Height-65,MinHeight,Math.Max(MinHeight,starter?738:resume?696:Height));
+        Height=Math.Clamp(work.Height-65,MinHeight,Math.Max(MinHeight,starter?804:resume?768:684));
         Title=Heading.Text=resume?LocalDriveText.Resume:SetupText.NewLocal;
         Intro.Text=LocalDriveText.Intro(resume);
         NameField.Visibility=resume?Visibility.Collapsed:Visibility.Visible;
@@ -109,10 +110,10 @@ public partial class LocalDriveDialog:Window
         }
         Resources["Sheet"]=high?SystemColors.WindowBrush:Brushes.White;
         Resources["IconTile"]=high?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(227,237,255));
-        foreach(var c in new Control[]{FullPath,LabelInput,Pick,PickCheck,ViewOnly,CopyImage,Fixed,Confirm,Apply,Back})
+        foreach(var c in new Control[]{FullPath,LabelInput,Pick,UseComputer,PickCheck,ViewOnly,CopyImage,Fixed,Confirm,KeepHere,Apply,Back})
         {
             if(high)c.Style=new Style(c.GetType());
-            else if(c==Apply || c==Fixed)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
+            else if(c==Apply || c==Fixed || c==CopyImage || c==ViewOnly)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
             else c.ClearValue(StyleProperty);
         }
     }
@@ -121,7 +122,8 @@ public partial class LocalDriveDialog:Window
     {
         if(!initialized || closed)return;
         revision++;
-        invalidCheck=false;
+        invalidCheck=fromComputer=false;
+        KeepHere.IsChecked=false;
         selectedCheck=checkName=null;
         Confirm.IsChecked=false;
         Refresh();
@@ -161,13 +163,13 @@ public partial class LocalDriveDialog:Window
 
     internal LocalDrivePlan? Selection()
     {
-        if(!initialized || closed || operation!=null || Confirm.IsChecked!=true ||
+        if(!initialized || closed || invalidCheck || operation!=null || Confirm.IsChecked!=true ||
             Companion()==null || NameWarning()!=null)return null;
         string workspace=FullPath.Text;
-        if(!resume)return new(workspace,LabelInput.Text,null);
+        if(!resume)return new(workspace,LabelInput.Text,null,KeepHere.IsChecked==true);
         string? digest=known(workspace)??selectedCheck;
         if(digest is not {Length:64} || !digest.All(char.IsAsciiHexDigit) || digest.All(c=>c=='0'))return null;
-        return new(workspace,null,digest);
+        return new(workspace,null,digest,KeepHere.IsChecked==true);
     }
 
     internal ImageInputs? CopySelection()
@@ -201,12 +203,13 @@ public partial class LocalDriveDialog:Window
         Pair.Visibility=starter==null?Visibility.Collapsed:Visibility.Visible;
         ChangesName.Text=starter==null?"":DriveCenter.Label(Path.GetFileName(FullPath.Text));
         StarterName.Text=starter==null?"":DriveCenter.Label(Path.GetFileName(starter));
-        PickCheck.IsEnabled=ReadyForCheck;
+        UseComputer.IsEnabled=PickCheck.IsEnabled=ReadyForCheck;
+        KeepHere.IsEnabled=starter!=null && !invalidCheck && (!resume || known(FullPath.Text)!=null || selectedCheck!=null);
         var copy=CopySelection();
         ViewOnly.IsEnabled=CopyImage.IsEnabled=copy!=null;
         CopyImage.Content=copy?.Expected!=null?LocalDriveText.CopyChecked:LocalDriveText.CopyReview;
         CheckHint.Text=resume && starter!=null && known(FullPath.Text)!=null?LocalDriveText.Known:
-            checkName==null?LocalDriveText.CheckHint:LocalDriveText.CheckSelected(checkName);
+            fromComputer?LocalDriveText.FromComputer:checkName==null?LocalDriveText.CheckHint:LocalDriveText.CheckSelected(checkName);
         Apply.IsEnabled=Selection()!=null;
         if(operation==null)Say(FullPath.Text.Length!=0 && starter==null?
             LocalDriveText.PathProblem:NameWarning()??"",true);
@@ -242,26 +245,33 @@ public partial class LocalDriveDialog:Window
         catch(Exception){Say(LocalDriveText.CheckProblem,true);}
     }
 
-    internal async Task LoadCheck(string path)
+    async void ComputerClick(object sender,RoutedEventArgs e)=>await LoadCheck(null);
+
+    internal async Task LoadCheck(string? path)
     {
         if(!ReadyForCheck)return;
         long started=++revision;
-        Confirm.IsChecked=false;
+        string workspace=FullPath.Text;
+        fromComputer=false;
+        Confirm.IsChecked=KeepHere.IsChecked=false;
         selectedCheck=checkName=null;
         using var cancel=new CancellationTokenSource();
         operation=cancel;
         Fields.IsEnabled=false;
         Refresh();
         Say(LocalDriveText.Reading);
-        bool failed=false;
+        bool failed=false,missing=false;
         try
         {
-            var record=await Task.Run(()=>ImageWorkspaceReceipt.Load(path,cancel.Token),cancel.Token);
+            var record=await Task.Run(()=>path==null?CheckOps.Read(workspace,cancel.Token):
+                ImageWorkspaceReceipt.Load(path,cancel.Token),cancel.Token);
+            if(record==null){failed=missing=true;return;}
             if(!closed && started==revision)
             {
                 invalidCheck=false;
                 selectedCheck=record.WorkspaceSha256;
-                checkName=DriveCenter.Label(Path.GetFileName(path));
+                fromComputer=path==null;
+                checkName=path==null?null:DriveCenter.Label(Path.GetFileName(path));
             }
         }
         catch(Exception){failed=true;}
@@ -273,7 +283,8 @@ public partial class LocalDriveDialog:Window
                 Fields.IsEnabled=true;
                 if(failed && started==revision)invalidCheck=true;
                 Refresh();
-                if(failed && started==revision)Say(LocalDriveText.CheckProblem,true);
+                if(failed && started==revision)Say(path!=null?LocalDriveText.CheckProblem:
+                    missing?LocalDriveText.MissingHere:LocalDriveText.ComputerProblem,true);
             }
         }
     }

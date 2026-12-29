@@ -23,7 +23,8 @@ public partial class DriveCenter
         bool done=exportedChecks.Contains(check.WorkspaceSha256);
         HomeSaved.Visibility=Visibility.Visible;
         HomeSavedTitle.Text=DriveText.SavedPrefix+Label(row.File);
-        HomeSavedHint.Text=done?DriveText.CheckKept:DriveText.CheckOffer;
+        HomeSavedHint.Text=checksHere.Contains(check.WorkspaceSha256)?LocalDriveText.StoredHere:
+            done?DriveText.CheckKept:DriveText.CheckOffer;
         HomeExport.Content=done?DriveText.SaveCopy:DriveText.SaveCheck;
         HistoryPanel.Header=DriveText.ReceiptDetails(HistoryRows.Items.Count);
     }

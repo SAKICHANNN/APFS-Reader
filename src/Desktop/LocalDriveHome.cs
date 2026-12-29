@@ -45,7 +45,7 @@ public partial class DriveCenter
         bool workspace=path.EndsWith(".apfswork",StringComparison.OrdinalIgnoreCase);
         if(pair!=null || workspace)
         {
-            var dialog=new LocalDriveDialog(true,LocalCheck,pair??path,starter:pair!=null,selected:workspace){Owner=this};
+            var dialog=new LocalDriveDialog(true,LocalCheck,pair??path,starter:pair!=null,selected:workspace){Owner=this,CheckOps=CheckOps};
             bool? accepted=choose==null?dialog.ShowDialog():choose(dialog);
             if(accepted!=true || !Everyday || running!=null || closing || pendingRecovery!=null)
                 return Task.CompletedTask;
@@ -85,7 +85,7 @@ public partial class DriveCenter
             }
             else if(lastCreatedWorkspace is {} last && LocalCheck(last)!=null)workspace=last;
         }
-        return new(resume,LocalCheck,workspace){Owner=this};
+        return new(resume,LocalCheck,workspace){Owner=this,CheckOps=CheckOps};
     }
 
     // Only the explicit secondary action hands control to the existing
@@ -131,6 +131,18 @@ public partial class DriveCenter
         string? known=LocalCheck(file);
         if(!plan.Create && known!=null && known!=plan.Expected)throw new IOException(DriveText.ReceiptChanged);
 
+        if(plan.Remember)
+        {
+            // Fail before creating or connecting if this check belongs to a
+            // different revision. Save rechecks the same condition at exit.
+            ImageWorkspaceReceipt? stored;
+            try{stored=await Task.Run(()=>CheckOps.Read(file,cancel),cancel);}
+            catch(OperationCanceledException){throw;}
+            catch(Exception){throw new IOException(LocalDriveText.CannotKeep);}
+            cancel.ThrowIfCancellationRequested();
+            if(stored!=null && stored.WorkspaceSha256!=plan.Expected)throw new IOException(LocalDriveText.CannotKeep);
+        }
+
         // A matching name on another drive is never enough. Only reveal a
         // live session for this exact pair, after two fresh identity checks.
         foreach(var item in localSessions.Values)
@@ -144,7 +156,7 @@ public partial class DriveCenter
                 known==null || known!=plan.Expected)
                 throw new IOException(DriveText.RefreshDrive);
             EndHomeSelection();
-            await RevealChecked(current,cancel);
+            await RevealChecked(current,cancel,plan.Remember?plan.Expected:null);
             return;
         }
         char letter=FreeHomeLetter(active);
@@ -178,7 +190,7 @@ public partial class DriveCenter
                     drive.VolumeName!=starter.Label || drive.Capacity!=starter.Bytes) || localSessions.ContainsKey(drive.SessionId))
                 throw new IOException(DriveText.WritableChanged);
             closedLogs[file]=new(image,file,digest);
-            StartedImage(drive,new(request,digest));
+            StartedImage(drive,new(request,digest),plan.Remember);
         });
     });
 

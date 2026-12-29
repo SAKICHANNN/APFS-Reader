@@ -556,7 +556,7 @@ public partial class DriveCenter:Window
     {
         Say(DriveText.CheckingOpenFiles(drive.Letter));
         var ended=await DriveController.DetachAsync(drive);
-        bool captured=RememberFinal(ended);
+        var (captured,stored)=await EndImageSession(ended);
         bool measured=NativeImages.HasImageWorkspaceReceipt(ended);
         if(measured)RememberImageLog(ended);
         if(ended.NativeTargetName!=null)
@@ -591,8 +591,8 @@ public partial class DriveCenter:Window
             else if(measured)
                 message=DriveText.LocalEditsSaved(drive.Letter);
         }
-        message=WithReadReminder(ended,message);
-        try{await Populate(CancellationToken.None);Say(message,DriveCard.ReviewHint(ended)!="");}
+        message=CheckOutcome(WithReadReminder(ended,message),stored);
+        try{await Populate(CancellationToken.None);Say(message,stored==false || DriveCard.ReviewHint(ended)!="");}
         catch(Exception ex){Say(message+DriveText.RefreshOthersFailed+Display.Error(ex),true);}
         OfferDigest(ended.NativeDiskSha256??ended.NativeSha256??(measured || ended.DeviceWorkspace!=null?ended.WorkspaceSha256:null));
     },false);

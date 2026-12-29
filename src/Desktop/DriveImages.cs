@@ -6,7 +6,7 @@ namespace Apfs.Desktop;
 
 public partial class DriveCenter
 {
-    readonly Dictionary<Guid,(DriveStatus Start,ImageInputs Inputs)> localSessions=[];
+    readonly Dictionary<Guid,(DriveStatus Start,ImageInputs Inputs,bool Remember)> localSessions=[];
     readonly Dictionary<string,ImageInputs> closedLogs=new(StringComparer.OrdinalIgnoreCase);
 
     sealed record ImageLog(string Image,string File,Guid Volume,long Generation,string Digest,ImageWorkspaceReceipt? Check)
@@ -74,7 +74,7 @@ public partial class DriveCenter
             DriveText.ExportDigest;
     }
 
-    internal void StartedImage(DriveStatus status,ConnectionPlan plan)
+    internal void StartedImage(DriveStatus status,ConnectionPlan plan,bool remember=false)
     {
         // Keep the previously trusted value until we receive a clean
         // disconnect for this exact session, including its volume identity.
@@ -82,7 +82,7 @@ public partial class DriveCenter
             plan.Request is not {Images:[string image],Workspace:string file} ||
             Path.GetFileName(file)!=status.WorkspaceName || Path.GetFileName(image)!=status.SourceName)return;
         if(plan.Request.CreateWorkspace)closedLogs.Remove(file);
-        localSessions[status.SessionId]=(status,new(image,file));
+        localSessions[status.SessionId]=(status,new(image,file,plan.Expected),remember && status.LocalDrive);
         RefreshImageAction();
     }
 
@@ -152,6 +152,7 @@ public partial class DriveCenter
         bool reminder=false;
         if(dialog.Detached is {} pair)
         {
+            var (_,saved)=await EndImageSession(pair.Status);
             RememberImageLog(pair.Status);
             localSessions.Remove(pair.Status.SessionId);
             if(string.Equals(logPath,pair.Workspace,StringComparison.OrdinalIgnoreCase))ResetImageCheck();
@@ -170,6 +171,8 @@ public partial class DriveCenter
             else outcome=DriveText.ExportComplete(pair.Status.Letter,Label(dialog.Result.Path));
             reminder=DriveCard.ReviewHint(pair.Status)!="";
             if(reminder)outcome=WithReadReminder(pair.Status,outcome??Notice.Text);
+            if(saved!=null)outcome=CheckOutcome(outcome??Notice.Text,saved);
+            reminder|=saved==false;
         }
         try
         {
