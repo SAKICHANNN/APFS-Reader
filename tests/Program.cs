@@ -75,6 +75,7 @@ if(args is ["interop-images"]){Suite.InteroperabilityImages("artifacts");return 
 if(args is ["directory-profile"]){Suite.DirectoryProfile();return 0;}
 if(args is ["local-scale"]){Suite.LocalScaleTests("artifacts");return 0;}
 if(args is ["local-wide"]){Suite.LocalWideTests("artifacts");return 0;}
+if(args is ["folder-identity"]){Suite.FolderVolumeTests("artifacts");return 0;}
 if(args is ["folder-location"]){Suite.FolderLocationTests("artifacts");return 0;}
 if(args is ["local-intervals"]){Suite.LocalIntervals();return 0;}
 if(args is ["local-append"]){Suite.LocalAppendProfile("artifacts");return 0;}

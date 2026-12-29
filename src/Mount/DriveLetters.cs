@@ -41,7 +41,11 @@ public static class DriveLetters
         var name=new StringBuilder(96);var type=new StringBuilder(96);
         if(!GetVolumeInformation(Normalize(ch)+@":\",name,name.Capacity,out var serial,out _,out var flags,type,type.Capacity))
             throw new Win32Exception(Marshal.GetLastWin32Error());
-        if(serial!=expected || (flags&0x80000u)==0 || type.ToString()!="APFS-RO")
+        RequireVolume(serial,expected,type.ToString(),flags,resourceStreams);
+    }
+    internal static void RequireVolume(uint serial,uint expected,string type,uint flags,bool resourceStreams)
+    {
+        if(expected==0 || serial!=expected || (flags&0x80000u)==0 || type!="APFS-RO")
             throw new IOException($"Windows 未确认本次只读卷（{type}，属性 0x{flags:x}）。挂载已停止。");
         if(((flags&0x40000u)!=0)!=resourceStreams)
             throw new IOException("Windows 报告的命名流支持与本次挂载设置不符。挂载已停止。");

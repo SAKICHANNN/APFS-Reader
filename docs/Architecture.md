@@ -74,6 +74,18 @@ There is no cleanup operation by pathname. Run `folder-location` in the
 test executable to check placement and late name conflicts without
 starting WinFsp.
 
+The identity check opens the junction itself before requesting a handle
+to the mounted root. Both names in the
+[reparse buffer](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_reparse_data_buffer)
+must agree on one local
+[WinFsp volume](https://github.com/winfsp/winfsp/blob/ada6de157df4fa99f5a866b6ac7af66918d6d838/src/sys/volume.c#L303-L312).
+The root handle must report the expected serial, read-only APFS file
+system, stream policy and catalog root ID. The check reads the junction
+again through its handle and by name. Later checks can compare the
+parent volume, junction ID and target with the first observation.
+Run `folder-identity` for offline tests of malformed records, ordinary
+directories and volume identity changes.
+
 ### Starting a local drive
 
 `LocalDrives.Create` takes a new workspace path such as
