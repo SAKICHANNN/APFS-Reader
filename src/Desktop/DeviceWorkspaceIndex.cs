@@ -12,7 +12,7 @@ public partial class DeviceWorkspaceDialog
     {
         string companion=DeviceWorkspaces.CompanionIndex(volume.VolumeId,LogFile.Text);
         if(alternateIndex==null)return companion;
-        if(GuideMode.SelectedIndex!=1 || prepared!=null || fromWindow!=null)
+        if(GuideMode.SelectedIndex!=1 || prepared!=null)
             throw new IOException(SetupText.DeviceChanged);
         Session.ValidatePartitionIndexRequest(volume.VolumeId,alternateIndex);
         return alternateIndex;

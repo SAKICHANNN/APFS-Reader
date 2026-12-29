@@ -779,9 +779,30 @@ step stays on `DriveStatus.LocalPreviewGeneration` until disconnect.
 Current previews and existing image requests omit that field. A worker
 that lacks support cannot silently open the latest state.
 
+### Earlier edits backed by a Mac disk
+
+`DeviceWorkspaces.PreviewEarlierAsync` requires the selected volume, the
+original partition index, the local changes file and the separate receipt
+from a confirmed disconnect. The disk remains read-only. The reader checks
+the current catalog and allocation records against the verified partition
+before inspecting both journal states. It holds the local source open for
+exclusive reading, on storage separate from the source disk. Each operation
+waits for the device helper to exit. A fault during shutdown can leave a
+file on disk without a confirmed result.
+
+`SaveEarlierAsync` repeats those checks against the exact reviewed step.
+It stages a separate file and verifies the directory, content references
+and digest before publishing the copy. The original receipt continues to
+identify the original journal. Opening the copy requires fresh confirmation
+and the verified digest of that copy. Disconnect it to get its own device
+receipt. Retain the original partition index for both versions.
+
 ## Remembering a device edit in one window
 
-`RecentDeviceEdits` keeps the exact changes file path in memory. A new
+`RecentDeviceEdits` keeps the exact changes file and index paths in memory.
+A fresh connection uses the matching companion name. A verified reopen
+can use a separately selected index. A caller expecting only a changes
+path receives no shortcut for a pair with different names or folders. A new
 attempt invalidates the old suggestion for that partition. Recording a
 shortcut requires a verified opening, an uninterrupted session and an
 acknowledged close. The last observed revision is a lower bound on the

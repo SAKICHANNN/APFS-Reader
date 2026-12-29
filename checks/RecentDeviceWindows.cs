@@ -24,7 +24,8 @@ internal static partial class Program
                 var volume=selected with{Name=english?"Archive":"摄影存档"};
                 var moved=target with{DiskNumber=9};
                 string log=Path.Combine(Root,"scratch",english?"Studio.apfswork":"现场剪辑.apfswork");
-                string index=DeviceWorkspaces.CompanionIndex(volume.VolumeId,log);
+                string index=english?Path.Combine(Root,"scratch","Other","Source.apfsidx"):
+                    DeviceWorkspaces.CompanionIndex(volume.VolumeId,log);
                 var end=ended with{WorkspaceName=Path.GetFileName(log),VolumeName=volume.Name};
                 var receipt=DeviceWorkspaceReceipt.Capture(end);
                 var request=receipt.Reopen(target,volume.VolumeId,end.Letter,index,log);
@@ -54,7 +55,7 @@ internal static partial class Program
                     manager.ShowInventory([active],[]);
                     manager.RecordDeviceEnd(end);
                     manager.ShowInventory([],[]);
-                    Need(history.Recall(moved,volume,out var previous)!=null && previous==log,"closed edit retained");
+                    Need(history.Recall(moved,volume,out var previous,out var used)!=null && previous==log && used==index,"closed edit retained");
                     foreach(bool revoke in new[]{true,false})
                     {
                         var d=new DeviceWorkspaceDialog(moved,'U',null,manager.RememberDevice,api,guided:true,recent:history)
@@ -85,6 +86,7 @@ internal static partial class Program
                                 Need(!d.UseRecent.IsVisible && d.LogFile.Text==log && d.IndexFile.Text==index &&
                                     d.DeviceCode.Text==receipt.Encode() && d.CodeLoaded.IsVisible &&
                                     d.CodeLabel.Text==SetupText.RecentReceipt && !d.DeviceCode.IsVisible &&
+                                    !d.OtherIndex.IsVisible && (!english || d.GuideFiles.Text.Contains(index)) &&
                                     d.Request==null && d.Acknowledge.IsEnabled && !d.Apply.IsEnabled &&
                                     d.GuideMode.SelectedIndex==1,"no opening before new consent");
                                 if(revoke)
@@ -142,7 +144,8 @@ internal static partial class Program
                     }
                     manager.Close();
                     Need(manager.IsVisible && manager.ReviewingReceipts && manager.PendingNames.Length>0 &&
-                        history.Recall(target,volume,out var during)?.Encode()==receipt.Encode() && during==log,
+                        history.Recall(target,volume,out var during,out var same)?.Encode()==receipt.Encode() &&
+                        during==log && same==index,
                         "the shortcut never suppresses saving a separate receipt");
                 }
                 finally
@@ -150,7 +153,7 @@ internal static partial class Program
                     if(manager.IsVisible && !manager.ReviewingReceipts)manager.Close();
                     if(manager.ReviewingReceipts && manager.IsVisible)Click(manager.ExitWithout);
                 }
-                Need(history.Recall(target,volume,out var gone)==null && gone=="","closed manager drops remembered paths");
+                Need(history.Recall(target,volume,out var gone,out var prior)==null && gone=="" && prior=="","closed manager drops remembered paths");
             }
         }
         finally{UiLanguage.Start(["--lang",initial?"en":"zh"],CultureInfo.CurrentUICulture);}

@@ -7,8 +7,8 @@ namespace Apfs.Reader;
 /// Never persist these associations or search the disk for a matching name.</summary>
 public sealed class RecentDeviceEdits
 {
-    sealed record Opening(Target Device,string Path,long Generation,DriveStatus Latest);
-    sealed record Saved(Target Device,string Path,DeviceWorkspaceReceipt Receipt);
+    sealed record Opening(Target Device,string Path,string Index,long Generation,DriveStatus Latest);
+    sealed record Saved(Target Device,string Path,string Index,DeviceWorkspaceReceipt Receipt);
     readonly Dictionary<Guid,Opening> pending=[];
     readonly Dictionary<Guid,Saved> saved=[];
 
@@ -39,10 +39,13 @@ public sealed class RecentDeviceEdits
         try
         {
             _=request.Validate(false);
-            if(DeviceWorkspaces.CompanionIndex(id,path)!=request.PartitionIndex)return false;
+            // A fresh guided workspace always has its companion. A verified
+            // reopen may use a different index path after a move or Save As.
+            string companion=DeviceWorkspaces.CompanionIndex(id,path);
+            if(request.PartitionIndex==null || request.CreateWorkspace && companion!=request.PartitionIndex)return false;
         }
         catch(Exception e) when(e is IOException or ArgumentException or InvalidDataException){return false;}
-        pending.Add(device.PartitionId,new(device,path,started.WorkspaceGeneration,started));
+        pending.Add(device.PartitionId,new(device,path,request.PartitionIndex,started.WorkspaceGeneration,started));
         return true;
     }
 
@@ -73,7 +76,7 @@ public sealed class RecentDeviceEdits
             (ended.WorkspaceGeneration==open.Generation)!=
                 (ended.WorkspaceSha256==proof.OpeningWorkspaceSha256))
             return false;
-        saved.Add(proof.PartitionId,new(open.Device,open.Path,DeviceWorkspaceReceipt.Capture(ended)));
+        saved.Add(proof.PartitionId,new(open.Device,open.Path,open.Index,DeviceWorkspaceReceipt.Capture(ended)));
         return true;
     }
 
@@ -81,12 +84,25 @@ public sealed class RecentDeviceEdits
     /// The worker still verifies the complete source, index and journal.</summary>
     public DeviceWorkspaceReceipt? Recall(Target device,DeviceVolume selected,out string workspace)
     {
+        var value=Recall(device,selected,out workspace,out var index);
+        // A caller that only knows the changes path must never guess a
+        // matching companion for a pair that was opened separately.
+        if(value==null || Path.ChangeExtension(workspace,".apfsidx")==index)return value;
         workspace="";
+        return null;
+    }
+
+    /// <summary>Both paths come from the same verified connection and stay in
+    /// this window. A failed identity check releases neither path.</summary>
+    public DeviceWorkspaceReceipt? Recall(Target device,DeviceVolume selected,out string workspace,out string index)
+    {
+        workspace=index="";
         if(!saved.TryGetValue(device.PartitionId,out var last) ||
             device.DiskNumber is <0 or >65535 || !device.HasHardwareToken ||
             !last.Device.Matches(device with{DiskNumber=last.Device.DiskNumber}) ||
             !last.Receipt.Matches(device,selected))return null;
         workspace=last.Path;
+        index=last.Index;
         return last.Receipt;
     }
 }

@@ -184,7 +184,8 @@ Continue editing with the original Mac disk
    edited. If two names match, check the file count before proceeding.
 2. If you disconnected safely in this window, choose Resume last edits
    (继续上次编辑) when available. It fills in the changes file and uses
-   the receipt from this window. Review the path and confirm before opening.
+   the receipt and index path from this window, even if the index is in
+   another folder. Review the paths and confirm before opening.
    The app checks the original disk and the local files again.
 3. If the shortcut is missing, choose Resume. Select the .apfswork file
    and the latest matching device receipt you saved separately. Keep the

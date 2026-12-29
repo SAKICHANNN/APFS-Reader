@@ -77,8 +77,19 @@ internal static partial class Suite
         Require(Empty(),"another session supersedes this window");
         Require(history.Started(request,start) && history.Closed(start with{
             WorkspaceSha256=start.DeviceWorkspace!.OpeningWorkspaceSha256}) && !Empty(),"empty clean workspace");
+        string otherIndex=Path.Combine(Path.GetDirectoryName(log)!,"Earlier","Source.apfsidx");
+        var branch=previous with{PartitionIndex=otherIndex};
+        bool NoPair()=>history.Recall(device,volume,out var w,out var i)==null && w=="" && i=="";
+        Require(history.Started(branch,reopened) && NoPair() &&
+            history.Closed(reopened with{WorkspaceSha256=end.WorkspaceSha256}) && Empty(),
+            "separate index unavailable to a workspace-only caller");
+        Require(history.Recall(moved,volume,out var file,out var index)==history.Recall(device,volume,out _,out _) &&
+            file==log && index==otherIndex,"same exact pair across a disk number change");
+        Require(history.Recall(device with{DiskId=Guid.NewGuid()},volume,out var wrong,out var hidden)==null &&
+            wrong=="" && hidden=="","no paths for another disk");
+        Require(System.Text.Json.JsonSerializer.Serialize(history)=="{}","do not serialize either path");
         history.Clear();
-        Require(Empty(),"no suggestions after closing this manager");
+        Require(Empty() && NoPair(),"no suggestions after closing this manager");
         Console.WriteLine($"PASS  {count-before} same-window device edit checks");
     }
 }

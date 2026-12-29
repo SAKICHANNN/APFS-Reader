@@ -17,16 +17,17 @@ public partial class DeviceWorkspaceDialog
 
     bool CanResumeHere()=>guided && !Running && !closed && letter!=null && prepared==null &&
         GuideMode.SelectedIndex is 0 or 1 && LogFile.Text.Length==0 && Selected is {} volume &&
-        recent?.Recall(device,volume,out _)!=null;
+        recent?.Recall(device,volume,out _,out _)!=null;
 
     void UseRecentClick(object sender,RoutedEventArgs e)
     {
         if(!CanResumeHere() || Selected is not {} volume || recent==null ||
-            recent.Recall(device,volume,out var path) is not {} receipt)return;
+            recent.Recall(device,volume,out var path,out var index) is not {} receipt)return;
         Change(()=>
         {
             GuideMode.SelectedIndex=1;
             LogFile.Text=path;
+            if(index!=DeviceWorkspaces.CompanionIndex(volume.VolumeId,path))alternateIndex=index;
             DeviceCode.Text=receipt.Encode();
             fromWindow=receipt;
         });
@@ -170,8 +171,8 @@ public partial class DeviceWorkspaceDialog
         {
             if(fromWindow!=null)
             {
-                if(recent==null || recent.Recall(device,volume,out var path)!=fromWindow ||
-                    path!=LogFile.Text || DeviceCode.Text!=fromWindow.Encode())
+                if(recent==null || recent.Recall(device,volume,out var path,out var index)!=fromWindow ||
+                    path!=LogFile.Text || index!=IndexFile.Text || DeviceCode.Text!=fromWindow.Encode())
                     throw new IOException(SetupText.ReselectDeviceReceipt);
                 return Attachment(volume);
             }
