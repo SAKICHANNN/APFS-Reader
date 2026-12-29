@@ -30,6 +30,12 @@ public static partial class DriveController
         CancellationToken cancel=default,IProgress<string>? progress=null)=>
         StartCoreAsync(LocalPreviewOpen.Request(workspace,expectedSha256!=null,letter),null,cancel,progress,expectedSha256);
 
+    /// <summary>Open an earlier committed step as a read-only drive. Supply
+    /// the check for the entire current workspace, including later steps.</summary>
+    public static Task<DriveStatus> PreviewEarlierLocalAsync(string workspace,string expectedSha256,long generation,
+        char? letter=null,CancellationToken cancel=default,IProgress<string>? progress=null)=>
+        StartCoreAsync(LocalPreviewOpen.Request(workspace,true,letter,generation),null,cancel,progress,expectedSha256);
+
     /// <summary>Read-only current contents. The callback also receives single-volume lists.
     /// The callback selects a zero-based row or returns null to decline.</summary>
     public static Task<DriveStatus> OpenReadOnlyAsync(DriveRequest request,ChooseReadOnlyVolume choose,
@@ -107,7 +113,8 @@ public static partial class DriveController
                     proven=true;
                     continue;
                 }
-                if(!ImageWorkspaceOpen.Confirmed(message,imageCheck,request.PreviewWithCheck) || message.Status is not {} status ||
+                if(!ImageWorkspaceOpen.Confirmed(message,imageCheck,request.PreviewWithCheck,request.PreviewGeneration) ||
+                    message.Status is not {} status ||
                     !proven || status.HostPid!=child.Id ||
                     choose!=null && (selected==null || !selected.Matches(status) ||
                         status.SourceKind!=(request.Device==null?"image":"device")) ||

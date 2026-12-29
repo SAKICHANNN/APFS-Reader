@@ -40,10 +40,10 @@ internal static class ImageWorkspaceOpen
     internal static Message Begin(Guid nonce,DriveRequest request,bool choose,string? expected)
     {
         LocalDrives.CheckOpening(request,expected);
-        if(request.PreviewWithCheck is bool verified)
+        if(request.PreviewWithCheck!=null)
         {
             if(choose)throw new ArgumentException("A local preview has exactly one volume.");
-            return new(verified?LocalPreviewOpen.Checked:LocalPreviewOpen.Inspect,nonce,Request:request,
+            return new(LocalPreviewOpen.Kind(request),nonce,Request:request,
                 Text:expected==null?null:Normalize(request,expected));
         }
         if(expected==null)return new(choose?"open-current":"start",nonce,Request:request);
@@ -56,9 +56,11 @@ internal static class ImageWorkspaceOpen
     internal static DriveRequest Parse(Message hello,Guid nonce,out string? expected)
     {
         if(hello.Kind is not ("start" or "open-current" or Kind or LocalKind or
-            LocalPreviewOpen.Checked or LocalPreviewOpen.Inspect) || hello.Id!=nonce || hello.Request==null ||
+            LocalPreviewOpen.Checked or LocalPreviewOpen.Inspect or LocalPreviewOpen.Earlier) ||
+            hello.Id!=nonce || hello.Request==null ||
             hello.Offer!=null || hello.Selected!=null || hello.Key!=null || hello.Status!=null ||
-            (hello.Kind is Kind or LocalKind or LocalPreviewOpen.Checked)!=(hello.Text!=null) ||
+            (hello.Kind is Kind or LocalKind or LocalPreviewOpen.Checked or LocalPreviewOpen.Earlier)!=(hello.Text!=null) ||
+            (hello.Kind==LocalPreviewOpen.Earlier)!=(hello.Request.PreviewGeneration!=null) ||
             (hello.Kind==LocalKind)!=hello.Request.LocalDrive ||
             LocalPreviewOpen.Mode(hello.Kind)!=hello.Request.PreviewWithCheck)
             throw new InvalidDataException("后台启动请求无效。");
@@ -82,9 +84,10 @@ internal static class ImageWorkspaceOpen
         return observed;
     }
 
-    internal static bool Confirmed(Message reply,string? expected,bool? previewWithCheck=null)=>
+    internal static bool Confirmed(Message reply,string? expected,bool? previewWithCheck=null,long? generation=null)=>
         reply is {Kind:"prepared",Status:{} s,Request:null,Key:null,Selected:null,Offer:null} &&
         reply.Id==s.SessionId && reply.Text==expected && s.LocalPreviewChecked==previewWithCheck &&
+        s.LocalPreviewGeneration==generation && (generation==null || previewWithCheck==true) &&
         (previewWithCheck!=null?previewWithCheck==(expected!=null) && s.Errors==0 && LocalPreviewOpen.Valid(s):
         expected==null ||
         s is {SourceKind:"image",WorkspaceName:{Length:>0},ReadOnly:false,RecoveredTailBytes:0,Errors:0,

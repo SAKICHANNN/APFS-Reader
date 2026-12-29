@@ -44,7 +44,8 @@ internal static partial class Program
             string mode=drive.ReadOnly?"只读":drive.DeviceWorkspace!=null?"源盘只读 · 改动保存在本机":
                 drive.NativeTargetName==null?"本地可编辑":drive.NativeHistoryStartXid!=null?"接续原卷":"可写新卷";
             string streams=drive.ResourceStreams?"已启用 AFP_Resource":"仅文件正文";
-            Console.WriteLine(Safe($"{drive.Root}  {drive.VolumeName}  版本 {drive.VolumeXid}  {mode} · {streams}  {drive.SourceName}"));
+            string version=drive.LocalPreviewGeneration is long step?$"早期版本 · 第 {step} 步":$"版本 {drive.VolumeXid}";
+            Console.WriteLine(Safe($"{drive.Root}  {drive.VolumeName}  {version}  {mode} · {streams}  {drive.SourceName}"));
             if(!drive.ReadOnly)
                 Console.WriteLine(Safe($"  工作区 {drive.WorkspaceName}    提交 {drive.WorkspaceGeneration}    "+
                     $"日志 {Display.Size(drive.WorkspaceBytes)}    应用写入 {Display.Size(drive.BytesWritten)}。"+

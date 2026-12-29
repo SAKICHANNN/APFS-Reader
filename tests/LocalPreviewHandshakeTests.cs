@@ -64,6 +64,39 @@ internal static partial class Suite
                     && !DriveController.ValidReceipt(bad,true),"never acknowledge conflicting preview status");
             if(!check)Require(!LocalDrives.Ready(parsed,status with{Warning=""}),"no missing freshness warning");
         }
-        Console.WriteLine("PASS  checked and inspection-only preview protocol without drive attachment");
+        const long step=27;
+        var prior=LocalPreviewOpen.Request(workspace,true,'R',step).Validate(false);
+        var begin=wire(ImageWorkspaceOpen.Begin(nonce,prior,false,digest));
+        var selected=ImageWorkspaceOpen.Parse(begin,nonce,out var full);
+        Require(begin.Kind=="local-preview-earlier" && selected.PreviewGeneration==step &&
+            selected.PreviewWithCheck==true && full==digest,"exact checked history selection");
+        foreach(var bad in new[]{begin with{Kind=LocalPreviewOpen.Checked},begin with{Text=null},
+            begin with{Kind="start",Text=null},begin with{Request=prior with{PreviewGeneration=null}},
+            begin with{Request=prior with{PreviewWithCheck=false}}})
+            Reject<InvalidDataException>(()=>ImageWorkspaceOpen.Parse(wire(bad),nonce,out _),"no implicit step changes");
+        foreach(var bad in new[]{prior with{PreviewWithCheck=false},prior with{PreviewWithCheck=null},
+            prior with{PreviewGeneration=0},prior with{PreviewGeneration=-1},ordinary with{PreviewGeneration=step}})
+            Reject<ArgumentException>(()=>bad.Validate(true),"only checked earlier views accept a positive step");
+        var older=editable with{SourceKind=LocalPreviewOpen.Earlier,LocalPreviewGeneration=step,
+            SourceName=Path.GetFileName(workspace),ReadOnly=true,LocalDrive=false,WorkspaceName=null,
+            WorkspaceBytes=0,WorkspaceFreeBytes=null,Warning=LocalPreviewOpen.EarlierNotice(step)};
+        var prepared=wire(new("prepared",older.SessionId,Status:older,Text:digest));
+        Require(ImageWorkspaceOpen.Confirmed(prepared,digest,true,step) && LocalDrives.Ready(selected,prepared.Status!) &&
+            DriveController.ValidReceipt(older,false) && DriveController.ValidReceipt(older,true) &&
+            DriveController.SameConnection(older,prepared.Status!) &&
+            !ImageWorkspaceOpen.Confirmed(prepared,digest,true) &&
+            !ImageWorkspaceOpen.Confirmed(prepared,digest,true,step+1) &&
+            !LocalDrives.Ready(selected with{PreviewGeneration=null},older) &&
+            !DriveController.SameConnection(older,older with{LocalPreviewGeneration=step+1}),
+            "the checked step survives preparation and inventory");
+        foreach(var bad in new[]{older with{Warning=""},older with{LocalPreviewGeneration=null},
+            older with{LocalPreviewGeneration=0},older with{LocalPreviewGeneration=-1},
+            older with{SourceKind=LocalPreviewOpen.Inspect},older with{SourceKind=LocalPreviewOpen.Checked},
+            older with{SourceKind="image"},editable with{LocalPreviewGeneration=step},older with{ReadOnly=false}})
+            Require(!DriveController.ValidReceipt(bad,false) && !DriveController.ValidReceipt(bad,true) &&
+                !LocalDrives.Ready(selected,bad) && !DriveController.SameConnection(older,bad) &&
+                !ImageWorkspaceOpen.Confirmed(prepared with{Status=bad},digest,true,step),
+                "reject ambiguous or writable historical views");
+        Console.WriteLine("PASS  checked, earlier and inspection-only previews without drive attachment");
     }
 }

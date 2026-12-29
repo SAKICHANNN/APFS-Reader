@@ -86,6 +86,10 @@ internal static partial class Suite
             stop.Cancel();
             Require(session.LocalPreviewChecked && session.LocalPreviewGeneration==wide.Generation &&
                 session.LocalPreviewDigest==current,"checked current source with a distinct earlier step");
+            var selected=LocalPreviewOpen.Request(file,true,null,wide.Generation).Validate(false);
+            LocalPreviewOpen.CheckSource(selected,session,current,false);
+            Reject<InvalidDataException>(()=>LocalPreviewOpen.CheckSource(selected with{PreviewGeneration=1},
+                session,current,false),"cannot change the selected step");
             var latest=LocalPreviewOpen.Request(file,true,null).Validate(false);
             Reject<InvalidDataException>(()=>LocalPreviewOpen.CheckSource(latest,session,current,false),
                 "an earlier view cannot supply a current preview");
@@ -106,14 +110,18 @@ internal static partial class Suite
                 "no writes to earlier steps");
             Reject<NotSupportedException>(()=>DriveRequest.FromSession(session),"no editor from a prior step");
         }
-        using(var first=LocalDrives.OpenEarlierReadOnly(file,current,1))
+        using(var first=LocalDrives.OpenPreviewAsync(file,current,_=>Task.CompletedTask,default,1)
+            .GetAwaiter().GetResult())
         {
+            LocalPreviewOpen.CheckSource(LocalPreviewOpen.Request(file,true,null,1),first,current,false);
             var view=first.Inspect(first.Layout.Single());
             Require(first.Read(view.Selection.Volumes.Single()).Root.Children.Single().Length==0,
                 "the first creation precedes all file writes");
         }
         using(var now=LocalDrives.OpenReadOnly(file,current))
         {
+            Reject<InvalidDataException>(()=>LocalPreviewOpen.CheckSource(
+                LocalPreviewOpen.Request(file,true,null,1),now,current,false),"no current fallback on older selection");
             var view=now.Inspect(now.Layout.Single());
             var tree=now.Read(view.Selection.Volumes.Single());
             var entry=tree.Root.Children.Single();

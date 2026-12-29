@@ -99,7 +99,8 @@ internal sealed class HostedDrive
         if(request.PreviewWithCheck!=null)
             await report(LocalPreviewOpen.Checking).ConfigureAwait(false);
         var opened=request.PreviewWithCheck!=null?
-            await LocalDrives.OpenPreviewAsync(request.Images.Single(),imageCheck,report,cancel).ConfigureAwait(false):
+            await LocalDrives.OpenPreviewAsync(request.Images.Single(),imageCheck,report,cancel,
+                request.PreviewGeneration).ConfigureAwait(false):
             liveDevice!=null?await Session.PhysicalAsync(liveDevice,cancel).ConfigureAwait(false):
             request.Demo?Session.Demo(cancel):request.Images.Length>1?Session.SegmentedImage(request.Images,cancel):
                 Session.Image(request.Images.Single(),cancel);
@@ -171,6 +172,8 @@ internal sealed class HostedDrive
         }
         ReopenSource.Continuation? continuation=null;
         string warning=request.PreviewWithCheck==false?LocalPreviewOpen.Unverified:Display.Risk(catalog,false);
+        if(opened.LocalPreviewGeneration is long step)
+            warning=(LocalPreviewOpen.EarlierNotice(step)+"\n"+warning).TrimEnd();
         if(session.SparseInfo is {Directory:true,ZeroBytes:>0})
             warning=("稀疏包按格式填零，无法排除缺少分片。\n"+warning).TrimEnd();
         if(catalog.NeedsAttention && !request.AllowPartial)
@@ -299,11 +302,12 @@ internal sealed class HostedDrive
             await report($"正在接入 Windows {letter}: …").ConfigureAwait(false);
             drives=session.Attach(letter,request.AllowPartial,request.ResourceStreams);
         }
-        var kind=request.PreviewWithCheck is bool verified?verified?LocalPreviewOpen.Checked:LocalPreviewOpen.Inspect:
+        var kind=request.PreviewWithCheck!=null?LocalPreviewOpen.Kind(request):
             liveDevice!=null?"device":request.Demo?"demo":request.Images.Length>1?"segments":"image";
         initial=new()
         {
             SessionId=Guid.NewGuid(),HostPid=Environment.ProcessId,Letter=letter,StartedUtc=DateTimeOffset.UtcNow,
+            LocalPreviewGeneration=opened.LocalPreviewGeneration,
             SourceKind=kind,SourceName=liveDevice?.ToString()??(request.Demo?"示例卷":
                 Path.GetFileName(Path.TrimEndingDirectorySeparator(request.Images[0]))),
             ContainerId=view.Container.Uuid,Capacity=view.Container.Capacity,FreeBytes=catalog.ExplorerFreeBytes,

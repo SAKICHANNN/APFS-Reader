@@ -757,6 +757,14 @@ volume label for both a drive letter and a temporary folder. The label
 omits the transaction ID of the synthetic APFS image. That number would
 be the same for every step.
 
+For a managed drive letter, `DriveController.PreviewEarlierLocalAsync`
+takes the workspace, the latest saved check and the step to open. It uses
+a separate startup request. The worker and manager both require the same
+step and the digest of the complete workspace before activation. The
+step stays on `DriveStatus.LocalPreviewGeneration` until disconnect.
+Current previews and existing image requests omit that field. A worker
+that lacks support cannot silently open the latest state.
+
 ## Remembering a device edit in one window
 
 `RecentDeviceEdits` keeps the exact changes file path in memory. A new

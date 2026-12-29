@@ -28,6 +28,8 @@ public sealed record DriveRequest
     // Only the preview API sets this marker. Null means an ordinary request.
     [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     internal bool? PreviewWithCheck {get;init;}
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    internal long? PreviewGeneration {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? ExpectedIndex {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
@@ -148,7 +150,7 @@ public sealed record DriveRequest
             Checkpoint==0 || Snapshot==0 || Volume==Guid.Empty)
             throw new ArgumentException("请核对挂载的分区、卷和版本。");
         if(CreateWorkspace && Workspace==null)throw new ArgumentException("请选择新的本地工作区文件。");
-        if(PreviewWithCheck!=null)LocalPreviewOpen.Validate(this);
+        if(PreviewWithCheck!=null || PreviewGeneration!=null)LocalPreviewOpen.Validate(this);
         if(LocalDrive)LocalDrives.Validate(this);
         DeviceWorkspace.Validate(this);
         if(Workspace is {} pathToLog)
@@ -198,6 +200,9 @@ public sealed record DriveStatus
     /// <summary>True for a checked local preview, false for unverified
     /// inspection, null for any other kind of drive.</summary>
     [JsonIgnore] public bool? LocalPreviewChecked=>LocalPreviewOpen.Mode(SourceKind);
+    /// <summary>The selected earlier local step, or null for other drives.</summary>
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public long? LocalPreviewGeneration {get;init;}
     public required string SourceName {get;init;}
     public required string VolumeName {get;init;}
     public required Guid ContainerId {get;init;}

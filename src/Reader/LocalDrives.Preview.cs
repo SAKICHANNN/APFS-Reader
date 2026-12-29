@@ -41,13 +41,13 @@ public static partial class LocalDrives
     }
 
     internal static async Task<Session> OpenPreviewAsync(string workspace,string? expected,
-        Func<string,Task> report,CancellationToken cancel)
+        Func<string,Task> report,CancellationToken cancel,long? earlierGeneration=null)
     {
         Session? opened=null;
         try
         {
             await NativeVolumes.DuringPreparation(report,cancel,(meter,token)=>
-                opened=OpenPreview(workspace,expected,token,meter.Journal(false),meter.Journal(true)))
+                opened=OpenPreview(workspace,expected,token,meter.Journal(false),meter.Journal(true),earlierGeneration))
                 .ConfigureAwait(false);
             return opened??throw new InvalidDataException("The preview did not open.");
         }

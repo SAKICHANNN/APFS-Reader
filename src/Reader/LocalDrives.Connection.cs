@@ -87,7 +87,7 @@ public static partial class LocalDrives
         if(status.LocalCapacityBytes is long limit &&
             (!status.LocalDrive || limit is not (CapacityBytes or EarlierCapacityBytes) || status.WorkspaceFreeBytes>limit))
             return false;
-        if(status.LocalPreviewChecked!=null)return LocalPreviewOpen.Valid(status);
+        if(status.LocalPreviewChecked!=null || status.LocalPreviewGeneration!=null)return LocalPreviewOpen.Valid(status);
         if(!status.LocalDrive)return true;
         if(!NativeVolumes.Ordinary(status) || status is not {SourceKind:"image",WorkspaceName:string name,
             ReadOnly:false,DeviceWorkspace:null,PublishedWorkspace:false,ResourceStreams:false,Snapshot:null,
@@ -104,6 +104,7 @@ public static partial class LocalDrives
 
     internal static bool Ready(DriveRequest request,DriveStatus status)=>request.LocalDrive==status.LocalDrive &&
         request.PreviewWithCheck==status.LocalPreviewChecked &&
+        request.PreviewGeneration==status.LocalPreviewGeneration &&
         (request.PreviewWithCheck==null || LocalPreviewOpen.Valid(status) &&
             status.SourceName==Path.GetFileName(request.Images[0])) &&
         (!request.LocalDrive || Valid(status) && status.SourceName==Path.GetFileName(request.Images[0]));
