@@ -96,7 +96,9 @@ internal sealed partial record WorkspaceData(long Length,long SourceLimit,Sorted
                 if(pages.TryGetValue(at/Page,out var chunk))
                 {
                     var dest=buffer.Slice(done,n);
-                    if(within==0 && n==chunk.Length)log.Read(chunk,dest);
+                    if(within==0 && n==Page && chunk.Length==Page && count-done>=2*Page)
+                        n=ReadAdjacent(log,at/Page,chunk,buffer.Slice(done,count-done));
+                    else if(within==0 && n==chunk.Length)log.Read(chunk,dest);
                     else
                     {
                         int take=Math.Clamp(chunk.Length-within,0,n);

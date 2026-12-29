@@ -1,4 +1,6 @@
 using Apfs.Tests;
+if(args is ["workspace-read-windows"]){Suite.WorkspaceReadWindows("artifacts");return 0;}
+if(args is ["workspace-read-meter"]){Suite.WorkspaceReadWindows("artifacts",true);return 0;}
 if(args is ["workspace-repack"]){Suite.WorkspaceRepackTests("artifacts");return 0;}
 if(args is ["workspace-versions"]){Suite.WorkspaceVersionTests("artifacts");return 0;}
 if(args is ["workspace-history"]){Suite.WorkspaceHistoryTests("artifacts");return 0;}

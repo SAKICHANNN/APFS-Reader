@@ -89,6 +89,12 @@ A program that supplies no size can still run out of space partway through
 writing. Logical file extensions can include large holes, so those remain
 subject to the usual per-write checks.
 
+When reading edited files, the driver groups up to sixteen adjacent full
+64 KiB blocks into a single journal request. It stops at a gap, a short
+record or a change in physical order. Each block still has its own framing,
+address, length and SHA-256 check. If any check fails, the read fails and
+clears the requested output. Nothing is cached across requests.
+
 The file size reported to Windows is the logical end of the data. A
 separate allocation hint is shared by all names and handles of a file
 during the session. Setting it below the end truncates the file. Writes

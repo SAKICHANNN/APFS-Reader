@@ -396,18 +396,21 @@ internal sealed partial class WorkspaceLog:IDisposable
         return start;
     }
 
-    void ReadRecord(long at,ReadOnlySpan<byte> tag,Span<byte> dest,ReadOnlySpan<byte> digest)
+    void ReadRecord(long at,ReadOnlySpan<byte> tag,Span<byte> dest,ReadOnlySpan<byte> digest,
+        ReadOnlySpan<byte> prefetched=default)
     {
         long remaining=Pages(dest.Length+(digest.IsEmpty?0:BlockHeader))*Page;
-        if(at<Page || at%Page!=0 || at>length-remaining)
+        if(at<Page || at%Page!=0 || at>length-remaining ||
+            !prefetched.IsEmpty && (prefetched.Length!=remaining || prefetched.Length>buffer.Length))
             throw new InvalidDataException("本地改动记录位置越界。");
         while(remaining>0)
         {
             int count=(int)Math.Min(remaining,buffer.Length);
-            ReadAt(at,buffer.AsSpan(0,count));
+            if(prefetched.IsEmpty)ReadAt(at,buffer.AsSpan(0,count));
+            ReadOnlySpan<byte> records=prefetched.IsEmpty?buffer.AsSpan(0,count):prefetched;
             for(int i=0;i<count;i+=Page)
             {
-                ReadOnlySpan<byte> page=buffer.AsSpan(i,Page);
+                ReadOnlySpan<byte> page=records.Slice(i,Page);
                 if(!RecordPage(page,tag) || BinaryPrimitives.ReadInt64LittleEndian(page[8..])!=at+i)
                     throw new InvalidDataException("本地改动记录的页类型或位置错误。");
                 ReadOnlySpan<byte> body=page[16..^8];
@@ -456,13 +459,7 @@ internal sealed partial class WorkspaceLog:IDisposable
             try
             {
                 Ready();
-                if(chunk.Length is <1 or >MaxChunk)throw new InvalidDataException("本地数据块长度无效。");
-                Span<byte> digest=stackalloc byte[32],actual=stackalloc byte[32];
-                DecodeDigest(chunk.Sha256,digest);
-                ReadRecord(chunk.Offset,Block,destination,digest);
-                SHA256.HashData(destination,actual);
-                if(!actual.SequenceEqual(digest))
-                    throw new InvalidDataException("本地数据块内容校验失败，已停止读写。");
+                ReadChunk(chunk,destination);
             }
             catch{destination.Clear();faulted=true;throw;}
         }
