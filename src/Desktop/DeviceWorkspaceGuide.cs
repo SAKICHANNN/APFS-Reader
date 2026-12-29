@@ -12,6 +12,33 @@ namespace Apfs.Desktop;
 public partial class DeviceWorkspaceDialog
 {
     readonly bool guided;
+    readonly RecentDeviceEdits? recent;
+    DeviceWorkspaceReceipt? fromWindow;
+
+    bool CanResumeHere()=>guided && !Running && !closed && letter!=null && prepared==null &&
+        GuideMode.SelectedIndex is 0 or 1 && LogFile.Text.Length==0 && Selected is {} volume &&
+        recent?.Recall(device,volume,out _)!=null;
+
+    void UseRecentClick(object sender,RoutedEventArgs e)
+    {
+        if(!CanResumeHere() || Selected is not {} volume || recent==null ||
+            recent.Recall(device,volume,out var path) is not {} receipt)return;
+        Change(()=>
+        {
+            GuideMode.SelectedIndex=1;
+            LogFile.Text=path;
+            DeviceCode.Text=receipt.Encode();
+            fromWindow=receipt;
+        });
+        LogFile.Focus();
+        long selected=editVersion;
+        _=Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,new Action(()=>
+        {
+            if(!closed && !Running && editVersion==selected && fromWindow==receipt)
+                Acknowledge.BringIntoView(new Rect(0,0,Acknowledge.ActualWidth,Acknowledge.ActualHeight+12));
+        }));
+    }
+
     sealed record Prepared(DeviceVolume Volume,string Index,string Log,string Digest,long Revision);
     Prepared? prepared;
 
@@ -69,12 +96,14 @@ public partial class DeviceWorkspaceDialog
         PickLogFile.Content=again?SetupText.SelectFile:SetupText.PickLocation;
         DeviceCodeField.Visibility=again?Visibility.Visible:Visibility.Collapsed;
         DeviceCodeField.IsEnabled=ready && LogFile.Text.Length>0;
-        CodeLoaded.Visibility=loadedName!=null?Visibility.Visible:Visibility.Collapsed;
-        CodeLabel.Text=loadedName==null?"":SetupText.Selected+DriveCenter.Label(loadedName);
+        UseRecent.Visibility=CanResumeHere()?Visibility.Visible:Visibility.Collapsed;
+        CodeLoaded.Visibility=loadedName!=null || fromWindow!=null?Visibility.Visible:Visibility.Collapsed;
+        CodeLabel.Text=fromWindow!=null?SetupText.RecentReceipt:
+            loadedName==null?"":SetupText.Selected+DriveCenter.Label(loadedName);
         Acknowledge.Visibility=Visibility.Visible;
         Acknowledge.IsEnabled=false;
         Apply.IsEnabled=false;
-        Instructions.Text=again?
+        Instructions.Text=fromWindow!=null?SetupText.ReviewRecent:again?
             SetupText.Reconnect:
             prepared!=null?SetupText.TwoReadsMatch:
             SetupText.FullRead(Display.Size(device.Size),Display.Size(2m*device.Size))+
@@ -105,8 +134,12 @@ public partial class DeviceWorkspaceDialog
         if(!ready){Say(SetupText.ReadBeforeFiles);return;}
         if(GuideMode.SelectedIndex is not (0 or 1)){Say(SetupText.SelectMode);return;}
         if(error!=null){Say(error,true);return;}
-        if(index.Length==0){Say(again?SetupText.SelectChanges:SetupText.SelectLocation);return;}
-        if(again && loadedName==null){Say(SetupText.SelectDeviceReceipt);return;}
+        if(index.Length==0)
+        {
+            Say(CanResumeHere()?SetupText.RecentChoice(again):again?SetupText.SelectChanges:SetupText.SelectLocation);
+            return;
+        }
+        if(again && loadedName==null && fromWindow==null){Say(SetupText.SelectDeviceReceipt);return;}
         if(again || prepared!=null)
         {
             try{_=GuideRequest(v!);}
@@ -123,7 +156,17 @@ public partial class DeviceWorkspaceDialog
         if(!guided || letter is not char drive || GuideMode.SelectedIndex is not (0 or 1) ||
             DeviceWorkspaces.CompanionIndex(volume.VolumeId,LogFile.Text)!=IndexFile.Text)
             throw new IOException(SetupText.DeviceChanged);
-        if(GuideMode.SelectedIndex==1 && loadedName!=null && prepared==null)return Attachment(volume);
+        if(GuideMode.SelectedIndex==1 && prepared==null)
+        {
+            if(fromWindow!=null)
+            {
+                if(recent==null || recent.Recall(device,volume,out var path)!=fromWindow ||
+                    path!=LogFile.Text || DeviceCode.Text!=fromWindow.Encode())
+                    throw new IOException(SetupText.ReselectDeviceReceipt);
+                return Attachment(volume);
+            }
+            if(loadedName!=null)return Attachment(volume);
+        }
         if(GuideMode.SelectedIndex!=0 || prepared is not {} p || p.Revision!=editVersion ||
             p.Volume!=volume || p.Log!=LogFile.Text || p.Index!=IndexFile.Text)
             throw new IOException(SetupText.RecheckDevice);
@@ -136,7 +179,12 @@ public partial class DeviceWorkspaceDialog
             !Acknowledge.IsEnabled || Acknowledge.IsChecked!=true)return;
         if(prepared!=null || GuideMode.SelectedIndex==1)
         {
-            Request=GuideRequest(volume);
+            try{Request=GuideRequest(volume);}
+            catch when(fromWindow!=null)
+            {
+                Change(()=>{});
+                throw;
+            }
             DialogResult=true;
             return;
         }

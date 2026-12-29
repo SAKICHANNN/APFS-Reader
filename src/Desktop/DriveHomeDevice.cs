@@ -45,7 +45,7 @@ public partial class DriveCenter
     internal DeviceWorkspaceDialog HomeDeviceDialog(HomeDisk disk)
     {
         char letter=CheckDeviceEdit(disk);
-        var dialog=new DeviceWorkspaceDialog(disk.Target,letter,null,RememberDevice,guided:true){Owner=this};
+        var dialog=new DeviceWorkspaceDialog(disk.Target,letter,null,RememberDevice,guided:true,recent:RecentEdits){Owner=this};
         // Preserve disambiguation when two equally sized devices share a model.
         dialog.Source.Text=disk.Title+"  ·  "+disk.Subtitle;
         return dialog;

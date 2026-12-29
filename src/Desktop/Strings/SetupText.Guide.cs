@@ -41,6 +41,19 @@ public static partial class SetupText
     internal static string PreviousChanges => UiLanguage.English ? "Previously saved changes file" : "上次保存在电脑上的改动文件";
     internal static string SaveChanges => UiLanguage.English ? "Where to save local changes" : "改动保存在电脑的哪个位置";
     public static string PickLocation => UiLanguage.English ? "Choose location" : "选择位置";
+    public static string ResumeHere => UiLanguage.English ? "Resume last edits" : "继续上次编辑";
+    public static string ResumeHereHint =>
+        UiLanguage.English ?
+            "Use the file and receipt from this window. Review them before opening." :
+            "填入本窗口上次使用的改动文件和凭证。请核对后再打开。";
+    internal static string RecentChoice(bool existing) => UiLanguage.English ?
+        existing?"Resume last edits or choose another changes file.":"Resume last edits or choose a location for a new file." :
+        existing?"可继续上次编辑，或选择其他改动文件。":"可继续上次编辑，或选择位置新建改动文件。";
+    internal static string RecentReceipt => UiLanguage.English ? "Receipt from this window" : "来自本窗口上次安全断开的凭证";
+    internal static string ReviewRecent =>
+        UiLanguage.English ?
+            "Check the file below. The disk and saved changes will be verified again before opening." :
+            "请核对下方文件。打开前会重新核对原盘和已保存的改动。";
     internal static string Reconnect =>
         UiLanguage.English ?
             "Connect the original disk. Choose the previous changes file and your latest saved device receipt. Keep other apps from changing the disk." :

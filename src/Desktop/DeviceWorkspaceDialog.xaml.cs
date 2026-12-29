@@ -60,9 +60,10 @@ public partial class DeviceWorkspaceDialog:Window
     internal bool Running=>busy!=null;
 
     internal DeviceWorkspaceDialog(Target device,char? letter,DeviceVolume? current,Action<DeviceReceipt> remember,
-        DeviceDialogOperations? operations=null,bool guided=false)
+        DeviceDialogOperations? operations=null,bool guided=false,RecentDeviceEdits? recent=null)
     {
         this.guided=guided;
+        this.recent=guided?recent:null;
         this.device=device;
         this.letter=letter;
         this.remember=remember;
@@ -102,7 +103,7 @@ public partial class DeviceWorkspaceDialog:Window
         }
         Resources["Sheet"]=high?SystemColors.WindowBrush:Brushes.White;
         Resources["IconTile"]=high?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(227,237,255));
-        foreach(var control in new Control[]{ReadVolumes,Volumes,ActionMode,GuideMode,IndexFile,PickIndexFile,IndexDigest,
+        foreach(var control in new Control[]{ReadVolumes,Volumes,ActionMode,GuideMode,UseRecent,IndexFile,PickIndexFile,IndexDigest,
             UsePair,PickCode,PasteCode,DeviceCode,LogFile,PickLogFile,LogDigest,Destination,PickDestination,Acknowledge,Receipt,Copy,Use,Apply,Back})
         {
             if(high)control.Style=new Style(control.GetType());
@@ -167,6 +168,7 @@ public partial class DeviceWorkspaceDialog:Window
         try
         {
             loadedName=null;
+            fromWindow=null;
             prepared=null;
             ResetResult();
             Acknowledge.IsChecked=false;

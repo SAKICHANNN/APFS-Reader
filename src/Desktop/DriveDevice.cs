@@ -15,6 +15,8 @@ public partial class DriveCenter
             AllowPartial:false,Demo:false,Images.Length:0}} &&
         (choice.Request.Volume==null || choice.CurrentDeviceVolume!=null);
 
+    internal RecentDeviceEdits RecentEdits {get;}=new();
+
     internal void RememberDevice(DeviceReceipt receipt)
     {
         if(receipt.Sha256.Length!=64 || !receipt.Sha256.All(char.IsAsciiHexDigit) ||
@@ -33,6 +35,7 @@ public partial class DriveCenter
             throw new IOException(DriveText.WorkspaceDigestMissing);
         RememberDevice(new(ended.WorkspaceGeneration==0?DriveText.EmptyWorkspace:DriveText.ClosedCommits(ended.WorkspaceGeneration),file,
             ended.VolumeId,ended.Checkpoint,digest,DeviceWorkspaceReceipt.Capture(ended)));
+        RecentEdits.Closed(ended);
         closing=false; // Do not dismiss a just-issued final receipt on window close.
         return digest;
     }
@@ -131,6 +134,7 @@ public partial class DriveCenter
             if(!complete && owner==running && !cancel.IsCancellationRequested)Say(Label(message));
         });
         DriveStatus status;
+        RecentEdits.Forget(request.Device!.PartitionId);
         try{status=await DriveController.StartAsync(request,cancel,progress);}
         catch
         {
@@ -140,6 +144,7 @@ public partial class DriveCenter
         finally{complete=true;}
         try
         {
+            if(disk!=null)RecentEdits.Started(request,status);
             await Populate(CancellationToken.None);
             var row=Cards.Items.OfType<DriveCard>().SingleOrDefault(x=>x.Status.SessionId==status.SessionId);
             if(row==null || !DriveController.SameConnection(status,row.Status) || row.Status.DeviceWorkspace==null || row.Status.DeviceWorkspace!=status.DeviceWorkspace ||

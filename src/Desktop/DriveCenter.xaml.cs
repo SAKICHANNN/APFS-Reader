@@ -132,7 +132,11 @@ public partial class DriveCenter:Window
         this.letters=letters??DriveLetters.Choices;
         RecoveryContrast(SystemParameters.HighContrast);
         SourceInitialized+=(_,_)=>SystemParameters.StaticPropertyChanged+=DriveThemeChanged;
-        Closed+=(_,_)=>SystemParameters.StaticPropertyChanged-=DriveThemeChanged;
+        Closed+=(_,_)=>
+        {
+            RecentEdits.Clear();
+            SystemParameters.StaticPropertyChanged-=DriveThemeChanged;
+        };
         Sources.ItemsSource=choices;
         if(current!=null)choices.Add(current);
         if(current?.Request.Demo!=true || current.Request.Checkpoint!=null)
@@ -479,6 +483,7 @@ public partial class DriveCenter:Window
         if(unverified.Count>savingCount)messages.Add(Names(unverified.Except(saving).Order())+DriveText.UnknownStateSuffix);
         InventoryWarning.Text=string.Join(" ",messages);
         InventoryWarning.Visibility=issues.Count==0?Visibility.Collapsed:Visibility.Visible;
+        RecentEdits.Observe(volumes);
         RenderCards(volumes);
         foreach(var id in homeSessions.Keys.Where(id=>!unverified.Contains(homeSessions[id].Expected.Letter) &&
             volumes.All(v=>v.SessionId!=id)).ToArray())homeSessions.Remove(id);

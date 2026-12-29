@@ -59,7 +59,7 @@ public static partial class SetupText
     public static string ChooseCurrent => UiLanguage.English ? "Choose current APFS volume" : "选择当前 APFS 卷";
     public static string Operation => UiLanguage.English ? "Action" : "操作";
     public static string PickMode => UiLanguage.English ? "Choose editing mode" : "选择编辑方式";
-    public static string FirstTime => UiLanguage.English ? "First edit" : "首次编辑";
+    public static string NewEdits => UiLanguage.English ? "New changes file" : "新建改动文件";
     public static string DeviceAction => UiLanguage.English ? "Device workspace action" : "设备工作区操作";
     public static string IndexAction => UiLanguage.English ? "Index partition" : "建立分区索引";
     public static string NewWorkspace => UiLanguage.English ? "New workspace" : "新建工作区";

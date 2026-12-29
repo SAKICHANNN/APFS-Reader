@@ -177,6 +177,23 @@ A supported physical-device workspace also uses a matching partition index
 full reads. Avoid it on an unstable disk. If an identity or digest changes,
 stop and reconnect the original source. Keep the previous files together.
 
+Continue editing with the original Mac disk
+--------------------------------------------
+
+1. On Home choose Edit locally, then Read disk. Select the volume you
+   edited. If two names match, check the file count before proceeding.
+2. If you disconnected safely in this window, choose Resume last edits
+   (继续上次编辑) when available. It fills in the changes file and uses
+   the receipt from this window. Review the path and confirm before opening.
+   The app checks the original disk and the local files again.
+3. If the shortcut is missing, choose Resume. Select the .apfswork file
+   and the latest matching device receipt you saved separately. Keep the
+   .apfsidx file next to the changes file. If a check fails, stop and
+   verify which disk and files you selected.
+
+Closing the manager clears the shortcut. Save a separate device receipt
+each time you disconnect. The original disk remains read-only.
+
 Save an earlier workspace version
 ----------------------------------
 

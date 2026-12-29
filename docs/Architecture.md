@@ -705,7 +705,7 @@ still depends on the image and can contain older, deleted data. Compacting a
 workspace can discard its history. A torn final write needs the separate
 interrupted-workspace recovery path.
 
-### Remembering a device edit in one window
+## Remembering a device edit in one window
 
 `RecentDeviceEdits` keeps the exact changes file path in memory. A new
 attempt invalidates the old suggestion for that partition. Recording a
