@@ -38,16 +38,39 @@ internal sealed partial class WorkspaceTree
         return Fits(ManifestBytes+bytes-previous,names,contents,key,bytes);
     }
 
+    // Creation and overwrite can specify a dense allocation before any
+    // content is supplied. Test that request before publishing an empty
+    // file. Ordinary EOF changes can still create holes beyond this limit.
+    internal static (int Blocks,long Bytes) AllocationCost(ulong allocation)
+    {
+        const int page=WorkspaceData.Page;
+        if(allocation>(ulong)WorkspaceData.MaxBlocks*page)
+            throw new WorkspaceRefused(STATUS_FILE_TOO_LARGE);
+        int full=(int)(allocation/page),tail=(int)(allocation%page);
+        long records=full*WorkspaceData.LogPages(page)+(tail==0?0:WorkspaceData.LogPages(tail));
+        return (full+(tail==0?0:1),records*4096);
+    }
+
+    internal void CheckEmptyAllocation(Node node,ulong allocation)
+    {
+        if(allocation!=0)CheckDataCost(node,AllocationCost(allocation));
+    }
+
     void CheckDataCost(Node node,(int Blocks,long Bytes) plan)
     {
         if(Failed || Catalog.Faulted)throw new WorkspaceRefused(STATUS_DEVICE_NOT_CONNECTED);
         if(plan.Blocks>WorkspaceData.MaxBlocks)throw new WorkspaceRefused(STATUS_FILE_TOO_LARGE);
         if(!FitsContent(node,WorkspaceManifest.FileSize(plan.Blocks)))throw new WorkspaceRefused(STATUS_DISK_FULL);
+        CheckJournalRoom(plan.Bytes);
+    }
+
+    void CheckJournalRoom(long bytes)
+    {
         // FreeBytes already withholds enough for the maximum manifest and
         // seal. A partial tail needs an extra isolation page before resuming.
         long tail=log.FileBytes%4096;
-        long gap=plan.Bytes!=0 && tail!=0?8192-tail:0;
-        Room(plan.Bytes+gap);
+        long gap=bytes!=0 && tail!=0?8192-tail:0;
+        Room(bytes+gap);
     }
 
     // CanDelete precedes SetDelete or DELETE_ON_CLOSE under the dispatcher

@@ -18,6 +18,55 @@ internal static partial class Suite
                 Require(allocated>=bytes && allocated%4096==0,"allocation boundary");
             }
 
+            run("allocation-before-overwrite",lab=>
+            {
+                const ulong full=(ulong)Apfs.Mount.WorkspaceData.Page*Apfs.Mount.WorkspaceData.MaxBlocks;
+                lab.Space=64L<<30;
+                var h=lab.New(@"\original");
+                Require(lab.Put(h,[3,1,4,1])==0 &&
+                    lab.Fs.SetFileSize(h.Node,h.Desc,8192,true,out _)==0,"seed existing data and hint");
+                long before=lab.Log.FileBytes,generation=lab.Tree.Generation;
+                Require(lab.Fs.Overwrite(h.Node,h.Desc,0,true,full+4096,out _)==STATUS_FILE_TOO_LARGE,
+                    "never truncate before rejecting an impossible allocation");
+                Require(lab.Fs.Create(@"\too-large",0,Edit,0,[],full+4096,out _,out _,out _,out _)==
+                    STATUS_FILE_TOO_LARGE && lab.Tree.Find(@"\too-large")==null,"no phantom entry on a rejected copy");
+                Info(lab,h,4,8192,"refused overwrite preserves old allocation");
+                Require(lab.Tree.Generation==generation && lab.Log.FileBytes==before &&
+                    lab.Bytes(h) is [3,1,4,1] && lab.Stops==0,"original and log unchanged");
+                Require(lab.Fs.Create(@"\limit",0,Edit,0,[],full,out var node,out var desc,out var accepted,out _)==0 &&
+                    accepted.AllocationSize==full && accepted.FileSize==0,"exact dense limit, no data written");
+                Require(lab.Fs.SetFileSize(node,desc,full+4096,true,out _)==STATUS_FILE_TOO_LARGE,
+                    "cannot promise a larger dense allocation on the new file");
+                Info(lab,new(node,desc),0,full,"failed growth preserves the smaller hint");
+                Require(lab.Fs.SetFileSize(node,desc,full+4096,false,out var sparse)==0 &&
+                    sparse.FileSize==full+4096 && lab.Put(new(node,desc),[42],full)==0,
+                    "a logical hole and a single distant page still fit");
+                lab.Close(new(node,desc),CleanupSetAllocationSize);
+                lab.Close(h);
+            },null,false);
+
+            run("allocation-framing",lab=>
+            {
+                var h=lab.Open(@"\dir\file");
+                var alias=lab.Open(@"\hardlink");
+                byte[] original=lab.Bytes(h);
+                long before=lab.Log.FileBytes,generation=lab.Tree.Generation;
+                const ulong page=65536;
+                lab.Space-=lab.Tree.FreeBytes-(long)page;
+                Require(lab.Tree.FreeBytes==(long)page,"space for payload but missing a journal record");
+                Require(lab.Fs.Overwrite(h.Node,h.Desc,0,false,page,out _)==STATUS_DISK_FULL &&
+                    lab.Fs.Create(@"\copy",0,Edit,0,[],page,out _,out _,out _,out _)==STATUS_DISK_FULL,
+                    "framing is included before replacing or creating a file");
+                Require(lab.Tree.Find(@"\copy")==null && lab.Tree.Generation==generation && lab.Log.FileBytes==before &&
+                    lab.Bytes(h).SequenceEqual(original) && lab.Bytes(alias).SequenceEqual(original),
+                    "both names and journal remain unchanged");
+                lab.Space+=4096;
+                Require(lab.Fs.Create(@"\copy",0,Edit,0,[],page,out var node,out var desc,out _,out _)==0 &&
+                    lab.Put(new(node,desc),new byte[page])==0,"one full page fits with all 17 records");
+                lab.Close(new(node,desc));
+                lab.Close(h);lab.Close(alias);
+            },null,false);
+
             run("allocation-create",lab=>
             {
                 Require(lab.Fs.Create(@"\new",0,Edit,0,[],12288,out var n,out var d,out var created,out _)==0 &&

@@ -207,8 +207,12 @@ internal static partial class Suite
                 var empty=tree.Find(@"\empty")!;
                 var folder=tree.Root.Children!.Values.First(n=>n.Key==First);
                 Refused(tree,STATUS_DISK_FULL,()=>tree.Create("\\"+new string('x',54),true,0),"folder over by one");
+                Refused(tree,STATUS_DISK_FULL,()=>tree.Create(@"\x",false,0,4096),"empty file fits but declared data does not");
+                Refused(tree,STATUS_DISK_FULL,()=>tree.Overwrite(a,0,true,Page+4096),"declared rows would not fit after truncation");
+                tree.CheckEmptyAllocation(a,Page); // exactly one row and one new file header fit
                 tree.CanDelete(b);
                 b.DeletePending=true;
+                Refused(tree,STATUS_DISK_FULL,()=>tree.Overwrite(a,0,true,Page),"pending alias and parent charge precede truncation");
                 Refused(tree,STATUS_DISK_FULL,()=>tree.Write(a,0,[1]),"reserve deletion and parent touch");
                 Refused(tree,STATUS_DISK_FULL,()=>tree.Create(@"\x",true,0),"pending source parent also needs 45 bytes");
                 b.DeletePending=false;
@@ -247,6 +251,11 @@ internal static partial class Suite
                     reopened.Find(@"\short")?.Key==First && reopened.Find(b.Path)?.Length==0,
                     "space reclaimed and namespace survives replay");
             }
+            var clean=WorkspaceData.Original(0);
+            foreach(int size in Enumerable.Range(0,1025).Select(units=>units*4096))
+                Require(WorkspaceTree.AllocationCost((ulong)size)==clean.WriteCost(0,size),
+                    "dense request matches actual append cost "+size);
+            Console.WriteLine("PASS 1,025 allocation costs and preflight before a full manifest");
             Require(Directory.GetFiles(dir).All(f=>new FileInfo(f).Length==0),"large samples stayed in memory");
             Console.WriteLine("PASS workspace quota: pre-append refusal, precise manifest and page limits, recovery");
         }

@@ -36,6 +36,16 @@ internal sealed partial class WorkspaceTree
             if(node.Body.Links==1 && data.Remove(node.Info.Key,out var old))
                 size-=WorkspaceManifest.SizeOf(old);
         }
+        internal void CheckNewFile(ulong allocation)
+        {
+            if(allocation==0)return;
+            var plan=AllocationCost(allocation);
+            // The draft already includes this file's empty data header, its
+            // directory entry and the parent update. Charge just the rows.
+            if(!tree.Fits(size+(long)plan.Blocks*WorkspaceManifest.BlockBytes,paths,data))
+                throw WorkspaceRefused.Full();
+            tree.CheckJournalRoom(plan.Bytes);
+        }
         internal void Publish(long? admitted=null)
         {
             tree.Room(0);
@@ -71,7 +81,7 @@ internal sealed partial class WorkspaceTree
         if(bytes>free || free==0)throw new WorkspaceRefused(STATUS_DISK_FULL);
     }
 
-    internal Node Create(string path,bool folder,uint attrs)
+    internal Node Create(string path,bool folder,uint attrs,ulong allocation=0)
     {
         var (parent,name)=Destination(path);
         if(parent.Child(name)!=null)throw new WorkspaceRefused(STATUS_OBJECT_NAME_COLLISION);
@@ -84,6 +94,7 @@ internal sealed partial class WorkspaceTree
         var child=new Node(next,name,new Body(item,null),folder);
         var tx=new Revision(this){Next=next+1};
         tx.Move(child,parent,name);tx.Put(child,item);tx.Touch(parent,now);
+        if(!folder)tx.CheckNewFile(allocation);
         tx.Publish();
         nodes.Add(child.Key,child);Link(parent,child);
         return child;
@@ -175,12 +186,13 @@ internal sealed partial class WorkspaceTree
         if(!node.Body.Available || !granted && !node.CanEdit)throw new WorkspaceRefused(STATUS_ACCESS_DENIED);
         if(!node.Linked && node.Body.Links==0)throw new WorkspaceRefused(STATUS_DELETE_PENDING);
     }
-    internal void Overwrite(Node node,uint attrs,bool replace)
+    internal void Overwrite(Node node,uint attrs,bool replace,ulong allocation=0)
     {
         if((attrs&0x400U)!=0)throw new WorkspaceRefused(STATUS_NOT_SUPPORTED);
         if((attrs&ReadOnly)!=0 && node.Body.Deleting!=0)throw new WorkspaceRefused(STATUS_DELETE_PENDING);
         Writable(node);
         CheckAttributes(attrs,false);
+        CheckEmptyAllocation(node,allocation);
         ulong now=Now;
         Apply(node,node.Info with{Data=WorkspaceData.Original(0),Write=now,Change=now,
             Attributes=Attributes((replace?attrs:node.Info.Attributes|attrs)|Archive,false)});

@@ -112,7 +112,7 @@ internal sealed partial class WorkspaceFileSystem
                 Align(allocation)>(ulong)quota.RemainingBytes+Align((ulong)n.Length))return STATUS_DISK_FULL;
             try
             {
-                tree.Overwrite(n,attrs,replace);
+                tree.Overwrite(n,attrs,replace,Align(allocation));
                 n.Body.AllocationHint=Align(allocation);
                 info=Describe(n);
                 return Completion();
@@ -140,6 +140,8 @@ internal sealed partial class WorkspaceFileSystem
                 return STATUS_DISK_FULL;
             try
             {
+                if(allocation && n.Length==0 && Align(size)>previous)
+                    tree.CheckEmptyAllocation(n,Align(size));
                 if(!allocation || size<(ulong)n.Length)tree.Resize(n,(long)size,granted:true);
                 // Preserve unused units on EOF changes. Explicit allocation
                 // and last-cleanup requests are the operations that trim it.

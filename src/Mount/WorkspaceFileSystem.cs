@@ -266,7 +266,7 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
                 return STATUS_DISK_FULL;
             try
             {
-                var n=tree.Create(path,folder,attrs);
+                var n=tree.Create(path,folder,attrs,Align(allocation));
                 int result=Opened(n,access,true,out node,out desc,out info,out normal);
                 if(result==STATUS_SUCCESS && (options&DeleteOnClose)!=0)n.DeletePending=true;
                 if(result==STATUS_SUCCESS && !folder)info.AllocationSize=n.Body.AllocationHint=Align(allocation);
