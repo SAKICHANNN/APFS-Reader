@@ -8,20 +8,20 @@ namespace Apfs.Desktop;
 
 public partial class MainWindow
 {
-    const string ForkNote="只对非压缩普通文件提供可读的独立资源分支，流名为 AFP_Resource。复制到不支持命名流的位置可能丢失分支。";
-    static string SourceKind(Session s)=>s.Device!=null?"物理磁盘":
-        s.SparseInfo is {} image?image.Directory?"稀疏包":"稀疏镜像":
-        string.Equals(s.Location,DemoPath,StringComparison.OrdinalIgnoreCase)?"内置示例":"磁盘镜像";
+    static string ForkNote=>VolumeText.ForkNote;
+    static string SourceKind(Session s)=>s.Device!=null?VolumeText.Physical:
+        s.SparseInfo is {} image?image.Directory?VolumeText.Bundle:VolumeText.Sparse:
+        string.Equals(s.Location,DemoPath,StringComparison.OrdinalIgnoreCase)?VolumeText.Demo:VolumeText.Image;
 
     static string StreamSummary(MountedVolumes group)=>group.ResourceStreams?
-        "独立资源分支已开启。"+ForkNote:"本次盘符只显示文件正文。需要保留资源分支时，请使用校验复制。";
+        VolumeText.ForkOn+ForkNote:VolumeText.ForkOff;
 
     CheckBox ResourceOption(bool pair)
     {
         var toggle=new CheckBox{Name="IncludeResourceStreams",IsChecked=false,
             VerticalContentAlignment=VerticalAlignment.Center,FontSize=14,FontWeight=FontWeights.Medium,
             Margin=new Thickness(1,7,2,9),Foreground=Brush("#203B61"),
-            Content=pair?"在两个盘符上提供 Mac 资源分支":"本次挂载提供 Mac 资源分支"};
+            Content=pair?VolumeText.BothForks:VolumeText.Forks};
         AutomationProperties.SetHelpText(toggle,ForkNote);
         AutomationProperties.SetAutomationId(toggle,toggle.Name);
         return toggle;
@@ -41,13 +41,13 @@ public partial class MainWindow
     {
         string latest=sample.LastReadAgo switch
         {
-            null=>"尚未返回数据",
-            {TotalSeconds:<1}=>"刚刚返回数据",
-            {TotalMinutes:<1} ago=>$"上次返回数据在 {(int)ago.TotalSeconds} 秒前",
-            {TotalHours:<1} ago=>$"上次返回数据在 {(int)ago.TotalMinutes} 分钟前",
-            {} ago=>$"上次返回数据在 {(long)ago.TotalHours:N0} 小时前"
+            null=>VolumeText.NoData,
+            {TotalSeconds:<1}=>VolumeText.JustNow,
+            {TotalMinutes:<1} ago=>VolumeText.Seconds((int)ago.TotalSeconds),
+            {TotalHours:<1} ago=>VolumeText.Minutes((int)ago.TotalMinutes),
+            {} ago=>VolumeText.Hours((long)ago.TotalHours)
         };
-        return $"处理中 {sample.ActiveReads:N0} 次  ·  约 {sample.OpenReadHandles:N0} 个可读句柄  ·  {latest}";
+        return VolumeText.Activity(sample.ActiveReads,sample.OpenReadHandles,latest);
     }
     // These observations are callback counts, not unique files or transfers.
     // Keep the last displayed snapshot tied to this particular mount instance.
@@ -72,11 +72,11 @@ public partial class MainWindow
             var updates=new List<Action>();
             void Add(DriveMount drive,string label,string version)
             {
-                var top=MountReading(label+"只读盘",15,true);
-                var totals=MountReading(label+"累计读取量",14);
-                var details=MountReading(label+"活动",13);
-                var denied=MountReading(label+"最近一次拒读",13);
-                var fault=MountReading(label+"最近一次错误",13);
+                var top=MountReading(label+VolumeText.ReadOnlyDrive,15,true);
+                var totals=MountReading(label+VolumeText.ReadTotal,14);
+                var details=MountReading(label+VolumeText.ActivityLabel,13);
+                var denied=MountReading(label+VolumeText.LastDenial,13);
+                var fault=MountReading(label+VolumeText.LastError,13);
                 AutomationProperties.SetAutomationId(denied,"MountDenied"+drive.Letter);
                 denied.Foreground=Brush("#924509");
                 AutomationProperties.SetAutomationId(totals,"MountTotal"+drive.Letter);
@@ -89,14 +89,14 @@ public partial class MainWindow
                 updates.Add(()=>
                 {
                     var counter=drive.Counters;
-                    totals.Text=$"已返回 {Display.Size(counter.BytesRead)}  ·  {counter.Reads:N0} 次读取  ·  "+
-                        $"拒读 {counter.DeniedDataRequests:N0} 次  ·  异常 {counter.Errors:N0} 次";
+                    totals.Text=VolumeText.Returned(Display.Size(counter.BytesRead),counter.Reads)+
+                        VolumeText.ErrorCounts(counter.DeniedDataRequests,counter.Errors);
                     denied.Text=counter.LastDataDenial switch
                     {
-                        MountDataDenial.FileOpen=>"最近一次拦截发生在打开文件正文时。",
-                        MountDataDenial.FileRead=>"最近一次拦截发生在读取文件正文时。",
-                        MountDataDenial.ResourceOpen=>"最近一次拦截发生在打开资源分支时。",
-                        MountDataDenial.ResourceRead=>"最近一次拦截发生在读取资源分支时。",
+                        MountDataDenial.FileOpen=>VolumeText.BlockOpen,
+                        MountDataDenial.FileRead=>VolumeText.BlockRead,
+                        MountDataDenial.ResourceOpen=>VolumeText.BlockOpenFork,
+                        MountDataDenial.ResourceRead=>VolumeText.BlockReadFork,
                         _=>""
                     };
                     denied.Visibility=VisibleIf(denied.Text.Length!=0);
@@ -105,22 +105,22 @@ public partial class MainWindow
                     fault.Visibility=VisibleIf(fault.Text.Length!=0);
                 });
             }
-            Add(group.Current,group.Reference==null?"只读盘":"当前版",
-                group.Comparison?.Current.Label??$"卷版本 {s.Catalog!.Volume.Xid}");
-            if(group.Reference is {} other)Add(other,"对照版",group.Comparison!.Reference.Label);
-            if(s.Catalog!.Stats.PathsToReview>0)controls.Add(Body((group.Reference==null?"":"当前版  ")+
-                Display.IdentitySummary(s.Catalog.Stats)+"整卷筛选「名称与归属」可查看受影响路径。"));
+            Add(group.Current,group.Reference==null?VolumeText.ReadOnlyDrive:VolumeText.Current,
+                group.Comparison?.Current.Label??VolumeText.VolumeVersion(s.Catalog!.Volume.Xid));
+            if(group.Reference is {} other)Add(other,VolumeText.Reference,group.Comparison!.Reference.Label);
+            if(s.Catalog!.Stats.PathsToReview>0)controls.Add(Body((group.Reference==null?"":VolumeText.CurrentPrefix)+
+                Display.IdentitySummary(s.Catalog.Stats)+VolumeText.CheckAffected));
             if(group.Comparison is {} pair && pair.ReferenceStats.PathsToReview>0)
-                controls.Add(Body("对照版  "+Display.IdentitySummary(pair.ReferenceStats)));
-            controls.Add(Facts(("来源",SourceKind(s)),("卷名",s.Catalog!.Volume.Name),
-                ("Mac 资源分支",group.ResourceStreams?"开启  ·  AFP_Resource":"关闭")));
+                controls.Add(Body(VolumeText.ReferencePrefix+Display.IdentitySummary(pair.ReferenceStats)));
+            controls.Add(Facts((VolumeText.Source,SourceKind(s)),(VolumeText.Name,s.Catalog!.Volume.Name),
+                (VolumeText.MacForks,group.ResourceStreams?VolumeText.Enabled:VolumeText.Off)));
             if(s.Device is {} physical)controls.Add(Body(PhysicalDriveNotice(physical)));
-            controls.Add(Body(group.ResourceStreams?ForkNote:"直接复制只保存正文。要保留独立的资源分支，请使用「校验复制到…」。"));
-            controls.Add(Body("拒读表示阻止访问受限内容，异常表示读取或挂载出错。计数按收到的请求统计，预览、缓存和重试都会影响次数。不能据此判断复制是否完成。"));
-            controls.Add(Body("卸载前请先在资源管理器中确认复制完成，并关闭打开的文件。"));
+            controls.Add(Body(group.ResourceStreams?ForkNote:VolumeText.ForkCopy));
+            controls.Add(Body(VolumeText.Counters));
+            controls.Add(Body(VolumeText.FinishInExplorer));
             void Update(){foreach(var action in updates)action();}
             Update();
-            var dialog=Ask("挂载状态","\uE9D9",controls,[("stop","卸载…"),("close","返回目录")]);
+            var dialog=Ask(VolumeText.MountStatus,"\uE9D9",controls,[("stop",VolumeText.DisconnectMore),("close",VolumeText.ReturnFolder)]);
             pairQuestion=dialog;
             var timer=new DispatcherTimer(DispatcherPriority.Background,Dispatcher){Interval=TimeSpan.FromSeconds(1)};
             timer.Tick+=(_,_)=>{if(!dialog.IsCompleted && group.Ready && Reader?.Mount==group)Update();};

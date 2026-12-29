@@ -35,7 +35,7 @@ public partial class MainWindow
         if(!initialized)return;
         FolderColumn.Visibility=VisibleIf(Whole);
         DateColumn.Visibility=VisibleIf(Whole?ActualWidth>=1040:ActualWidth>=840);
-        int width=ActualWidth<1000?105:136;
+        int width=UiLanguage.English?(Whole && ActualWidth<820?128:148):ActualWidth<1000?105:136;
         if(Listing.Columns[4].Width.Value!=width)Listing.Columns[4].Width=new DataGridLength(width);
     }
     void StopSearch()
@@ -70,9 +70,9 @@ public partial class MainWindow
         int highlightIndex=-1;
         Watermark.Visibility=VisibleIf(Search.Text.Length==0);
         ClearQuery.Visibility=VisibleIf(Search.Text.Length>0 || TypeFilter.SelectedIndex>0);
-        ListingTitle.Text=Whole?"全卷搜索":here.Parent==null?"根目录":IndexPathText.Display(here.Name);
-        ListingTitle.ToolTip=Whole?"正在搜索整个卷":shownPath;
-        ListingCount.Text=Filtering?"正在查找…":"正在读取…";
+        ListingTitle.Text=Whole?BrowserText.VolumeSearch:here.Parent==null?BrowserText.Root:IndexPathText.Display(here.Name);
+        ListingTitle.ToolTip=Whole?BrowserText.SearchingVolume:shownPath;
+        ListingCount.Text=Filtering?BrowserText.Searching:BrowserText.Reading;
         string phrase=Search.Text;
         TypeFilterKind filter=(TypeFilterKind)Math.Max(0,TypeFilter.SelectedIndex);
         string column=sort;
@@ -132,10 +132,10 @@ public partial class MainWindow
                 SetListingOrder(column,order);
             }
             ReflowColumns();
-            ListingCount.Text=$"{result.Count:N0} 项";
+            ListingCount.Text=BrowserText.ItemCount(result.Count);
             NoItems.Visibility=VisibleIf(result.Count==0);
-            EmptyText.Text=!Filtering?"此文件夹为空":global?"整卷没有匹配项，请检查关键词和类型。":
-                "本目录没有匹配项。可切换到「整卷」查找其他目录。";
+            EmptyText.Text=!Filtering?BrowserText.EmptyFolder:global?BrowserText.NoResults:
+                BrowserText.TryWholeVolume;
             if(source==null && result.Count>0 && Listing.IsVisible)
             {
                 if(highlightIndex>=0 && Address.Text==address && Address.IsEnabled && !OverlayOpen)
@@ -152,7 +152,7 @@ public partial class MainWindow
         {
             if(!ct.IsCancellationRequested)
             {
-                Listing.ItemsSource=null;ListingCount.Text="未能显示列表";Toast(Display.Error(ex));
+                Listing.ItemsSource=null;ListingCount.Text=BrowserText.ListingFailed;Toast(Display.Error(ex));
             }
         }
         finally
@@ -203,25 +203,25 @@ public partial class MainWindow
         AttachButton.Style=ExplorerButton.Style=canSave?normal:main;
         if(Reader?.Failed==true)
         {
-            SelectionSummary.Text="已停止读取";
-            SelectionNote.Text="请关闭来源，核实设备后再重新打开";
+            SelectionSummary.Text=BrowserText.ReadingHalted;
+            SelectionNote.Text=BrowserText.Reopen;
             SelectionSummary.ToolTip=SelectionSummary.Text;
             SelectionNote.ToolTip=SelectionNote.Text;
             return;
         }
         SelectionSummary.Text=n switch
         {
-            0=>"请选择文件或文件夹",
+            0=>BrowserText.SelectEntry,
             1=>((FileRow)Listing.SelectedItems[0]!).DisplayName,
-            _=>$"已选择 {n:N0} 项"+(folders>0?$"   ·   {folders:N0} 个文件夹":$"   ·   {Display.Size(size)}")
+            _=>BrowserText.SelectionCount(n)+(folders>0?BrowserText.FolderCount(folders):$"   ·   {Display.Size(size)}")
         };
-        SelectionSummary.ToolTip=SelectionSummary.Text+(CopyVolumeMenu.IsEnabled?"\nCtrl+C 复制卷内路径":"")+
-            (CopyDriveMenu.IsEnabled?"\nCtrl+Shift+C 复制盘符路径":"");
+        SelectionSummary.ToolTip=SelectionSummary.Text+(CopyVolumeMenu.IsEnabled?BrowserText.CopyVolumeTip:"")+
+            (CopyDriveMenu.IsEnabled?BrowserText.CopyDriveTip:"");
         SelectionNote.Text=n switch
         {
-            0=>Reader?.Mount is {Ready:true}?"资源管理器复制不会生成核对记录":"双击打开文件夹或查看文件详情",
+            0=>Reader?.Mount is {Ready:true}?BrowserText.ExplorerCopyTip:BrowserText.OpenItemHint,
             1=>((FileRow)Listing.SelectedItems[0]!).Note,
-            _=>"校验复制将保留卷内目录结构"
+            _=>BrowserText.VerifiedTree
         };
         SelectionNote.ToolTip=SelectionNote.Text;
     }
@@ -312,8 +312,8 @@ public partial class MainWindow
         MountedVolumes? mount=null;
         if(text.Length>=2 && text[1]==':')
         {
-            if(session.Mount is not {Ready:true} m){Toast("此盘符不属于当前只读挂载。");return;}
-            if(text.Length>2 && text[2] is not ('\\' or '/')){Toast("请使用从盘符根目录开始的完整路径。");return;}
+            if(session.Mount is not {Ready:true} m){Toast(BrowserText.WrongDrive);return;}
+            if(text.Length>2 && text[2] is not ('\\' or '/')){Toast(BrowserText.AbsolutePath);return;}
             mount=m;
             if(m.Reference is {} other && m.Comparison is {} pair && text.StartsWith(other.Letter+":",StringComparison.OrdinalIgnoreCase))
             {
@@ -322,7 +322,7 @@ public partial class MainWindow
                 return;
             }
             if(!text.StartsWith(m.Letter+":",StringComparison.OrdinalIgnoreCase))
-            {Toast("此盘符不属于当前只读挂载。");return;}
+            {Toast(BrowserText.WrongDrive);return;}
             text=text.Length==2?@"\":text[2..];
         }
         bool Active()=>!closed && !closing && !OverlayOpen && Reader==session && !session.Failed &&
@@ -337,7 +337,7 @@ public partial class MainWindow
         {
             if(hit.Item is not {} entry)
             {
-                Address.SelectAll();Toast(hit.Problem??"当前卷中找不到这个路径。");return;
+                Address.SelectAll();Toast(hit.Problem??BrowserText.PathMissing);return;
             }
             if(entry.IsFolder || hit.Ambiguous)
             {

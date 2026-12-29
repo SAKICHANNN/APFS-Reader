@@ -45,10 +45,10 @@ public partial class MainWindow:Window
         autoHide.Tick+=(_,_)=>{Notification.Visibility=Visibility.Collapsed;autoHide.Stop();};
         TypeFilter.ItemsSource=Types;
         TypeFilter.SelectedIndex=0;
-        TypeFilter.ToolTip="按类型筛选所选范围";
-        RuntimeStatus.Text=MountRuntime.Version is string v?"WinFsp "+v:"未检测到 WinFsp";
+        TypeFilter.ToolTip=BrowserText.FilterType;
+        RuntimeStatus.Text=MountRuntime.Version is string v?"WinFsp "+v:BrowserText.MissingRuntime;
         DemoButton.IsEnabled=File.Exists(DemoPath);
-        if(!DemoButton.IsEnabled)DemoButton.ToolTip="未找到随附的 Demo.apfs。";
+        if(!DemoButton.IsEnabled)DemoButton.ToolTip=BrowserText.MissingDemo;
         var work=SystemParameters.WorkArea;
         MinWidth=Math.Min(920,Math.Max(760,work.Width-20));
         MinHeight=Math.Min(610,Math.Max(480,work.Height-20));
@@ -68,7 +68,7 @@ public partial class MainWindow:Window
         else if(args is ["--image",var path])await OpenImageAsync(path);
         else if(args.Length>1 && IsSegmentSet(args))await OpenSegmentsAsync(args);
         else if(args.Length==1 && !args[0].StartsWith("--",StringComparison.Ordinal))await OpenImageAsync(args[0]);
-        else if(args.Length!=0)Toast("请输入镜像或离线目录路径。分段 DMG 请一次传入全部文件。");
+        else if(args.Length!=0)Toast(BrowserText.NeedSource);
     }
     void Toast(string message)
     {
@@ -83,7 +83,7 @@ public partial class MainWindow:Window
         refreshing=true;
         RefreshButton.IsEnabled=false;
         UpdateDeviceActions();
-        if(showProgress)HomeSubtitle.Text="正在检测本机 APFS 分区…";
+        if(showProgress)HomeSubtitle.Text=BrowserText.Scanning;
         try
         {
             var found=await Task.Run(()=>InspectDevices(lifetime.Token),lifetime.Token);
@@ -110,7 +110,7 @@ public partial class MainWindow:Window
         inventoryFailed=error!=null;
         if(inventoryFailed)found=[];
         exclusions=inventoryFailed || skipped==null?[]:skipped.ToArray();
-        DeviceExclusions.Content=$"未开放 {exclusions.Count} 项";
+        DeviceExclusions.Content=BrowserText.UnavailableCount(exclusions.Count);
         DeviceExclusions.Visibility=VisibleIf(exclusions.Count!=0);
         bool previouslyAmbiguous=selectedDevice?.Ambiguous(devices)==true;
         devices=found;
@@ -126,7 +126,7 @@ public partial class MainWindow:Window
         var focused=Devices.Children.OfType<Button>().FirstOrDefault(b=>b.IsKeyboardFocused)?.DataContext as Target;
         Devices.Children.Clear();
         EmptyDevices.Visibility=VisibleIf(found.Count==0);
-        EmptyDevices.Text=inventoryDeferred?"尚未检测设备":inventoryFailed?"设备清单不可用":exclusions.Count>0?"没有可选的 APFS 分区":"没有检测到 APFS 分区";
+        EmptyDevices.Text=inventoryDeferred?BrowserText.NotScanned:inventoryFailed?BrowserText.ListUnavailable:exclusions.Count>0?BrowserText.NoneAvailable:BrowserText.NoneFound;
         foreach(var t in found)
         {
             var text=new StackPanel();
@@ -137,14 +137,14 @@ public partial class MainWindow:Window
             // Never ellipsize the distinguishing parts, even with the scrollbar visible.
             static Viewbox Line(string value,string color)=>new(){StretchDirection=StretchDirection.DownOnly,
                 HorizontalAlignment=HorizontalAlignment.Left,Child=new TextBlock{Text=value,FontSize=12,Foreground=Brush(color)}};
-            text.Children.Add(Line($"磁盘 {t.DiskNumber} · 分区 {t.PartitionNumber}","#DAE7FA"));
+            text.Children.Add(Line(BrowserText.Partition(t.DiskNumber,t.PartitionNumber),"#DAE7FA"));
             text.Children.Add(Line($"{Display.Size(t.Size)}  ·  {ShortId(t)}","#B6CDED"));
-            var description=$"{t} · 分区容量 {Display.Size(t.Size)} · 分区标识 {ShortId(t)}"+
-                (t.WindowsDriveLetter is char letter?$" · 检测时 Windows 盘符 {letter}:":"");
+            var description=BrowserText.PartitionInfo(t,Display.Size(t.Size),ShortId(t))+
+                (t.WindowsDriveLetter is char letter?BrowserText.LetterAtScan(letter):"");
             var b=new Button{Style=(Style)DeviceScroll.FindResource("DeviceChoice"),Content=text,ToolTip=description,DataContext=t,
                 TabIndex=Devices.Children.Count};
             System.Windows.Automation.AutomationProperties.SetName(b,description);
-            System.Windows.Automation.AutomationProperties.SetHelpText(b,"上下键移动，回车选择分区。选中后按向右键移至设备详情按钮。");
+            System.Windows.Automation.AutomationProperties.SetHelpText(b,BrowserText.PartitionHint);
             DeviceSpacing(b);
             b.Click+=(_,_)=>
             {
@@ -154,11 +154,11 @@ public partial class MainWindow:Window
             };
             Devices.Children.Add(b);
         }
-        HomeSubtitle.Text=inventoryDeferred?"尚未检测设备。需要连接原盘时，请点击「重新检测」。":
-            error!=null?"无法读取 Windows 设备清单。镜像功能仍可使用。":
-            exclusions.Count>0?$"可选 {found.Count} 个分区，另有 {exclusions.Count} 个暂未开放。":
-            found.Count==0?"连接外置磁盘，或从本机打开镜像。":$"已检测到 {found.Count} 个 APFS 分区。选择来源后，以只读方式浏览文件。";
-        HomeFoot.Text=error??"可将镜像、稀疏包或离线目录拖入窗口。打开和挂载都不会更改源盘。";
+        HomeSubtitle.Text=inventoryDeferred?BrowserText.ScanFirst:
+            error!=null?BrowserText.ListFailed:
+            exclusions.Count>0?BrowserText.PartitionCount(found.Count,exclusions.Count):
+            found.Count==0?BrowserText.ConnectPrompt:BrowserText.Discovered(found.Count);
+        HomeFoot.Text=error??BrowserText.DropHint;
         DescribeDevice();
         if(focused!=null)
         {
@@ -203,53 +203,53 @@ public partial class MainWindow:Window
         {
             bool chosen=ReferenceEquals(b.DataContext,disk) && HomePage.IsVisible;
             b.Background=chosen?Brush("#23477A"):Brush("#0013223B");
-            System.Windows.Automation.AutomationProperties.SetItemStatus(b,chosen?"已选中":"未选中");
+            System.Windows.Automation.AutomationProperties.SetItemStatus(b,chosen?BrowserText.Selected:BrowserText.Unselected);
         }
         bool excluded=disk==null && devices.Count==0 && exclusions.Count!=0;
         bool warn=choose || duplicate || excluded || inventoryFailed;
         DeviceLed.Fill=Brush(warn?"#BF6D10":disk==null?"#7788A3":"#119071");
         DeviceBadge.Foreground=Brush(warn?"#894909":disk==null?"#52657D":"#0C735B");
-        DeviceBadge.Text=duplicate?"GPT 标识重复":choose?"等待选择":disk==null?"等待连接":
-            disk.WindowsDriveLetter is char current?$"{disk.Bus}  ·  Windows 盘符 {current}:":$"{disk.Bus}  ·  已检测到";
-        DeviceName.Text=disk?.Model??(choose?"请选择要读取的分区":"暂未检测到 APFS 磁盘");
+        DeviceBadge.Text=duplicate?BrowserText.DuplicateId:choose?BrowserText.WaitingSelect:disk==null?BrowserText.WaitingConnect:
+            disk.WindowsDriveLetter is char current?BrowserText.WindowsLetter(disk.Bus,current):BrowserText.Detected(disk.Bus);
+        DeviceName.Text=disk?.Model??(choose?BrowserText.ChoosePartition:BrowserText.NoDisk);
         DeviceName.TextWrapping=excluded?TextWrapping.Wrap:TextWrapping.NoWrap;
-        if(excluded){DeviceName.Text="检测到的 APFS 分区暂不可打开";DeviceBadge.Text="无法选择";}
-        if(inventoryFailed){DeviceName.Text="设备清单不可用";DeviceBadge.Text="检测未完成";}
-        if(inventoryDeferred){DeviceName.Text="设备清单尚未加载";DeviceBadge.Text="离线启动";}
-        if(redetectRequired){DeviceName.Text="请重新检测磁盘";DeviceBadge.Text="待重新检测";}
+        if(excluded){DeviceName.Text=BrowserText.Unavailable;DeviceBadge.Text=BrowserText.NoSelection;}
+        if(inventoryFailed){DeviceName.Text=BrowserText.ListUnavailable;DeviceBadge.Text=BrowserText.ScanIncomplete;}
+        if(inventoryDeferred){DeviceName.Text=BrowserText.NotLoaded;DeviceBadge.Text=BrowserText.Offline;}
+        if(redetectRequired){DeviceName.Text=BrowserText.ScanAgain;DeviceBadge.Text=BrowserText.ScanPending;}
         DeviceName.ToolTip=DeviceName.Text;
-        DeviceSpecs.Text=inventoryDeferred?"需要查看 APFS 设备时，请点击「重新检测」。":
-            choose?"从左侧选择分区，核对分区容量和标识前八位。":
-            excluded?"点击上方「未开放」查看各分区的原因。":
-            inventoryFailed?"请稍后重新检测。详细信息见本页下方。":
-            disk==null?"接入磁盘后，点击「重新检测」。":
-            $"磁盘 {disk.DiskNumber}   ·   分区 {disk.PartitionNumber}   ·   GPT";
+        DeviceSpecs.Text=inventoryDeferred?BrowserText.ScanHint:
+            choose?BrowserText.VerifyChoice:
+            excluded?BrowserText.UnavailableHint:
+            inventoryFailed?BrowserText.RetryScan:
+            disk==null?BrowserText.ConnectThenScan:
+            BrowserText.Gpt(disk.DiskNumber,disk.PartitionNumber);
         DevicePartition.Visibility=VisibleIf(disk!=null);
-        DevicePartition.Text=disk==null?"":$"分区容量 {Display.Size(disk.Size)}   ·   标识 {ShortId(disk)}";
-        DeviceNote.Text=duplicate?"标识重复。请只接入目标盘后重新检测。":
-            choose?"↑ ↓ 移动，回车选择。选择不会打开磁盘。":
-            disk==null?"也可以先打开下方的内置示例卷。":
-            disk.WindowsDriveLetter!=null?"需管理员确认。仅本程序只读，原盘符仍可能写入。":"需管理员确认。本程序只读访问，不锁定源盘。";
+        DevicePartition.Text=disk==null?"":BrowserText.CapacityAndId(Display.Size(disk.Size),ShortId(disk));
+        DeviceNote.Text=duplicate?BrowserText.IdConflict:
+            choose?BrowserText.SelectHint:
+            disk==null?BrowserText.TrySample:
+            disk.WindowsDriveLetter!=null?BrowserText.OtherWriters:BrowserText.NoLock;
         OpenDevice.Visibility=VisibleIf(disk!=null);
         DeviceInfo.Visibility=VisibleIf(disk!=null);
         UpdateDeviceActions();
-        OpenDevice.Content=disk!=null && Reader?.Device?.Matches(disk)==true && !Reader.Failed?"返回当前卷":"只读打开";
+        OpenDevice.Content=disk!=null && Reader?.Device?.Matches(disk)==true && !Reader.Failed?BrowserText.BackVolume:BrowserText.OpenReadOnly;
     }
     async void ShowDeviceInfo(object sender,RoutedEventArgs e)
     {
         if(OverlayOpen || selectedDevice is not { } d || refreshing)return;
-        await Ask("设备详情","\uEDA2",[
-            Body("查看详情无需提权。点击「只读打开」时，Windows 用户账户控制 (UAC) 会请求以管理员权限运行只读助手。"),
-            Facts(("设备",d.ToString()),("总线",d.Bus),
-                ("磁盘容量",$"{Display.Size(d.DiskSize)}  ·  {d.DiskSize:N0} 字节"),
-                ("分区容量",$"{Display.Size(d.Size)}  ·  {d.Size:N0} 字节"),
-                ("起始偏移",$"{d.Offset:N0} 字节"),("逻辑扇区",$"{d.Sector:N0} 字节"),
-                ("检测时盘符",d.WindowsDriveLetter is char letter?$"Windows 盘符 {letter}:":"Windows 未报告盘符"),
-                ("磁盘 GUID",d.DiskId.ToString()),("分区 GUID",d.PartitionId.ToString()),
-                ("硬件标识",d.HasHardwareToken?"可用于本次核对，程序不保存设备序列号":"Windows 未提供，无法额外核对硬件标识")),
+        await Ask(BrowserText.DeviceInfo,"\uEDA2",[
+            Body(BrowserText.DeviceInfoHint),
+            Facts((BrowserText.Device,d.ToString()),(BrowserText.Bus,d.Bus),
+                (BrowserText.DiskSize,BrowserText.BytesAndSize(Display.Size(d.DiskSize),d.DiskSize)),
+                (BrowserText.PartitionSize,BrowserText.BytesAndSize(Display.Size(d.Size),d.Size)),
+                (BrowserText.ByteOffset,BrowserText.Bytes(d.Offset)),(BrowserText.LogicalSector,BrowserText.Bytes(d.Sector)),
+                (BrowserText.DriveAtScan,d.WindowsDriveLetter is char letter?BrowserText.Letter(letter):BrowserText.LetterUnknown),
+                (BrowserText.DiskGuid,d.DiskId.ToString()),(BrowserText.PartitionGuid,d.PartitionId.ToString()),
+                (BrowserText.HardwareId,d.HasHardwareToken?BrowserText.HardwareAvailable:BrowserText.HardwareUnavailable)),
             Body(PhysicalDriveNotice(d)),
-            Body("列表显示分区 GUID 的前八位。读取前会复查完整标识和磁盘布局。若设备与预期不符，请取消 Windows 确认。")
-        ],[("close","关闭")]);
+            Body(BrowserText.CheckIdentity)
+        ],[("close",BrowserText.Close)]);
     }
     void Home(bool show)
     {
@@ -261,14 +261,14 @@ public partial class MainWindow:Window
     }
     void GoHome(object sender,RoutedEventArgs e)=>Home(true);
     void ShowActive(object sender,RoutedEventArgs e){if(Current!=null)Home(false);}
-    async void Refresh(object sender,RoutedEventArgs e){ObserveDevices();if(await RefreshAsync())Toast("设备清单已更新。");}
+    async void Refresh(object sender,RoutedEventArgs e){ObserveDevices();if(await RefreshAsync())Toast(BrowserText.ScanUpdated);}
     async void OpenDemo(object sender,RoutedEventArgs e)=>await OpenImageAsync(DemoPath);
     async void OpenImage(object sender,RoutedEventArgs e)
     {
         if(OverlayOpen)return;
-        var picker=new OpenFileDialog{Title="选择一个镜像，或同时选中同一套分段 DMG 的全部文件",CheckFileExists=true,Multiselect=true,
+        var picker=new OpenFileDialog{Title=BrowserText.SelectImage,CheckFileExists=true,Multiselect=true,
             DereferenceLinks=false,AddToRecent=false,
-            Filter="磁盘镜像|*.apfs;*.img;*.raw;*.dd;*.dmg;*.dmgpart;*.sparseimage;*.bin|Mac 磁盘映像|*.dmg;*.dmgpart;*.sparseimage|所有文件|*.*"};
+            Filter=BrowserText.ImageFilter};
         if(picker.ShowDialog(this)!=true)return;
         if(picker.FileNames.Length>1)await OpenSegmentsAsync(picker.FileNames);
         else await OpenImageAsync(picker.FileName);
@@ -276,12 +276,12 @@ public partial class MainWindow:Window
     async void OpenBundle(object sender,RoutedEventArgs e)
     {
         if(OverlayOpen)return;
-        if(Reader?.Mount?.IsMounted==true){Toast("请先卸载正在使用的只读盘。");return;}
-        var picker=new OpenFolderDialog{Title="选择以 .sparsebundle 结尾的文件夹",Multiselect=false,
+        if(Reader?.Mount?.IsMounted==true){Toast(BrowserText.UnmountFirst);return;}
+        var picker=new OpenFolderDialog{Title=BrowserText.BundlePicker,Multiselect=false,
             DereferenceLinks=false,AddToRecent=false};
         if(picker.ShowDialog(this)!=true)return;
         if(!Path.TrimEndingDirectorySeparator(picker.FolderName).EndsWith(".sparsebundle",StringComparison.OrdinalIgnoreCase))
-        {Toast("请选择 .sparsebundle 文件夹本身，里面应有 Info.plist 和 bands。");return;}
+        {Toast(BrowserText.NeedBundle);return;}
         await OpenImageAsync(picker.FolderName);
     }
     void WindowDrag(object sender,DragEventArgs e)
@@ -304,13 +304,13 @@ public partial class MainWindow:Window
     {
         if(selectedDevice is not { } dev || OverlayOpen || refreshing || dev.Ambiguous(devices))return;
         if(Reader?.Device?.Matches(dev)==true && !Reader.Failed){Home(false);return;}
-        if(Reader?.Mount?.IsMounted==true){Toast("请先卸载正在使用的只读盘。");return;}
+        if(Reader?.Mount?.IsMounted==true){Toast(BrowserText.UnmountFirst);return;}
         await ChangeSource(async ()=>
         {
             Session s;
             try
             {
-                s=await Work("只读打开物理盘","正在核对设备。请在 Windows 安全窗口中确认读取助手。",
+                s=await Work(BrowserText.OpeningDevice,BrowserText.ConfirmHelper,
                     (ct,_)=>Session.PhysicalAsync(dev,ct));
             }
             catch(Exception ex)
@@ -325,10 +325,10 @@ public partial class MainWindow:Window
     internal async Task OpenImageAsync(string path)
     {
         if(OverlayOpen || Offline.IsVisible)return;
-        if(Reader?.Mount?.IsMounted==true){Toast("请先卸载正在使用的只读盘。");return;}
+        if(Reader?.Mount?.IsMounted==true){Toast(BrowserText.UnmountFirst);return;}
         await ChangeSource(async ()=>
         {
-            var s=await Work("打开磁盘镜像","正在识别容器并检查分区表。",
+            var s=await Work(BrowserText.OpeningImage,BrowserText.CheckingLayout,
                 (ct,_)=>Task.Run(()=>string.Equals(path,DemoPath,StringComparison.OrdinalIgnoreCase)?Session.Demo(ct):Session.Image(path,ct),ct));
             await LoadNew(s);
         });
@@ -358,13 +358,13 @@ public partial class MainWindow:Window
         if(!ReferenceEquals(Reader,next))
         {
             await ReleaseSession();
-            if(next.Failed)throw new IOException(next.InterruptionReason??"新来源已停止读取。");
+            if(next.Failed)throw new IOException(next.InterruptionReason??BrowserText.NewSourceStopped);
             Reader=next;
             sourceError=reason=>ReaderError(next,reason);
             sourceUnmounted=()=>ReaderUnmounted(next);
             next.Error+=sourceError;
             next.Unmounted+=sourceUnmounted;
-            if(next.Failed)ReaderError(next,next.InterruptionReason??"新来源已停止读取。");
+            if(next.Failed)ReaderError(next,next.InterruptionReason??BrowserText.NewSourceStopped);
         }
         var catalog=Current!;
         var volume=catalog.Volume;
@@ -376,7 +376,7 @@ public partial class MainWindow:Window
         ActiveName.Text=volume.Name;
         VolumeName.Text=catalog.Snapshot?.Name??volume.Name;
         VolumeName.ToolTip=VolumeName.Text+"\n"+next.Location;
-        VolumeSummary.Text=$"{catalog.Stats.VisibleFiles:N0} 个文件  ·  {catalog.Stats.Folders:N0} 个文件夹  ·  版本 {volume.Xid}";
+        VolumeSummary.Text=BrowserText.VolumeSummary(catalog.Stats.VisibleFiles,catalog.Stats.Folders,volume.Xid);
         VolumeSummary.ToolTip=next.Location;
         Title=volume.Name+"  ·  APFS Reader";
         Home(false);UpdateMount();
@@ -389,9 +389,9 @@ public partial class MainWindow:Window
         DismissStalePair();
         StopSearch();
         Listing.ItemsSource=null;
-        ListingCount.Text="读取已停止";
+        ListingCount.Text=BrowserText.ReadStopped;
         NoItems.Visibility=Visibility.Visible;
-        EmptyText.Text=owner.InterruptionReason??"来源已断开或内容发生变化。请关闭当前来源，确认设备后重新打开。";
+        EmptyText.Text=owner.InterruptionReason??BrowserText.SourceChanged;
         UpdateMount();DescribeDevice();
         Review.UpdateAvailability();
         Local.UpdateAvailability();
@@ -418,7 +418,7 @@ public partial class MainWindow:Window
         {
             here=null;history.Clear();ahead.Clear();
             Listing.ItemsSource=null;
-            Title="APFS Reader  ·  只读盘";
+            Title=BrowserText.ReadOnlyTitle;
             ActiveGroup.Visibility=Visibility.Collapsed;
             Home(true);
         }
@@ -441,10 +441,10 @@ public partial class MainWindow:Window
         if(closing)return;
         if(workCancel!=null)
         {
-            CancelWork();Toast("正在停止操作，请稍后再关闭。");return;
+            CancelWork();Toast(BrowserText.ClosingBusy);return;
         }
         if(OverlayOpen){Answer(null);return;}
-        if(changingSource){Toast("正在处理来源，请稍后再关闭。");return;}
+        if(changingSource){Toast(BrowserText.SourceBusy);return;}
         closing=true;
         try
         {

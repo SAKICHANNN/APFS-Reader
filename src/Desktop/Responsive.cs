@@ -23,7 +23,7 @@ public partial class MainWindow
     void WindowResized(object sender,SizeChangedEventArgs e)
     {
         if(!initialized)return;
-        var band=new LayoutBand(e.NewSize.Width<1060,e.NewSize.Width<900,e.NewSize.Height<690,e.NewSize.Height<570);
+        var band=new LayoutBand(e.NewSize.Width<1060,e.NewSize.Width<900,e.NewSize.Height<710,e.NewSize.Height<570);
         if(layoutBand!=band)
         {
             layoutBand=band;
@@ -71,7 +71,11 @@ public partial class MainWindow
             Alert.Padding=low?new(10,4,10,4):new(14,9,14,9);
             LocationTools.Margin=low?new(0,10,0,7):new(0,23,0,15);
             ListTools.Margin=new(0,0,0,low?6:13);
-            DiffButton.Content=slim?null:"版本对照";
+            // Reserve room for a keyboard-accessible filter even with long
+            // names and nonzero result counts. Icon-only actions retain names.
+            DiffButton.Content=slim || (narrow && UiLanguage.English)?null:BrowserText.CompareVersions;
+            TypeFilter.Width=UiLanguage.English?146:120;
+            VolumeInfoButton.Content=slim && UiLanguage.English?"Info":BrowserText.VolumeInfo;
             UpdateLocalButton();
             ListingTitle.MaxWidth=slim?76:narrow?105:228;
             Listing.RowHeight=low?35:42;

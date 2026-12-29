@@ -15,6 +15,9 @@
     <ProjectReference Include="..\src\Export\Apfs.Export.csproj"/>
     <ProjectReference Include="..\src\Reader\Apfs.Reader.csproj"/>
     <Compile Include="..\src\Desktop\Rows.cs" Link="Ui\Rows.cs"/>
+    <Compile Include="..\src\Desktop\Strings\UiLanguage.cs" Link="Ui\UiLanguage.cs"/>
+    <Compile Include="..\src\Desktop\Strings\BrowserText.Browse.cs" Link="Ui\BrowserText.Browse.cs"/>
+    <Compile Include="..\src\Desktop\Strings\BrowserText.Status.cs" Link="Ui\BrowserText.Status.cs"/>
     <Compile Include="..\src\Desktop\IndexPathText.cs" Link="Ui\IndexPathText.cs"/>
   </ItemGroup>
 </Project>

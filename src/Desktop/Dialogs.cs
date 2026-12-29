@@ -21,7 +21,7 @@ public partial class MainWindow
     async Task Protect(Func<Task> job)
     {
         try{await job();}
-        catch(OperationCanceledException){if(!closed)Toast("操作已取消。");}
+        catch(OperationCanceledException){if(!closed)Toast(BrowserText.Canceled);}
         catch(Exception ex){if(!closed)await ShowFailure(ex);}
     }
     TextBlock Body(string text)=>new(){Text=text,Style=(Style)FindResource("Note"),FontSize=14,LineHeight=23,
@@ -52,7 +52,7 @@ public partial class MainWindow
     }
     void ShowCard(string title,string icon,bool warning=false)
     {
-        if(OverlayOpen)throw new InvalidOperationException("请先结束当前操作。");
+        if(OverlayOpen)throw new InvalidOperationException(BrowserText.FinishFirst);
         previousFocus=Keyboard.FocusedElement;
         MainSurface.IsEnabled=false;
         ModalContent.Children.Clear();ModalButtons.Children.Clear();
@@ -94,7 +94,7 @@ public partial class MainWindow
             ModalWorkspace.Content=panel;ModalWorkspace.Visibility=Visibility.Visible;
         }
         foreach(var element in content)ModalContent.Children.Add(element);
-        options??=[("close","知道了")];
+        options??=[("close",BrowserText.Acknowledge)];
         Button? first=null;
         for(int i=0;i<options.Length;i++)
         {
@@ -122,12 +122,12 @@ public partial class MainWindow
         if(workCancel==null || !canCancel)return;
         workCancel.Cancel();
         TaskbarItemInfo.ProgressState=TaskbarItemProgressState.Paused;
-        if(cancelButton!=null){cancelButton.Content="正在停止…";cancelButton.IsEnabled=false;}
+        if(cancelButton!=null){cancelButton.Content=BrowserText.Stopping;cancelButton.IsEnabled=false;}
     }
     Task ShowFailure(Exception ex)
     {
         if(OverlayOpen){Toast(Display.Error(ex));return Task.CompletedTask;}
-        return Ask("操作没有完成","\uE7BA",[Body(Display.Error(ex))],[("close","关闭")],true);
+        return Ask(BrowserText.Incomplete,"\uE7BA",[Body(Display.Error(ex))],[("close",BrowserText.Close)],true);
     }
     // Bound pending UI work even if a fast source reports thousands of pages
     // per second. This also prevents old progress leaking into a new dialog.
@@ -154,7 +154,7 @@ public partial class MainWindow
             ModalContent.Children.Add(step);ModalContent.Children.Add(progress);ModalContent.Children.Add(counts);
         }
         Dismiss.Visibility=Visibility.Collapsed;
-        if(cancellable){cancelButton=CardButton("取消",false,CancelWork);cancelButton.Focus();}
+        if(cancellable){cancelButton=CardButton(BrowserText.Cancel,false,CancelWork);cancelButton.Focus();}
         var callback=new LatestUpdate();
         var timer=new DispatcherTimer(DispatcherPriority.Background,Dispatcher){Interval=TimeSpan.FromMilliseconds(100)};
         var elapsed=System.Diagnostics.Stopwatch.StartNew();
@@ -189,14 +189,14 @@ public partial class MainWindow
                 {
                     progress.IsIndeterminate=true;
                     TaskbarItemInfo.ProgressState=TaskbarItemProgressState.Indeterminate;
-                    amount=p.Count==0?"":$"已处理 {p.Count:N0} 项";
+                    amount=p.Count==0?"":BrowserText.Processed(p.Count);
                 }
             }
             if(seconds!=previous || p!=null)
             {
                 previous=seconds;
                 string duration=$"{seconds/3600:00}:{seconds/60%60:00}:{seconds%60:00}";
-                counts.Text=(amount.Length>0?amount+"    ·    ":"")+"已用时 "+duration;
+                counts.Text=(amount.Length>0?amount+"    ·    ":"")+BrowserText.Elapsed+duration;
             }
         };
         timer.Start();
@@ -211,7 +211,7 @@ public partial class MainWindow
         }
     }
     async Task<T?> Pick<T>(string title,string description,IReadOnlyList<T> items,Func<T,string> label,
-        T? initial=null,string next="继续") where T:class
+        T? initial=null,string? next=null) where T:class
     {
         if(items.Count==0)return null;
         var choices=items.Select(label).ToArray();
@@ -226,15 +226,15 @@ public partial class MainWindow
         if(items.Count>16)
         {
             filter=new TextBox{MaxLength=200};
-            AutomationProperties.SetName(filter,"筛选可选项");
-            fields.Add(Caption("按名称、版本号或日期筛选"));
+            AutomationProperties.SetName(filter,BrowserText.Filter);
+            fields.Add(Caption(BrowserText.FilterPrompt));
             fields.Add(new Border{Style=(Style)FindResource("InputShell"),Child=filter,Margin=new(0,0,0,2)});
-            count=Body($"共 {items.Count:N0} 项");
+            count=Body(BrowserText.Total(items.Count));
             count.FontSize=13;
         }
         fields.Add(combo);
         if(count!=null)fields.Add(count);
-        var chosen=Ask(title,"\uE81C",fields,[("cancel","取消"),("ok",next)]);
+        var chosen=Ask(title,"\uE81C",fields,[("cancel",BrowserText.Cancel),("ok",next??BrowserText.Continue)]);
         if(filter!=null && count!=null)
         {
             var accept=(Button)ModalButtons.Children[1];
@@ -247,7 +247,7 @@ public partial class MainWindow
                 combo.ItemsSource=query.Length==0?choices:shown.Select(i=>choices[i]).ToArray();
                 combo.SelectedIndex=shown.Length==0?-1:Math.Max(0,Array.IndexOf(shown,selected));
                 combo.IsEnabled=accept.IsEnabled=shown.Length>0;
-                count.Text=shown.Length==0?"没有匹配项，请修改筛选条件。":$"匹配 {shown.Length:N0} 项，共 {items.Count:N0} 项";
+                count.Text=shown.Length==0?BrowserText.FilterEmpty:BrowserText.Matches(shown.Length,items.Count);
             };
             filter.KeyDown+=(_,e)=>
             {

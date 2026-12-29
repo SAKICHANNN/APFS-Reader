@@ -217,6 +217,7 @@ def main():
         check("offline-start","--offline-start")
         check("english-home","--english-home")
         check("english-setup","--english-setup")
+        check("english-browser","--english-browser")
         if args.profile=="build":
             test("sample")
         else:

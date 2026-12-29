@@ -24,7 +24,7 @@ internal static partial class Program
         Check(Find("图/u200D片").Item==index[7] && Find(@"\图\u200D片") is {Ambiguous:true,Item.Number:7},
             "use separators deliberately and retain the exact display row");
         foreach(var path in new[]{@"图\u200D片",@"\图\U200D片",@"\图\u200D片\"})
-            Check(Find(path) is {Item:null,Problem:AddressQuery.Conflict},"unconfirmed backslash collision");
+            Check(Find(path) is {Item:null,Problem:var why} && why==AddressQuery.Conflict,"unconfirmed backslash collision");
         Check(Find(index[4].VirtualPath).Item==index[4] && Find(index[1].VirtualPath).Item==index[1],
             "explicit aliases and device names");
         Check(Find("E\u0301").Item==index[2] && Find("É").Item==index[2],"unique case-insensitive NFC lookup");

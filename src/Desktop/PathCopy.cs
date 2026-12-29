@@ -28,15 +28,15 @@ public partial class MainWindow
         foreach(var row in rows)
         {
             int add=row.Entry.Path.Length+(full?2:0)+(length==0?0:Environment.NewLine.Length);
-            if(add>limit-length)throw new IOException("所选路径的文本超过 32 MiB。请分批选择，或保存离线目录。");
+            if(add>limit-length)throw new IOException(BrowserText.PathLimit);
             length+=add;
         }
         return length;
     }
 
-    const string NoDrive="请先只读挂载当前卷，再复制盘符路径。";
-    const string UnsafeVolumePath="所选路径含有需要转义的字符或超出地址栏长度。未复制任何路径，请从列表选择项目。";
-    const string UnsafePath="所选项目含已转换的名称、不可读项目或有歧义的路径。未复制盘符路径。";
+    static string NoDrive=>BrowserText.NeedDrive;
+    static string UnsafeVolumePath=>BrowserText.PathRejected;
+    static string UnsafePath=>BrowserText.DrivePathRejected;
     void ListingMenuOpened(object sender,RoutedEventArgs e)=>UpdateListingMenu();
     void UpdateListingMenu()
     {
@@ -53,8 +53,8 @@ public partial class MainWindow
         var drive=CurrentDrive();
         bool safe=n!=1 || SafeDrivePath(((FileRow)Listing.SelectedItems[0]!).Entry);
         CopyDriveMenu.IsEnabled=ready && drive!=null && safe;
-        CopyDriveMenu.ToolTip=drive==null?NoDrive:!ready?"请选择当前卷中的文件或文件夹。":
-            !safe?UnsafePath:$"复制以 {drive.Letter}: 开头的当前卷路径，每项一行。卸载后路径将失效。";
+        CopyDriveMenu.ToolTip=drive==null?NoDrive:!ready?BrowserText.NeedCurrentEntry:
+            !safe?UnsafePath:BrowserText.DrivePathHint(drive.Letter);
     }
 
     internal static bool SafeDriveName(string name)=>name.Length is >0 and <=255 &&
@@ -118,7 +118,7 @@ public partial class MainWindow
                     (fromKeyboard && !Listing.IsKeyboardFocusWithin) ||
                     !ReferenceEquals(PathCapture,capture) || !Listing.SelectedItems.Cast<FileRow>().SequenceEqual(rows))return;
                 if(CurrentDrive() is not {} active || !ReferenceEquals(active.Owner,drive.Owner) || active.Letter!=drive.Letter)
-                {Toast("挂载已变化，未复制盘符路径。");return;}
+                {Toast(BrowserText.DriveChanged);return;}
             }
             else
             {
@@ -128,10 +128,10 @@ public partial class MainWindow
             }
             if(capture!=null)capture.Write(text);
             else Clipboard.SetText(text);
-            Toast(full?$"已复制 {rows.Count:N0} 条盘符路径。卸载后路径将失效。":"卷内路径已复制。");
+            Toast(full?BrowserText.DrivePathsCopied(rows.Count):BrowserText.VolumePathsCopied);
         }
         catch(OperationCanceledException){}
-        catch(System.Runtime.InteropServices.ExternalException){if(request==pathRequest)Toast("剪贴板正忙，请稍后重试。");}
+        catch(System.Runtime.InteropServices.ExternalException){if(request==pathRequest)Toast(BrowserText.ClipboardBusy);}
         catch(Exception ex){if(request==pathRequest)Toast(Display.Error(ex));}
     }
 }

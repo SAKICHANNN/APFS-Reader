@@ -1,14 +1,15 @@
 <UserControl x:Class="Apfs.Desktop.VolumePanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:word="clr-namespace:Apfs.Desktop"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    AutomationProperties.Name="卷详情" MaxHeight="440" Focusable="False">
+    AutomationProperties.Name="{x:Static word:VolumeText.VolumeDetails}" MaxHeight="440" Focusable="False">
   <Grid>
     <Border Visibility="Hidden" Height="440" IsHitTestVisible="False"/>
     <TabControl x:Name="Pages" SelectionChanged="PageChanged" SelectedIndex="0" KeyboardNavigation.TabNavigation="Local"
-                AutomationProperties.Name="选择详情页" ItemContainerStyle="{StaticResource InspectorTab}"
+                AutomationProperties.Name="{x:Static word:VolumeText.Page}" ItemContainerStyle="{StaticResource InspectorTab}"
                 Template="{StaticResource InspectorPages}">
-      <TabItem Header="概览"><StackPanel x:Name="Overview"/></TabItem>
-      <TabItem Header="空间">
+      <TabItem Header="{x:Static word:VolumeText.Overview}"><StackPanel x:Name="Overview"/></TabItem>
+      <TabItem Header="{x:Static word:VolumeText.Space}">
         <StackPanel x:Name="Storage">
           <Border x:Name="Meter" CornerRadius="10" Background="#F1F6FF" Padding="17,13,17,15" Margin="0,3,0,8">
             <StackPanel>
@@ -17,7 +18,7 @@
                     Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="15" Margin="14,0,0,2"/>
                 <StackPanel Orientation="Horizontal">
                   <TextBlock x:Name="Capacity" FontSize="23" FontWeight="SemiBold"/>
-                  <TextBlock Text="容器总容量" FontSize="13" Foreground="{StaticResource Muted}" Margin="9,0,0,3" VerticalAlignment="Bottom"/>
+                  <TextBlock Text="{x:Static word:VolumeText.ContainerSize}" FontSize="13" Foreground="{StaticResource Muted}" Margin="9,0,0,3" VerticalAlignment="Bottom"/>
                 </StackPanel>
               </DockPanel>
               <Border CornerRadius="5" Background="#CFDCED" Margin="0,11,0,10">
@@ -40,7 +41,7 @@
           <Border x:Name="ReviewFrame" Padding="12,7" Margin="0,2,0,5" CornerRadius="9"
                   BorderThickness="1" BorderBrush="#DCE5F4">
             <DockPanel>
-              <Button x:Name="CheckButton" DockPanel.Dock="Right" Content="核对分配表…" VerticalAlignment="Center"
+              <Button x:Name="CheckButton" DockPanel.Dock="Right" Content="{x:Static word:VolumeText.CheckMap}" VerticalAlignment="Center"
                       Padding="12,7" Margin="10,0,0,0" Foreground="{StaticResource Accent}"/>
               <StackPanel VerticalAlignment="Center">
                 <TextBlock x:Name="CheckTitle" TextWrapping="Wrap" Foreground="{StaticResource Ink}" FontSize="14"
@@ -52,13 +53,13 @@
           </Border>
         </StackPanel>
       </TabItem>
-      <TabItem Header="目录与区段"><StackPanel x:Name="Layout"/></TabItem>
-      <TabItem Header="诊断"><StackPanel x:Name="Diagnostic"/></TabItem>
-      <TabItem x:Name="ImageTab" Header="镜像" Visibility="Collapsed">
+      <TabItem Header="{x:Static word:VolumeText.Extents}"><StackPanel x:Name="Layout"/></TabItem>
+      <TabItem Header="{x:Static word:VolumeText.Diagnostics}"><StackPanel x:Name="Diagnostic"/></TabItem>
+      <TabItem x:Name="ImageTab" Header="{x:Static word:VolumeText.ImageTab}" Visibility="Collapsed">
         <StackPanel>
           <Border CornerRadius="10" Background="#F1F6FF" Padding="14,12" Margin="0,3,0,7">
             <DockPanel>
-              <Button x:Name="ScanImage" DockPanel.Dock="Right" Content="核对整张镜像…" VerticalAlignment="Center"
+              <Button x:Name="ScanImage" DockPanel.Dock="Right" Content="{x:Static word:VolumeText.VerifyImage}" VerticalAlignment="Center"
                       Padding="12,7" Margin="10,0,0,0" Foreground="{StaticResource Accent}"/>
               <StackPanel VerticalAlignment="Center">
                 <TextBlock x:Name="ImageTitle" TextWrapping="Wrap" Foreground="{StaticResource Ink}" FontSize="15"

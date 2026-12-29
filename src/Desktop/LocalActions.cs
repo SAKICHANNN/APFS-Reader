@@ -25,10 +25,11 @@ public partial class MainWindow
     {
         bool ready=Local.Current!=null && Local.Current.Catalog==Current;
         LocalButton.IsEnabled=ready || Reader is {Failed:false};
-        LocalButton.Content=layoutBand?.Slim==true?null:ready?"副本结果":"对照副本";
-        LocalButton.ToolTip=ready && Reader?.Failed==true?"来源已停读，仅可查看上次本地副本结果。":
-            ready?"查看上次本地副本结果。按 Ctrl+Shift+L 新建对照，核对所选项目或当前目录。":
-                "对照所选项目或当前目录的本地副本  Ctrl+Shift+L";
+        LocalButton.Content=layoutBand?.Slim==true || (UiLanguage.English && layoutBand?.Narrow==true)?
+            null:ready?BrowserText.LocalResults:BrowserText.CompareCopy;
+        LocalButton.ToolTip=ready && Reader?.Failed==true?BrowserText.StoppedLocal:
+            ready?BrowserText.LastLocal:
+                BrowserText.CheckLocal;
     }
     internal void CloseLocal(bool clear=false)
     {

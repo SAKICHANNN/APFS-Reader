@@ -26,8 +26,8 @@ public partial class MainWindow
         bool available=c.Snapshot!=null || c.Volume.Snapshots>0 || s.Active?.Container.Checkpoints.Count>1;
         DiffButton.Visibility=VisibleIf(available || ready);
         DiffButton.IsEnabled=ready || !failed && !mounted;
-        DiffButton.ToolTip=ready?"查看本次版本对照  Ctrl+Shift+D":mounted?"请先卸载本程序的盘符再对照版本":
-            "对照同卷的检查点或快照  Ctrl+Shift+D";
+        DiffButton.ToolTip=ready?BrowserText.LastVersions:mounted?BrowserText.BeforeCompare:
+            BrowserText.CompareVersionsHint;
         Differences.UpdateAvailability(failed,mounted);
         UpdatePairButton(s,failed,mounted);
     }

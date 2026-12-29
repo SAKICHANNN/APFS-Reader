@@ -26,7 +26,7 @@ public partial class MainWindow
         if(!clear && Review.Independent!=null){Review.BackToList();return;}
         if(clear)
         {
-            Review.Clear();ReviewButton.Content="清单核对";ReviewButton.IsEnabled=true;
+            Review.Clear();ReviewButton.Content=BrowserText.Manifest;ReviewButton.IsEnabled=true;
         }
         if(Review.Visibility==Visibility.Collapsed)return;
         Review.Visibility=Visibility.Collapsed;
@@ -37,7 +37,7 @@ public partial class MainWindow
     {
         if(Current==null || Review.Current?.Catalog!=Current)return;
         Notification.Visibility=Visibility.Collapsed;autoHide.Stop();
-        ReviewButton.Content="核对结果";
+        ReviewButton.Content=BrowserText.HashResults;
         Workspace.IsEnabled=SideRail.IsEnabled=false;
         Review.Visibility=Visibility.Visible;
         Review.UpdateAvailability();

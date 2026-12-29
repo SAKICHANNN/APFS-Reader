@@ -1,10 +1,10 @@
 APFS Reader for Windows
 =======================
 
-Drive manager language
-----------------------
+Interface language
+------------------
 
-The drive manager starts in Simplified Chinese on a Chinese Windows
+The app starts in Simplified Chinese on a Chinese Windows
 desktop and English otherwise. To choose the language for one session,
 start the app with one of these commands.
 
@@ -13,19 +13,20 @@ start the app with one of these commands.
 
 You can add --drives to open the advanced view. The language choice
 does not change disk labels, filenames, saved receipts or system settings.
-The file browser and some diagnostics still use Chinese.
+File navigation, volume choices and drive controls use the same language.
+Some detailed dialogs and diagnostics still use Chinese.
 
 Start with the built-in demo
 ----------------------------
 
 To try the app without a drive letter, start APFSReader.exe and choose
-Browse and verify (浏览与核对). Select the built-in demo (内置示例卷).
+Browse and verify (浏览与核对). Select Sample volume (内置示例卷).
 Open a folder or select a file to see its details. F1 opens help here.
 You can also run the following command from the application folder.
 
     .\APFSReader.exe --demo
 
-This starts the browser directly without scanning for devices. Use Refresh
+This starts the browser directly without scanning for devices. Use Scan again
 (重新检测) when you want to check for connected disks. A local image opened
 from the command line also starts without a device scan.
 
@@ -47,7 +48,7 @@ Read a Mac disk
 
 Start on the home screen. Choose Find disks (查找硬盘) to see attached
 Mac disks. You can also inspect a source without assigning a drive letter
-from Browse and verify (浏览与核对) by selecting Refresh (重新检测).
+from Browse and verify (浏览与核对) by selecting Scan again (重新检测).
 
 1. If Windows offers to initialize or format the disk, cancel. Do not run
    repair tools or allow a second driver to modify the source while reading.
@@ -73,7 +74,7 @@ that a particular volume, compression format or record is readable.
 Keep a verified copy
 --------------------
 
-Select the original files or folders. Choose verified copy (校验复制到…).
+Select the original files or folders. Choose Verified copy to… (校验复制到…).
 Select a folder on another disk with enough free space. A fresh batch keeps
 its own record. The app compares SHA-256 over two source reads with a read
 of the destination. Keep the record and save its digest separately.
@@ -170,8 +171,8 @@ Disconnect safely
 Save your work, close files and wait for copies to finish. Check for failed
 reads and recent activity. A zero counter does not prove a cable is safe to
 remove. A background drive may stay connected when you close the app.
-Reopen drive management, select the correct session and unmount it. Choose
-unmount and close source (卸载并关闭来源) when offered. Wait for the helper
+Reopen drive management, select the correct session and disconnect it. Choose
+Disconnect and close source (卸载并关闭来源) when offered. Wait for the helper
 to exit. Then use Windows Safely Remove Hardware for the physical device.
 
 After sleep, resume or an unexpected disconnect, check the device identity

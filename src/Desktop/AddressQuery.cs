@@ -11,9 +11,9 @@ internal readonly record struct AddressHit<T>(T? Item,bool Ambiguous=false,strin
 // interpret it in the captured listing. No Path.GetFullPath or host lookup.
 internal sealed class AddressQuery
 {
-    internal const string Notice="路径有歧义，已按完整显示路径定位。请核对原始路径和对象编号。";
-    internal const string Conflict="路径可能对应不同原件。请从列表复制以反斜杠开头的完整显示路径，保留大小写。";
-    internal const string Escaped="转义文字仅供查看，不能用于定位。请从列表选择项目。";
+    internal static string Notice=>BrowserText.AddressNotice;
+    internal static string Conflict=>BrowserText.AddressConflict;
+    internal static string Escaped=>BrowserText.AddressEscaped;
 
     static bool WellFormed(string path)
     {

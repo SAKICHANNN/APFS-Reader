@@ -18,21 +18,21 @@ internal sealed class FileRow(Entry entry)
     public string Date=>Display.Stamp(entry.ModifiedUtc);
     static bool Conflict(Entry e)=>e.Allocation is AllocationCheck.Conflict or AllocationCheck.IndexOverlap ||
         e.Attributes.Count>0 && e.Attributes.Any(a=>a.Allocation is AllocationCheck.Conflict or AllocationCheck.IndexOverlap);
-    public string State=>entry.Allocation==AllocationCheck.IndexOverlap?"跨版本区段冲突":
-        entry.Allocation==AllocationCheck.Conflict?"分配冲突":Conflict(entry)?"附加数据冲突":entry.Problem!=null?entry.Kind switch
+    public string State=>entry.Allocation==AllocationCheck.IndexOverlap?BrowserText.IndexOverlap:
+        entry.Allocation==AllocationCheck.Conflict?BrowserText.Conflict:Conflict(entry)?BrowserText.ExtraConflict:entry.Problem!=null?entry.Kind switch
     {
-        EntryKind.SymbolicLink=>"链接未跟随",EntryKind.Special=>"特殊文件",EntryKind.Missing=>"记录缺失",
-        EntryKind.Ambiguous=>"路径冲突",_=>"不可读取"
-    }:entry.IdentityNotice!=null?"名称待核对":entry.MissingBranches>0?"目录有缺口":entry.Resource!=null?entry.Length==0?"仅资源分支":"含资源分支":
-        entry.LinkCountDiffers?"链接数不同":entry.VisibleNames>1?$"同一对象 · {entry.VisibleNames:N0} 路径":
-        entry.Renamed?"已转换名称":entry.IsFolder?"文件夹":entry.Length==0 && entry.Attributes.Count>0?"含扩展属性":entry.Status;
-    public string Note=>entry.Problem??entry.IdentityNotice??(Conflict(entry)?"部分附加数据使用的块被标为空闲。主数据仍可单独读取。":
+        EntryKind.SymbolicLink=>BrowserText.LinkSkipped,EntryKind.Special=>BrowserText.Special,EntryKind.Missing=>BrowserText.Missing,
+        EntryKind.Ambiguous=>BrowserText.Ambiguous,_=>BrowserText.Unreadable
+    }:entry.IdentityNotice!=null?BrowserText.IdentityCheck:entry.MissingBranches>0?BrowserText.FolderGaps:entry.Resource!=null?entry.Length==0?BrowserText.OnlyFork:BrowserText.HasFork:
+        entry.LinkCountDiffers?BrowserText.DifferentLinks:entry.VisibleNames>1?BrowserText.Aliases(entry.VisibleNames):
+        entry.Renamed?BrowserText.Renamed:entry.IsFolder?BrowserText.Folder:entry.Length==0 && entry.Attributes.Count>0?BrowserText.HasAttributes:BrowserText.ContentStatus(entry.Status);
+    public string Note=>entry.Problem??entry.IdentityNotice??(Conflict(entry)?BrowserText.ConflictInfo:
         entry.MissingBranches>0?Display.Gap(entry):entry.Resource!=null?
-        "独立资源分支不在文件正文内。使用「校验复制」可单独保存。":entry.Renamed?"原名  "+IndexPathText.Original(entry.OriginalName):
-        entry.LinkCountDiffers?"记录的链接数与当前可见路径数不同，详情见「路径与标识」。":
-        entry.VisibleNames>1?"同一文件的多个名字不能当成独立副本。双击可查看所有可见路径。":
-        entry.IsFolder?$"{entry.Children.Count:N0} 个子项":"文件布局可读取，内容完整性需另行校验。");
-    public string Hint=>IndexPathText.Display(entry.Path)+(entry.Renamed?"\n原名  "+IndexPathText.Original(entry.OriginalName):"");
+        BrowserText.ForkInfo:entry.Renamed?BrowserText.OriginalName+IndexPathText.Original(entry.OriginalName):
+        entry.LinkCountDiffers?BrowserText.LinkInfo:
+        entry.VisibleNames>1?BrowserText.AliasInfo:
+        entry.IsFolder?BrowserText.ChildCount(entry.Children.Count):BrowserText.ReadableInfo);
+    public string Hint=>IndexPathText.Display(entry.Path)+(entry.Renamed?BrowserText.NameHint+IndexPathText.Original(entry.OriginalName):"");
     public string StateColor=>entry.Problem!=null||entry.IdentityNotice!=null||entry.MissingBranches>0||Conflict(entry)||entry.LinkCountDiffers?
         "#985114":entry.Renamed||entry.VisibleNames>1?"#345FC3":"#586B85";
     public string Icon=>Glyph(entry.Kind,entry.Problem!=null,Category(entry));

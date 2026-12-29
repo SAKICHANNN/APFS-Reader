@@ -27,10 +27,10 @@ public partial class VolumePanel:UserControl
         UsedFraction.Width=new(part,GridUnitType.Star);
         FreeFraction.Width=new(1-part,GridUnitType.Star);
         UsedSlice.CornerRadius=free==0?new CornerRadius(5):new CornerRadius(5,0,0,5);
-        Used.Text="已用  "+Display.Size(used);
-        Free.Text="共享空闲  "+Display.Size(free);
-        Percent.Text=part is >0.999 and <1?"已用 >99.9%":part is >0 and <0.001?"已用 <0.1%":$"已用 {part:P1}";
-        Meter.ToolTip=$"容器总计 {catalog.Capacity:N0} 字节，已用 {used:N0} 字节，空闲 {free:N0} 字节。";
+        Used.Text=VolumeText.Used+Display.Size(used);
+        Free.Text=VolumeText.SharedFree+Display.Size(free);
+        Percent.Text=part is >0.999 and <1?VolumeText.AlmostFull:part is >0 and <0.001?VolumeText.AlmostEmpty:VolumeText.UsedLabel(part);
+        Meter.ToolTip=VolumeText.SpaceBytes(catalog.Capacity,used,free);
         AutomationProperties.SetName(Meter,(string)Meter.ToolTip);
     }
 }

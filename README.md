@@ -23,7 +23,7 @@ Open an APFS volume as a Windows drive letter. Browse folders in File Explorer, 
 
 ## Try it without a disk
 
-This is a **source distribution** for x64 Windows. Drive management, setup dialogs and command help use English or Simplified Chinese based on your Windows display language. The file browser and some diagnostics still use Chinese. See the [guide](docs/User-Guide.txt) for shortcuts and the names of key controls.
+This is a **source distribution** for x64 Windows. Drive management, setup, file navigation and command help use English or Simplified Chinese based on your Windows display language. Some detailed dialogs and diagnostics still use Chinese. See the [guide](docs/User-Guide.txt) for shortcuts and the names of key controls.
 
 1. Install [Git](https://git-scm.com/downloads/win), [Python 3.11 or newer](https://www.python.org/downloads/windows/), the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the x64 C++ tools and Windows SDK, and [WinFsp 2.x](https://github.com/winfsp/winfsp/releases) with its .NET interface.
 2. Open a regular PowerShell window in a local NTFS folder. Run the following commands. The first build downloads pinned decoder sources and restores the projects. It uses generated data and does not assign a drive letter.
