@@ -101,7 +101,7 @@ internal static partial class Program
                 Need(starter.FullPath.IsReadOnly && starter.Fixed.Content.ToString()==LocalDriveText.OnlyImage &&
                     starter.PickCheck.IsEnabled && !starter.Apply.IsEnabled && LocalDriveText.HomeFilter.Split('|').Length==6,
                     "no automatic open from the empty starter");
-                await Render(starter,lang+"-starter",558,662);
+                await Render(starter,lang+"-starter",558,698);
                 double bottom=starter.Confirm.TranslatePoint(new(),starter.Viewport).Y+starter.Confirm.ActualHeight;
                 Need(bottom<=starter.Viewport.ActualHeight,"consent visible at the preferred size");
                 var top=starter.Fixed.TranslatePoint(new(),starter.Viewport).Y;
@@ -158,6 +158,7 @@ internal static partial class Program
             folder.GetFiles().Select(f=>f.FullName).SequenceEqual(new[]{check}),"a closed dialog cannot start a drive");
         await LocalDriveHome(workspace,end);
         await WorkspaceCloseChecks(folder.FullName,end);
+        await LocalDriveCopyDialogs(folder.FullName,check);
         Console.WriteLine("PASS  local drive creation, bilingual layouts, saved checks, stale selection and cancellation");
     }
 }

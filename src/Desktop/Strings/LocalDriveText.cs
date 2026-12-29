@@ -60,6 +60,66 @@ public static class LocalDriveText
     internal static string Finish=>En?
         "Close files before disconnecting, then save the new check to resume later.":
         "用完后请关闭文件并断开盘符，保存新的核对记录以便下次继续。";
+    internal static string CopyChecked=>En?"Save a checked copy…":"另存已核对副本…";
+    internal static string CopyReview=>En?"No check? Save a copy…":"没有记录？另存副本…";
+    internal static string CheckedTitle=>En?"Save a copy of this drive":"另存本地盘副本";
+    internal static string ReviewTitle=>En?"Save a copy for review":"另存副本以供检查";
+    internal static string CheckedInfo=>En?
+        "The workspace has to match the saved check. Keep both original files.":
+        "工作区必须与上次的核对记录一致。请保留原来的两个文件。";
+    internal static string ReviewInfo=>En?
+        "Without a saved check, an older version can look complete. Compare this copy with a trusted backup.":
+        "没有核对记录时，旧版本也可能看起来完整。请用可信的备份对照检查副本。";
+    internal static string CopySpace=>En?
+        "Use a local NTFS folder without compression or encryption. Leave at least 128 MB free after saving. Moving the image may require its full size.":
+        "请选择未启用压缩或加密的本机 NTFS 文件夹。保存后至少要留出 128 MB。移到其他位置时可能需要整个镜像的空间。";
+    internal static string CopySafety=>En?
+        "Disconnect the drive first. Save to a new file on NTFS. The app chooses a size automatically. The two original files stay unchanged.":
+        "请先断开盘符，再在本机 NTFS 盘上选择新文件名。程序自动选择容量，保留原来的两个文件。";
+    public static string ReviewConsent=>En?
+        "I understand this copy may be out of date. I’ll keep the original files.":
+        "我了解这份副本可能不是最新版本，会保留原始文件。";
+    internal static string SaveReview=>En?"Save for review":"另存供检查";
+    internal static string ReviewSaved=>En?"Copy ready for review":"供检查的副本已保存";
+    internal static string CheckedSaved=>En?"The workspace matched the saved check. The new image was read back.":
+        "工作区与保存的核对记录一致。新镜像已读回核对。";
+    internal static string FreshnessUnknown=>En?"The copy was read back. The latest version cannot be confirmed.":
+        "副本已读回核对。无法确认是否为最新版本。";
+    internal static string ReadCopy=>En?"Open read-only":"只读打开";
+    internal static string SavedCopy(string name)=>En?$"Saved a separate image. {name}":$"已另存独立镜像。{name}";
+    internal static string LocalSaveIssue=>En?
+        "Couldn’t verify and save this copy. Check the file pair, the saved check if used, free space and the new filename. Keep both originals.":
+        "未能完成核对和另存。请检查配套文件、所选核对记录、剩余空间和新文件名。请保留两个原始文件。";
+    internal static string CopyError(Exception error)
+    {
+        string detail=Apfs.Reader.Display.Error(error);
+        if(error is System.IO.InvalidDataException && detail.Contains("工作区完整日志 SHA-256 与预期不符"))
+            return En?"The workspace doesn’t match your saved check. Keep both files and check which version you selected.":
+                "工作区与所选记录不符。请保留两个原始文件，确认选择了正确的版本。";
+        if(error is System.IO.FileNotFoundException or System.IO.DirectoryNotFoundException)
+            return En?"A file or folder is missing. Check both file names and the destination.":
+                "找不到文件或文件夹。请核对配套文件名和保存位置。";
+        if(error is UnauthorizedAccessException)
+            return En?"Windows denied access. Choose a folder you can write to.":detail;
+        if(error is System.IO.IOException && (error.HResult&0xffff) is 32 or 33)
+            return En?"A file is in use. Close it and disconnect the drive before saving.":
+                "文件正在使用。请关闭文件并断开盘符，再另存副本。";
+        if(!En)return detail;
+        if(detail.Contains("空间不足"))return "There isn’t enough space. Leave at least 128 MB free after saving.";
+        if(detail.Contains("未提交尾部"))return "A write was interrupted. Keep both originals and recover a separate copy first.";
+        return detail.Any(c=>c is >= '\u3400' and <= '\u9fff')?LocalSaveIssue:detail;
+    }
+    internal static string ImageStep(string step)=>!En?step:step switch
+    {
+        "准备空白 APFS 卷"=>"Preparing a new APFS volume",
+        "独占打开已卸载的工作区"=>"Opening the disconnected workspace",
+        "核对完整工作区日志 SHA-256"=>"Checking the workspace",
+        "重放已提交的工作区，核对目录和来源格式"=>"Checking saved changes and folders",
+        "再次核对输入镜像及工作区"=>"Rechecking both originals",
+        "写入新镜像"=>"Writing the new image",
+        "解析写出的 APFS 目录并核对文件内容"=>"Reading back folders and files",
+        _=>step.Any(c=>c is >= '\u3400' and <= '\u9fff')?"Checking the image":step
+    };
     internal static string Checking=>En?"Checking the location…":"正在核对保存位置…";
     internal static string Reading=>En?"Reading the saved check…":"正在读取核对记录…";
     internal static string Problem=>En?"Choose a different location or name. Both files need unused names and room to grow.":

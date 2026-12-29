@@ -205,7 +205,16 @@ Open only the image shows just the starter in read-only mode. Seeing
 an empty starter tells you nothing about the contents of the workspace.
 The app never opens a workspace just because the names match.
 
-To share a standalone APFS image, save a copy from the connected drive.
+To save a separate image after disconnecting, choose Resume drive, select
+the workspace and choose the latest check. Choose Save a checked copy.
+A mismatch stops the export. Keep both original files.
+
+If the check is lost, choose No check? Save a copy. An earlier version can
+look complete. Keep the two input files and compare the new image with an
+independent backup. The app creates no new check and leaves the workspace
+closed. Choose Open read-only to inspect the separate image.
+
+You can also save a copy from a connected local drive.
 The app chooses a size that fits and uses a sparse file on NTFS. Read the
 storage notes below before copying it to another disk.
 

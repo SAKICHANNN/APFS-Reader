@@ -22,7 +22,8 @@ public partial class LocalDriveDialog:Window
     readonly Func<string,string?> known;
     readonly Action<string> preview;
     CancellationTokenSource? operation;
-    bool initialized,closed;
+    bool initialized,closed,invalidCheck;
+    internal ImageInputs? CopySource {get;private set;}
     long revision;
     string? selectedCheck,checkName;
     internal LocalDrivePlan? Plan {get;private set;}
@@ -39,7 +40,7 @@ public partial class LocalDriveDialog:Window
         MinWidth=Math.Min(MinWidth,Math.Max(400,work.Width-18));
         MinHeight=Math.Min(MinHeight,Math.Max(320,work.Height-18));
         Width=Math.Clamp(work.Width-52,MinWidth,Math.Max(MinWidth,Width));
-        Height=Math.Clamp(work.Height-65,MinHeight,Math.Max(MinHeight,starter?702:Height));
+        Height=Math.Clamp(work.Height-65,MinHeight,Math.Max(MinHeight,starter?738:resume?696:Height));
         Title=Heading.Text=resume?LocalDriveText.Resume:SetupText.NewLocal;
         Intro.Text=LocalDriveText.Intro(resume);
         NameField.Visibility=resume?Visibility.Collapsed:Visibility.Visible;
@@ -107,7 +108,7 @@ public partial class LocalDriveDialog:Window
         }
         Resources["Sheet"]=high?SystemColors.WindowBrush:Brushes.White;
         Resources["IconTile"]=high?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(227,237,255));
-        foreach(var c in new Control[]{FullPath,LabelInput,Pick,PickCheck,Fixed,Confirm,Apply,Back})
+        foreach(var c in new Control[]{FullPath,LabelInput,Pick,PickCheck,CopyImage,Fixed,Confirm,Apply,Back})
         {
             if(high)c.Style=new Style(c.GetType());
             else if(c==Apply || c==Fixed)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
@@ -119,6 +120,7 @@ public partial class LocalDriveDialog:Window
     {
         if(!initialized || closed)return;
         revision++;
+        invalidCheck=false;
         selectedCheck=checkName=null;
         Confirm.IsChecked=false;
         Refresh();
@@ -167,6 +169,23 @@ public partial class LocalDriveDialog:Window
         return new(workspace,null,digest);
     }
 
+    internal ImageInputs? CopySelection()
+    {
+        if(!resume || closed || operation!=null || invalidCheck || Companion() is not {} starter)return null;
+        string file=FullPath.Text;
+        string? expected=known(file)??selectedCheck;
+        if(expected!=null && (expected.Length!=64 || !expected.All(char.IsAsciiHexDigit) ||
+            expected.All(c=>c=='0')))return null;
+        return new(starter,file,expected,ClosedLocal:true);
+    }
+
+    void CopyClick(object sender,RoutedEventArgs e)
+    {
+        if(CopySelection() is not {} source)return;
+        CopySource=source;
+        DialogResult=true;
+    }
+
     void Refresh()
     {
         if(closed)return;
@@ -175,6 +194,9 @@ public partial class LocalDriveDialog:Window
         ChangesName.Text=starter==null?"":DriveCenter.Label(Path.GetFileName(FullPath.Text));
         StarterName.Text=starter==null?"":DriveCenter.Label(Path.GetFileName(starter));
         PickCheck.IsEnabled=ReadyForCheck;
+        var copy=CopySelection();
+        CopyImage.IsEnabled=copy!=null;
+        CopyImage.Content=copy?.Expected!=null?LocalDriveText.CopyChecked:LocalDriveText.CopyReview;
         CheckHint.Text=resume && starter!=null && known(FullPath.Text)!=null?LocalDriveText.Known:
             checkName==null?LocalDriveText.CheckHint:LocalDriveText.CheckSelected(checkName);
         Apply.IsEnabled=Selection()!=null;
@@ -229,6 +251,7 @@ public partial class LocalDriveDialog:Window
             var record=await Task.Run(()=>ImageWorkspaceReceipt.Load(path,cancel.Token),cancel.Token);
             if(!closed && started==revision)
             {
+                invalidCheck=false;
                 selectedCheck=record.WorkspaceSha256;
                 checkName=DriveCenter.Label(Path.GetFileName(path));
             }
@@ -240,6 +263,7 @@ public partial class LocalDriveDialog:Window
             if(!closed)
             {
                 Fields.IsEnabled=true;
+                if(failed && started==revision)invalidCheck=true;
                 Refresh();
                 if(failed && started==revision)Say(LocalDriveText.CheckProblem,true);
             }

@@ -47,6 +47,8 @@ public partial class DriveCenter
             bool? accepted=choose==null?dialog.ShowDialog():choose(dialog);
             if(accepted!=true || !Everyday || running!=null || closing || pendingRecovery!=null)
                 return Task.CompletedTask;
+            if(dialog.CopySource is {} copy && copy.Workspace==(pair??path) && !dialog.FixedImage && dialog.Plan==null)
+                return CopyFromLocal(copy);
             if(dialog.Plan is {} plan && !dialog.FixedImage && !plan.Create &&
                 plan.Workspace==(pair??path))return StartLocal(plan);
             if(pair==null || !dialog.FixedImage || dialog.Plan!=null)return Task.CompletedTask;
@@ -89,8 +91,25 @@ public partial class DriveCenter
         var dialog=LocalDialog(resume);
         if(dialog.ShowDialog()!=true)return true;
         if(dialog.FixedImage)return false;
-        if(dialog.Plan is {} plan)await StartLocal(plan);
+        if(dialog.CopySource is {} copy)await CopyFromLocal(copy);
+        else if(dialog.Plan is {} plan)await StartLocal(plan);
         return true;
+    }
+
+    Task CopyFromLocal(ImageInputs input)
+    {
+        if(!Everyday || closing || running!=null || pendingRecovery!=null || !input.ClosedLocal ||
+            LocalCheck(input.Workspace) is {} known && known!=input.Expected)
+            throw new IOException(DriveText.ReceiptChanged);
+        var save=new ImageDialog(input){Owner=this};
+        bool open=save.ShowDialog()==true;
+        if(save.Result is {} result)
+        {
+            if(open && !closing && Everyday && running==null && pendingRecovery==null)
+                return OpenFromHome(new(){Images=[result.Path]});
+            Say(LocalDriveText.SavedCopy(Label(result.Path)));
+        }
+        return Task.CompletedTask;
     }
 
     internal Task StartLocal(LocalDrivePlan plan)=>Run(async cancel=>
