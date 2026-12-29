@@ -102,6 +102,12 @@ The test uses several GiB of memory. Its timings exclude setup, storage
 latency and the kernel path. Compare journal byte counts across changes
 on the same input. Do not interpret these times as Explorer throughput.
 
+Run `local-intervals` to exercise the extended interval on a wide
+local directory. This checks the boundaries at 64, 65, 512 and 513,
+a cold reopen, earlier versions and both failed flushes. It also checks
+that malformed sequences fail and that other publishers keep the
+original checkpoint policy. All journal records stay in memory.
+
 ### Full local file transfer
 
 Run `local-dense` for a continuous transfer through the managed WinFsp

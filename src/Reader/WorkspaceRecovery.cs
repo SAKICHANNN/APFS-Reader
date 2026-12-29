@@ -194,7 +194,8 @@ public static class WorkspaceRecovery
                 Need(bytes[(n-footer)..].SequenceEqual(tag[..footer]));
                 var body=bytes[16..(n-footer)];
                 bool full=n==Page;
-                bool deltaSeal=tag.SequenceEqual("COMMIT02"u8) || tag.SequenceEqual("COMMIT03"u8);
+                bool deltaSeal=tag.SequenceEqual("COMMIT02"u8) || tag.SequenceEqual("COMMIT03"u8) ||
+                    tag.SequenceEqual("COMMIT04"u8);
                 if(tag.SequenceEqual("COMMIT01"u8) || deltaSeal)
                 {
                     Need(full && at<keep && metadata>0 && left==0 && delta==deltaSeal &&

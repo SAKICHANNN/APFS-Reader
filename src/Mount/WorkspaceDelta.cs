@@ -8,7 +8,12 @@ namespace Apfs.Mount;
 // of the checkpoint, or with a matching record under the directory seal.
 internal static class WorkspaceDelta
 {
-    internal const int MaxBytes=1<<20,MaxRun=64;
+    internal const int MaxBytes=1<<20,MaxRun=64,MaxWideRun=512;
+
+    // A wide manifest has either more than 16 MiB of metadata or
+    // more than 262,144 block rows. Only extend the checkpoint interval
+    // for those tables. Bound growth even if the new pages stop matching.
+    internal const int WideThreshold=WorkspaceData.MaxBlocks*WorkspaceManifest.BlockBytes;
     const int Header=3;
     // A run has a 16-bit segment count minus one. Choose from both
     // lengths so a transition across the boundary is unambiguous even

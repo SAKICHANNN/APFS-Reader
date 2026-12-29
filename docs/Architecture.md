@@ -441,8 +441,8 @@ When this saves at least one additional page, a `COMMIT03` seal allows
 a fourth instruction in the delta. Opcode 3 stores a 32-bit little-endian
 absolute byte offset into the same full checkpoint. The reader bounds
 each copy, requires at least one such instruction and checks the digest
-of the reconstructed manifest. The payload limit, 64-delta interval,
-flush barriers and checkpoint rules are unchanged.
+of the reconstructed manifest. This seal is limited to the original
+64-delta interval. The payload limit and flush barriers are unchanged.
 
 Older readers refuse a journal containing this seal. This reader still
 accepts both earlier formats. Ordinary workspaces and fixed-size
@@ -515,6 +515,21 @@ most 32,768 entries and one additional root record. When a checkpoint
 or its target exceeds 16 MiB, the delta uses 512-byte segments. All
 other pairs keep 256-byte segments. Absolute positions are always in
 bytes. A delta is still limited to 1 MiB and references a full checkpoint.
+
+For a version 3 target, a local drive can store small direct deltas 65
+through 512 using `COMMIT04`. The seal has the same fields as `COMMIT02`
+and allows its original three instructions. All deltas in the interval
+point to the same full checkpoint. Reopening reads the seal chain, one
+checkpoint and at most one patch. It checks the reconstructed digest.
+An earlier version uses the same rules at its own boundary.
+
+The writer limits the extended patch to one payload page plus twice
+the full snapshot page count divided by the delta ordinal, rounded down.
+The 1 MiB cap still applies. A larger change, a smaller manifest version
+or edit 513 starts a new checkpoint. An interrupted save still needs a
+complete seal. Readers reject a damaged final page, an early or misplaced
+extended seal and runs longer than 512. Older readers reject the new tag.
+Ordinary workspaces and fixed-size drives keep the original interval.
 
 A smaller later revision can return to an earlier encoding. Keep a
 current reader with the journal. Older readers can refuse a larger

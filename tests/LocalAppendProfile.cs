@@ -86,6 +86,10 @@ internal static partial class Suite
                 long growth=tree.StoredBytes-prior;
                 Require(tree.Generation==count+1 && growth>=records+count*8192L && !tree.Failed,
                     "one sealed generation per append");
+                // Keep this a space regression test, independent of callback timings.
+                long metadata=growth-records;
+                Require(size==Page?snapshots==0 && metadata<=5L<<20:snapshots<=2 && metadata<=40L<<20,
+                    "wide append metadata budget");
                 expected=log.Fingerprint??throw new InvalidDataException("No final fingerprint.");
                 frozen=file.FreezeTo(Path.Combine(dir,"frozen-"+size));
                 Console.WriteLine($"APPEND {size} x {count}, data {size*count}, records {records}, metadata {growth-records}, "+
