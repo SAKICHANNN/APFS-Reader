@@ -26,7 +26,22 @@ internal static partial class Suite
         string target=Path.Combine(folder.Folder,"test.apfs");
         string seed=NativeVolumes.BasePath(target);
         long length=(long)mib<<20;
-        long first=mib==16384?10769:4271;
+        (long first,long allowance)=mib switch
+        {
+            4096=>(4271,32L<<20),
+            16384=>(10769,64L<<20),
+            65536=>(29528,128L<<20),
+            _=>throw new ArgumentOutOfRangeException(nameof(mib))
+        };
+        Require(FreshImageFile.SeedAllowance(length)==allowance && first*4096<=allowance,
+            "profile metadata fits inside the starter prefix");
+        if(mib==65536)
+        {
+            Require(!NativeVolumes.SizesMiB.Contains(mib) &&
+                !ChunkActiveImage.Supports(length),"starter cannot enable a writable drive");
+            Reject<InvalidOperationException>(()=>WorkspaceFileGuard.StageSparse(target,length,
+                ImageAllocation.SparseStage),"no writable stage for a review-only size");
+        }
         Require(new DriveInfo(root[..3]).AvailableFreeSpace>(512L<<20),"blank preflight");
         Reject<ArgumentOutOfRangeException>(()=>FreshImageFile.CreateSeed(seed,length-1),"seed size");
         Reject<InvalidOperationException>(()=>FreshImageFile.CreateSeed(target,length),"reserved suffix only");
@@ -40,7 +55,7 @@ internal static partial class Suite
             lines[lines.IndexOf("正在写入空白底本  ·  100%")+1]=="正在回读空白底本并核对 SHA-256  ·  0%",
             "bounded ordered seed progress with separate write and readback totals");
         long space=Allocated(seed);
-        Require(File.GetAttributes(seed).HasFlag(FileAttributes.SparseFile) && space>0 && space<=((mib==16384?64L:32L)<<20) &&
+        Require(File.GetAttributes(seed).HasFlag(FileAttributes.SparseFile) && space>0 && space<=allowance &&
             image.Path==seed && image.Files==0 && image.Folders==0 && image.Bytes==length &&
             image.FreeBytes==length-first*4096L,"small footprint with exact logical geometry");
         Reject<IOException>(()=>NativeImages.CreateSeed(seed,mib,"collision",default),"no overwriting a template");
@@ -49,7 +64,8 @@ internal static partial class Suite
             Require(data.Length==length && Convert.ToHexString(SHA256.HashData(data)).Equals(image.Sha256,
                 StringComparison.OrdinalIgnoreCase),"independent digest of all bytes");
             byte[] page=new byte[4096];
-            foreach(long at in new[]{first*4096L,(1L<<31)-1,1L<<31,length-page.Length})
+            foreach(long at in new[]{first*4096L,allowance-1,allowance,(1L<<31)-1,1L<<31,
+                (1L<<32)-1,1L<<33,1L<<34,1L<<35,length-page.Length}.Where(n=>n<=length-page.Length))
             {
                 data.Position=at;
                 data.ReadExactly(page);

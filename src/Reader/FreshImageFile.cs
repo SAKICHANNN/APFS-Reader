@@ -19,6 +19,9 @@ internal sealed partial class FreshImageFile:IDisposable
     {
         4096L<<20=>32L<<20,
         WideStageLength=>64L<<20,
+        // The empty 64 GiB layout ends at block 29,528. Only the
+        // immutable seed may use this allowance, never a writable stage.
+        65536L<<20=>128L<<20,
         _=>0
     };
     readonly ImageAllocation allocation;

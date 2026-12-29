@@ -57,6 +57,26 @@ bytes. Creating it requires at least 20,404,035,584 free bytes on the host.
 A size estimate cannot reserve space or validate names and file attributes.
 The host preflight and the per-operation admission checks still apply.
 
+### Sparse images on NTFS
+
+A new, empty starter file can leave its unused tail unallocated. The
+initializer only marks a freshly created, exclusive staging file as sparse.
+It requires a fixed NTFS destination without compression or encryption. It
+checks the [allocated ranges](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_query_allocated_ranges)
+before writing, and checks the unused tail again before publishing. The
+compared SHA-256 covers every logical byte, including the zero-filled tail.
+
+| Empty starter size | Upper bound for the initial region | New writable drive |
+| --- | --- | --- |
+| 4 GiB | 32 MiB | Yes |
+| 16 GiB | 64 MiB | Yes |
+| 64 GiB | 128 MiB | Offline test only |
+
+These bounds apply to the starter alone. A writable drive still reserves
+space for the full image and a journal. The logical size of a [sparse file](https://learn.microsoft.com/en-us/windows/win32/fileio/sparse-files)
+can exceed its physical allocation. Allow full space for a copy that
+materializes the unused ranges.
+
 ### What a successful edit commits
 
 A local write appends file data and a complete manifest or a delta against
