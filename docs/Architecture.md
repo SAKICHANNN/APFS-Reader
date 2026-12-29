@@ -57,6 +57,22 @@ bytes. Creating it requires at least 20,404,035,584 free bytes on the host.
 A size estimate cannot reserve space or validate names and file attributes.
 The host preflight and the per-operation admission checks still apply.
 
+### Starting a local drive
+
+`LocalDrives.Create` takes a new workspace path such as
+`Studio.apfswork`. It creates `Studio.starter.apfs` beside it.
+The starter is a 4 MiB empty APFS image. The workspace initially holds
+a 4 KiB header bound to that exact image and Windows directory view.
+**Keep both files together.** The starter alone has none of your edits.
+
+Both names must be free in a local NTFS folder. The writer publishes
+the starter, reopens it, checks the complete contents and verifies
+the new workspace before publishing its name. There is no atomic
+two-file rename. An interrupted attempt may leave an empty starter
+or a `.partial` file. Choose a new name to retry. The initial workspace
+digest is for the first connection only. Retain the updated check on
+each clean disconnect.
+
 ### Fitting a workspace into a standalone image
 
 `NativeImages.SaveFitted` selects the smallest supported image for a

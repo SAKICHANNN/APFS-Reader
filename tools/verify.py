@@ -220,6 +220,7 @@ def main():
         test("new-drive-space")
         test("image-fit")
         test("image-reopen-check")
+        test("local-drive")
         test("workspace-maintenance")
         versions=test("workspace-versions").read_text("utf-8-sig").splitlines()
         inputs=[line.split()[1:] for line in versions if line.startswith("VERSION-INPUTS  ")]
