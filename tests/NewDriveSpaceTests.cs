@@ -1,5 +1,6 @@
 using Apfs.Mount;
 using Apfs.Reader;
+using Apfs.Reader.Transactions;
 using static Fsp.FileSystemBase;
 
 namespace Apfs.Tests;
@@ -46,6 +47,30 @@ internal static partial class Suite
             Require(expected==NativeVolumes.MinimumImageMiB(lengths,folders),"suggest the first admitted size");
         }
 
+        // Independently known slot widths. Exercise the APFS catalog,
+        // Windows admission and import table without publishing an image.
+        foreach(var (mib,pages) in new[]{(192,8034),(512,21537),(1024,43060),
+            (4096,172287),(16384,690249),(65536,2763303)})
+        {
+            var g=ChunkLayout.For(mib);
+            long length=(pages-1)*4096L;
+            Require(g.PayloadPages==pages && g.MaxFileBytes==length,"verified slot budget "+mib);
+            int blocks=ChunkAdmission.ImportBlocks(g);
+            Require(blocks==(mib==65536?262144:65536) && (length+65535)/65536<=blocks,
+                "page table covers the full native file");
+            var policy=new BlankVolumeAdmission(pages);
+            WorkspaceManifest Candidate(long bytes)=>new(first+1,[new(first,1,"video",false,false)],
+                [new(first,WorkspaceTree.Archive,time,time,time,time,new WorkspaceData(bytes,0,[]))]);
+            var file=new ChunkItem(16,2,"video",length,static (_,_)=>throw new IOException("unexpected data read"),
+                FreshTime,FreshTime,FreshTime,FreshTime);
+            ChunkCatalog Catalog(long bytes)=>ChunkCatalog.Build(g,2,FreshTime,FreshTime+2,null,[file with{Length=bytes}]);
+            foreach(long bytes in new[]{length-1,length})
+                Require(policy.Check(Candidate(bytes))==0 && Catalog(bytes).Catalog.DataBlocks==(ulong)(pages-1),
+                    "rounded Windows and APFS limits agree");
+            try{policy.Check(Candidate(length+1));throw new Exception("overfull manifest accepted");}
+            catch(WorkspaceRefused ex) when(ex.Status==STATUS_DISK_FULL){}
+            Reject<InvalidDataException>(()=>Catalog(length+1),"APFS rejects one additional byte");
+        }
         Check([]);
         foreach(int mib in NativeVolumes.SizesMiB)
         {

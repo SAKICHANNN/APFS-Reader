@@ -107,8 +107,8 @@ internal sealed partial class ChunkWorkspace
                 "continuation requires a newly created empty journal");
         try
         {
-            if(history==null)new BlankVolumeAdmission(layout.VolumeWidth-16).Check(manifest);
-            else new ContinuationAdmission(layout.VolumeWidth-16,tree).Check(manifest);
+            if(history==null)new BlankVolumeAdmission(layout.PayloadPages).Check(manifest);
+            else new ContinuationAdmission(layout.PayloadPages,tree).Check(manifest);
         }
         catch(WorkspaceRefused ex){throw new InvalidDataException("Unsupported volume revision.",ex);}
         var saved=new WorkspaceTree(basis,log,static ()=>0,cancel);

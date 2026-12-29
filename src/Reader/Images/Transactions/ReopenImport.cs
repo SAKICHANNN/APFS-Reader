@@ -37,7 +37,7 @@ internal sealed partial class ReopenSource
         string identity=blank.WorkspaceIdentity(cancel);
         ReopenImport.CheckNew(log,guard,identity);
         int budget=ChunkActiveImage.Supports(proof.Bytes)?
-            ChunkActiveImage.Blank(blank,cancel).Layout.VolumeWidth-16:
+            ChunkActiveImage.Blank(blank,cancel).Layout.PayloadPages:
             VolumeTransaction.PayloadPages(ActiveImage.Blank(blank).MiB);
 
         void Current()
@@ -87,12 +87,12 @@ file static class ReopenImport
     static (ChunkItem[] Rows,WorkspaceManifest Manifest,int Metadata,long Total) Plan(
         WorkspaceTree empty,BlankVolumeAdmission policy,IReadOnlyList<ChunkItem> entries,CancellationToken cancel)
     {
-        // Existing published profiles retain their legacy import bound.
-        // Only the larger offline geometry can use an extended page table.
-        // The public lease still rejects importing a review-only source.
-        int maxBlocks=empty.Catalog.Capacity==64L<<30?WorkspaceData.MaxBlocks:WorkspaceData.LegacyBlocks;
+        // Choose the page-table format from the validated blank geometry.
+        // This does not grant a review-only lease permission to import.
+        int mib=checked((int)(empty.Catalog.Capacity>>20));
+        int maxBlocks=mib<=128?WorkspaceData.LegacyBlocks:ChunkAdmission.ImportBlocks(ChunkLayout.For(mib));
         int count=entries.Count;
-        Need(count is >=0 and <=1536,"entry count");
+        Need(count is >=0 and <=BlankVolumeAdmission.MaxItems,"entry count");
         var unique=new SortedDictionary<ulong,ChunkItem>();
         for(int i=0;i<count;i++)
         {
@@ -114,7 +114,7 @@ file static class ReopenImport
             bool folder=row.Read==null;
             Need(keys.TryGetValue(row.Parent,out ulong parent),"missing parent");
             if(!siblings.TryGetValue(parent,out var set))siblings.Add(parent,set=new(StringComparer.OrdinalIgnoreCase));
-            Need(row.Name is {Length:>0 and <=120} && WorkspaceManifest.ValidName(row.Name) &&
+            Need(row.Name is {Length:>0 and <=BlankVolumeAdmission.FixedNameLength} && WorkspaceManifest.ValidName(row.Name) &&
                 set.Add(row.Name),"invalid or ambiguous name");
             if(parent==1)empty.Destination("\\"+row.Name); // Also rejects reserved Windows root folders.
             Need(row.Length>=0 && row.Length<=(long)Page*maxBlocks && (!folder || row.Length==0),
@@ -152,7 +152,7 @@ file static class ReopenImport
         WorkspaceProjection.Healthy(blank,1);
         int mib=checked((int)(blank.Capacity>>20));
         Need(blank.Root.Children.Count==0 && blank.Capacity==(long)mib<<20 && pageBudget>0 &&
-            pageBudget<=(mib<=128?VolumeTransaction.PayloadPages(mib):ChunkLayout.For(mib).VolumeWidth-16),
+            pageBudget<=(mib<=128?VolumeTransaction.PayloadPages(mib):ChunkLayout.For(mib).PayloadPages),
             "not a supported blank or incorrect page budget");
         log.VerifyCommitted(cancel);
         var empty=new WorkspaceTree(blank,log,guard.AvailableBytes,cancel);

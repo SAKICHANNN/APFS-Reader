@@ -316,6 +316,14 @@ catalog. Local readback cannot establish macOS interoperability.
 
 ### Large files across checkpoints
 
+The image compiler, file admission check, history replay and workspace
+import use the same slot budget. Six slots share the main allocation area.
+Each keeps 16 pages for the catalog before charging rounded file lengths
+and one page per name. The import planner checks that both the largest
+file and the worst-case combined page table fit a single manifest. The
+`new-drive-space` test compares the exact last byte and an extra byte
+against independently specified limits, including the offline geometry.
+
 The [offline readback test](../CONTRIBUTING.md#large-file-readback-without-reserving-64-gib)
 uses the transaction writer's complete 64 GiB layout. An empty checkpoint
 is followed by a file near the single-file capacity of the next checkpoint.

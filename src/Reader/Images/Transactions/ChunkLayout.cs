@@ -47,6 +47,12 @@ internal sealed class ChunkLayout
     internal int Limit=>Blocks-Math.Max(16,Blocks/100);
     internal int VolumeWidth=>(Limit-First)/VolumeSlots;
 
+    // Each transaction slot retains its own catalog headroom. The rest
+    // pays for rounded file data and one page per name, even for a
+    // single file on an otherwise empty drive.
+    internal int PayloadPages=>VolumeWidth-16;
+    internal long MaxFileBytes=>(long)(PayloadPages-1)*BlockSize;
+
     internal static ChunkLayout For(int mib)=>mib switch
     {
         192=>new(mib,8,316,1,11),
@@ -67,7 +73,7 @@ internal sealed class ChunkLayout
         MainQueueLimit=mainLimit;
         Need(DescriptorCount>=2*(Retained+1) && DataCount%4==0 && DataCount/4>Retained &&
             SlotCount>Retained && Chunks>1 && Cibs<=5 && PoolCount<=ChunkSize &&
-            First<ChunkSize && First<Limit && VolumeWidth>0,"profile bounds");
+            First<ChunkSize && First<Limit && PayloadPages>1,"profile bounds");
     }
 
     static int Index(int n,int count)

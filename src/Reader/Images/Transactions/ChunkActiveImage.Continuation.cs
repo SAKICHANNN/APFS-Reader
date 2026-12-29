@@ -27,7 +27,7 @@ internal sealed partial class ChunkActiveImage
         seed=new(volume.Layout,ContainerId,Volume,p.Label,tree.Catalog.Root.Inode!.Created.Word,p.Sha256);
         Need(volume.Xid==p.Xid && volume.Xid>=2 && volume.Layout.Length==p.Bytes &&
             tree.Generation==0 && tree.Catalog.Volume.Xid==(ulong)p.Xid);
-        tree.BindContinuation(new ContinuationAdmission(volume.Layout.VolumeWidth-16,tree));
+        tree.BindContinuation(new ContinuationAdmission(volume.Layout.PayloadPages,tree));
         var snapshot=Capture(false,cancel);
         Need(snapshot.Generation==0 && snapshot.NextObjectId==volume.NextObjectId);
         file=FreshImageFile.StartChunkContinuation(path,predecessor,out current,cancel);

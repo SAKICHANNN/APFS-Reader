@@ -16,7 +16,7 @@ public static partial class NativeVolumes
     {
         if(!SizesMiB.Contains(mib))throw new ArgumentException($"可写新卷支持 {string.Join("、",SizesMiB)} MiB。");
         int pages=ChunkActiveImage.Supports((long)mib<<20)?
-            ChunkLayout.For(mib).VolumeWidth-16:VolumeTransaction.PayloadPages(mib);
+            ChunkLayout.For(mib).PayloadPages:VolumeTransaction.PayloadPages(mib);
         return (long)pages*BlankVolumeAdmission.Page;
     }
 

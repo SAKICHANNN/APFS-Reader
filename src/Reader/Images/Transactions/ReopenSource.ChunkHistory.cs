@@ -152,7 +152,7 @@ internal sealed partial class ReopenSource
     {
         history.Verify(true,cancel);
         var rows=new List<ChunkItem>();
-        int remaining=g.VolumeWidth-16,cursor=first;
+        int remaining=g.PayloadPages,cursor=first;
         foreach(var e in history.Root.Descendants().OrderBy(e=>e.ObjectId))
         {
             cancel.ThrowIfCancellationRequested();

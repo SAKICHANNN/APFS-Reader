@@ -20,9 +20,27 @@ internal sealed class ChunkAdmission:IWorkspaceAdmission
 
     public long CapacityBytes=>budget.CapacityBytes;
 
+    // A fresh import must fit all page records in a single manifest.
+    // Allow one extra block per partial last page. A UTF-16 code unit
+    // expands to at most three UTF-8 bytes in an admitted name.
+    internal static int ImportBlocks(ChunkLayout layout)
+    {
+        const int count=BlankVolumeAdmission.MaxItems;
+        const int page=WorkspaceData.Page;
+        long maxBlocks=(layout.MaxFileBytes+page-1)/page;
+        int limit=maxBlocks<=WorkspaceData.LegacyBlocks?WorkspaceData.LegacyBlocks:WorkspaceData.MaxBlocks;
+        long records=(long)layout.PayloadPages*ChunkLayout.BlockSize/page+count;
+        long bound=WorkspaceManifest.Envelope+WorkspaceManifest.ContentBytes+
+            count*(WorkspaceManifest.NameBytes+3*BlankVolumeAdmission.FixedNameLength+WorkspaceManifest.FileSize(0))+
+            records*WorkspaceManifest.BlockBytes;
+        if(maxBlocks>limit || bound>WorkspaceManifest.Limit)
+            throw new InvalidDataException("This layout would exceed the supported import journal.");
+        return limit;
+    }
+
     ChunkAdmission(ChunkLayout layout,WorkspaceTree tree,WorkspaceManifest manifest)
     {
-        budget=new BlankVolumeAdmission(layout.VolumeWidth-16);
+        budget=new BlankVolumeAdmission(layout.PayloadPages);
         log=tree.CommittedLog;
         created=tree.Root.Info.Creation;
         accessed=tree.Root.Info.Access;

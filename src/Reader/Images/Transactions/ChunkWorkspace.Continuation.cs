@@ -21,7 +21,7 @@ internal sealed partial class ChunkWorkspace
                 only.Name==p.Label && only.Uuid==p.VolumeId && only.Xid==(ulong)p.Xid &&
                 view.Container.Latest.Xid==only.Xid && view.Selection.Checkpoint.Xid==only.Xid &&
                 !view.Selection.Historical && tree.AdmissionSpace is {} space &&
-                space.CapacityBytes==(long)(layout.VolumeWidth-16)*4096,
+                space.CapacityBytes==(long)layout.PayloadPages*ChunkLayout.BlockSize,
                 "not the authenticated multi-chunk session");
         }
         Current();

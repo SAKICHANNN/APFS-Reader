@@ -14,7 +14,7 @@ internal sealed record ChunkItem(ulong Id,ulong Parent,string Name,long Length,C
 internal sealed class ChunkCatalog
 {
     const ulong IdMask=(1UL<<60)-1;
-    const int B=ChunkLayout.BlockSize,Reserve=16;
+    const int B=ChunkLayout.BlockSize;
     readonly int mib;
     internal long Xid {get;}
     internal ulong Created {get;}
@@ -66,7 +66,7 @@ internal sealed class ChunkCatalog
         Need(created>0 && modified>=(prior?.Modified??created) && modified<=long.MaxValue-2,"transaction time");
         int count=entries.Count;
         Need(count is >=0 and <=1536,"entry count");
-        int remaining=layout.VolumeWidth-Reserve-count;
+        int remaining=layout.PayloadPages-count;
         Need(remaining>=0,"volume quota");
         var old=prior?.Items.ToDictionary(x=>x.Id)??[];
         ulong floor=prior?.NextObjectId??16,high=floor;
@@ -128,7 +128,7 @@ internal sealed class ChunkCatalog
             next+=checked((int)((row.Length+B-1)/B));
         }
         Need(catalog.DataBlocks==(ulong)(next-first) && catalog.DataStarts.Count==extents.Count &&
-            catalog.Extents.Length==extents.Count && next-first+count+remaining==layout.VolumeWidth-Reserve &&
+            catalog.Extents.Length==extents.Count && next-first+count+remaining==layout.PayloadPages &&
             layout.InMainArea(first,layout.VolumeWidth),"inconsistent payload coverage");
         return new(layout.MiB,xid,created,modified,changed,items,extents,catalog);
     }

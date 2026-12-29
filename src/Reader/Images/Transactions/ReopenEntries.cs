@@ -74,8 +74,7 @@ internal static class ReopenEntries
         cancel.ThrowIfCancellationRequested();
         Need(ChunkVolume.SupportsHistory(catalog.Capacity),"unsupported history geometry");
         var layout=ChunkLayout.For(checked((int)(catalog.Capacity>>20)));
-        long limit=(long)(layout.VolumeWidth-17)*ChunkLayout.BlockSize;
-        return ExtractBounded(selection,catalog,limit,cancel);
+        return ExtractBounded(selection,catalog,layout.MaxFileBytes,cancel);
     }
 
     static ChunkItem[] ExtractBounded(Selection selection,Catalog catalog,long fileLimit,CancellationToken cancel)
