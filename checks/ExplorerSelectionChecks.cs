@@ -29,6 +29,15 @@ internal static partial class Program
             !ExplorerSelection.IsSafe('0',@"0:\a") && ExplorerSelection.IsSafe('R',@"R:\a\"+new string('a',254)) &&
             ExplorerSelection.IsSafe('R',@"R:\样片 🌊\a,b & c.raw"),"drive, UTF-16 and MAX_PATH boundaries");
 
+        const string prefix=@"C:\Example\APFS Reader 0123456789abcdef0123456789abcdef";
+        Need(ExplorerSelection.WithinMount(prefix,prefix+@"\Album\Travel 🌊.jpg") &&
+            ExplorerSelection.WithinMount("R:",@"R:\Music") &&
+            ExplorerSelection.WithinMount(prefix,prefix+"\\"+new string('x',258-prefix.Length)),
+            "complete shell prefixes including the final permitted character");
+        foreach(var invalid in new[]{prefix,prefix+"\\",prefix+"2\\sample",prefix+"\\..\\other",
+            prefix+"\\Link.lnk\\file",prefix+"\\file:stream",prefix.ToUpperInvariant()+"\\test",
+            prefix+"\\"+new string('x',259-prefix.Length),@"C:\Example\Album\Travel.jpg",@"R:\Album\Travel.jpg"})
+            Need(!ExplorerSelection.WithinMount(prefix,invalid),"outside the exact shell folder");
         var dir=Directory.CreateDirectory(Path.Combine(Root,"selection-checks",Guid.NewGuid().ToString("N"),"样片 🌊")).FullName;
         var file=Path.Combine(dir,"a,b & c.txt");
         File.WriteAllText(file,"Synthetic shell selection fixture");

@@ -1,3 +1,4 @@
+using Apfs.Mount;
 using Microsoft.Win32.SafeHandles;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -78,6 +79,11 @@ internal sealed class ExplorerSelection:IDisposable
         return true;
     }
 
+    internal static bool WithinMount(string prefix,string path)=>
+        prefix.Length is >=2 and <=240 && path.Length>prefix.Length+1 &&
+        path.StartsWith(prefix,StringComparison.Ordinal) && path[prefix.Length]=='\\' &&
+        IsSafe(prefix[0],path);
+
     static string PathOf(Pidl id)
     {
         var buffer=new char[MaxPath+1];
@@ -86,19 +92,28 @@ internal sealed class ExplorerSelection:IDisposable
             throw new IOException("资源管理器无法确认此文件系统路径。");
         return new string(buffer,0,end);
     }
-    static Pidl Parse(string path,CancellationToken cancel)
+    static Pidl Parse(string path,CancellationToken cancel,DriveMount? mount)
     {
         // SFGAO_LINK describes only the final Shell item. Check each prefix
-        // before descending, even though the read-only mount has no reparses.
+        // before descending. Only a verified WinFsp junction may be
+        // traversed. Every ancestor and every catalog component still
+        // goes through the ordinary-directory and link checks.
         for(int end=3;end<=path.Length;end++)
         {
             if(end<path.Length && path[end]!='\\')continue;
             cancel.ThrowIfCancellationRequested();
+            if(mount is {UsesFolder:true} && end==mount.Root.Length-1)
+            {
+                mount.Check();
+                continue;
+            }
             var flags=File.GetAttributes(path[..end]);
             if((flags&(FileAttributes.ReparsePoint|FileAttributes.Device|FileAttributes.Offline))!=0 ||
                 (end<path.Length && !flags.HasFlag(FileAttributes.Directory)))
                 throw new IOException("路径包含链接、离线项目或无效目录，无法定位。");
         }
+        cancel.ThrowIfCancellationRequested();
+        if(mount?.UsesFolder==true)mount.Check();
         cancel.ThrowIfCancellationRequested();
         int hr=SHParseDisplayName(path,0,out var id,FileSystem|Link,out uint attributes);
         try
@@ -107,31 +122,33 @@ internal sealed class ExplorerSelection:IDisposable
             if(hr!=0 || id.IsInvalid)throw new IOException($"资源管理器无法解析所选路径（0x{hr:X8}）。");
             if((attributes&(FileSystem|Link))!=FileSystem || !string.Equals(path,PathOf(id),StringComparison.Ordinal))
                 throw new IOException("资源管理器返回的路径与所选项目不一致，已停止定位。");
+            if(mount?.UsesFolder==true)mount.Check();
             return id;
         }
         catch{id.Dispose();throw;}
     }
 
-    internal static Task<ExplorerSelection> PrepareAsync(char letter,string path,CancellationToken cancel)=>
-        Prepare(letter,path,cancel,SHOpenFolderAndSelectItems,null);
+    internal static Task<ExplorerSelection> PrepareAsync(DriveMount mount,string path,CancellationToken cancel)=>
+        Prepare(mount.Root[0],path,cancel,SHOpenFolderAndSelectItems,null,mount);
 
     // No optional native fallback. Checks exercise the same PIDL lifetime and
     // inspect the actual handoff without opening Explorer or the selected file.
     internal static Task<ExplorerSelection> PrepareForCheckAsync(char letter,string path,CancellationToken cancel,
-        Func<string,int> mock,Action? prepared=null)
+        Func<string,int> mock,Action? prepared=null,DriveMount? mount=null)
     {
         ArgumentNullException.ThrowIfNull(mock);
         return Prepare(letter,path,cancel,(id,count,children,flags)=>
         {
             if(count!=0 || children!=0 || flags!=0)throw new InvalidOperationException("Expected a single item.");
             return mock(PathOf(id));
-        },prepared);
+        },prepared,mount);
     }
 
-    static Task<ExplorerSelection> Prepare(char letter,string path,CancellationToken cancel,Open open,Action? prepared)
+    static Task<ExplorerSelection> Prepare(char letter,string path,CancellationToken cancel,Open open,Action? prepared,DriveMount? mount)
     {
         cancel.ThrowIfCancellationRequested();
-        if(!IsSafe(letter,path))throw new IOException("路径过长或名称有歧义，无法在资源管理器中定位。");
+        if(!IsSafe(letter,path) || mount!=null && !WithinMount(mount.Root[..^1],path))
+            throw new IOException(BrowserText.InvalidSelection);
         var owner=Thread.CurrentThread;
         if(owner.GetApartmentState()!=ApartmentState.STA)throw new InvalidOperationException("请从当前窗口发起定位。");
         var result=new TaskCompletionSource<ExplorerSelection>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -160,7 +177,7 @@ internal sealed class ExplorerSelection:IDisposable
                     try
                     {
                         cancel.ThrowIfCancellationRequested();
-                        selection=new(Parse(path,cancel),owner,cancel,open);
+                        selection=new(Parse(path,cancel,mount),owner,cancel,open);
                         prepared?.Invoke();
                     }
                     catch(Exception ex){failure=ex;}

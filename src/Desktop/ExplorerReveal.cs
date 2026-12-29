@@ -26,22 +26,22 @@ public partial class MainWindow
     {
         if(revealRequest==null)return;
         revealRequest.Cancel();
-        if(user)Toast("已停止等待。已交给 Windows 的定位请求可能仍会完成。");
+        if(user)Toast(BrowserText.RevealCanceled);
     }
-    const string SingleReveal="请只选择当前卷中的一个文件或文件夹。";
-    const string MountReveal="请先只读挂载当前卷，再到资源管理器中定位。";
-    const string ReviewReveal="名称待核对、链接、受限项目或过长路径无法定位。可在本程序中查看详情。";
-    static bool CanReveal(char letter,Entry entry)=>SafeDrivePath(entry) &&
-        ExplorerSelection.IsSafe(letter,letter+":"+entry.Path);
+    static string SingleReveal=>BrowserText.SingleReveal;
+    static string MountReveal=>BrowserText.MountReveal;
+    static string ReviewReveal=>BrowserText.ReviewReveal;
+    static bool CanReveal(string prefix,Entry entry)=>SafeDrivePath(entry,prefix.Length) &&
+        ExplorerSelection.WithinMount(prefix,prefix+entry.Path);
 
     void UpdateRevealMenu(bool ready)
     {
         bool one=ready && Listing.SelectedItems.Count==1;
         var drive=PathCapture==null?LivePathDrive():null;
-        bool safe=one && drive?.Letter is char letter && CanReveal(letter,((FileRow)Listing.SelectedItems[0]!).Entry);
+        bool safe=one && drive!=null && CanReveal(drive.Prefix,((FileRow)Listing.SelectedItems[0]!).Entry);
         RevealMenu.IsEnabled=safe && revealRequest==null;
         RevealMenu.ToolTip=!one?SingleReveal:drive==null?MountReveal:!safe?ReviewReveal:
-            revealRequest!=null?"正在定位，按 Esc 取消。":$"在 {drive.Letter}: 中选中此项，不打开文件。";
+            revealRequest!=null?BrowserText.Revealing:BrowserText.RevealHint(drive.Letter);
     }
 
     void RevealSelected(object sender,RoutedEventArgs e)
@@ -64,10 +64,10 @@ public partial class MainWindow
         if(session.Mount is not {Ready:true} group){Toast(MountReveal);return;}
         var drive=group.Current;
         var entry=row.Entry;
-        char letter=drive.Letter;
-        if(!CanReveal(letter,entry)){Toast(ReviewReveal);return;}
-        if(ExplorerSelection.Busy){Toast("系统仍在处理上一项，请稍后重试。");return;}
-        string full=letter+":"+entry.Path;
+        string prefix=drive.Root[..^1];
+        if(!CanReveal(prefix,entry)){Toast(ReviewReveal);return;}
+        if(ExplorerSelection.Busy){Toast(BrowserText.RevealBusy);return;}
+        string full=prefix+entry.Path;
         var listing=PendingListing;
         var capture=RevealCapture;
         using var request=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -76,7 +76,7 @@ public partial class MainWindow
         bool Active()=>revealRequest==request && !ct.IsCancellationRequested && !catalog.Faulted &&
             ListingAvailable && PendingListing==listing && Listing.SelectedItems.Count==1 &&
             ReferenceEquals(Listing.SelectedItem,row) && Current==catalog && session==Reader &&
-            group==session.Mount && group.Ready && drive==group.Current && drive.Letter==letter &&
+            group==session.Mount && group.Ready && drive==group.Current && drive.Root[..^1]==prefix &&
             ReferenceEquals(capture,RevealCapture) && PathCapture==null &&
             (capture!=null || IsActive) && (!fromKeyboard || Listing.IsKeyboardFocusWithin);
         Task<IDisposable> Pin()=>Task.Run(()=>
@@ -86,7 +86,7 @@ public partial class MainWindow
             group.Check();
             return drive.PinSelection(entry,ct);
         },ct);
-        string phase="正在核实挂载和所选项目，按 Esc 取消。";
+        string phase=BrowserText.RevealCheck;
         var delay=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
         delay.Tick+=(_,_)=>{delay.Stop();if(Active())Toast(phase);};
         delay.Start();
@@ -95,14 +95,14 @@ public partial class MainWindow
             // Do not hold a mount lock while entering the Shell. Re-open
             // and check identity after parsing, which can pump messages.
             using(await Pin()){if(!Active())return;}
-            phase="正在准备资源管理器路径，按 Esc 取消。";
+            phase=BrowserText.RevealPrepare;
             using var item=capture==null?
-                await ExplorerSelection.PrepareAsync(letter,full,ct):
-                await ExplorerSelection.PrepareForCheckAsync(letter,full,ct,capture.Select,capture.Prepared);
+                await ExplorerSelection.PrepareAsync(drive,full,ct):
+                await ExplorerSelection.PrepareForCheckAsync(prefix[0],full,ct,capture.Select,capture.Prepared,drive);
             if(!Active())return;
             using var last=await Pin();
             if(!Active())return;
-            phase="正在等待资源管理器，按 Esc 停止等待。";
+            phase=BrowserText.RevealWait;
             // Never capture a WPF control in the final background check.
             await item.SelectAsync(ct,()=>group.Ready && !catalog.Faulted && !session.Failed &&
                 session.Mount==group).WaitAsync(ct);
