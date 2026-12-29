@@ -216,7 +216,7 @@ public partial class MainWindow
             _=>BrowserText.SelectionCount(n)+(folders>0?BrowserText.FolderCount(folders):$"   ·   {Display.Size(size)}")
         };
         SelectionSummary.ToolTip=SelectionSummary.Text+(CopyVolumeMenu.IsEnabled?BrowserText.CopyVolumeTip:"")+
-            (CopyDriveMenu.IsEnabled?BrowserText.CopyDriveTip:"");
+            (CopyDriveMenu.IsEnabled?(Reader?.Mount?.UsesFolder==true?BrowserText.CopyFolderTip:BrowserText.CopyDriveTip):"");
         SelectionNote.Text=n switch
         {
             0=>Reader?.Mount is {Ready:true}?BrowserText.ExplorerCopyTip:BrowserText.OpenItemHint,
@@ -321,9 +321,9 @@ public partial class MainWindow
                 PendingListing=Protect(()=>RevealReference(m,pair,referencePath));
                 return;
             }
-            if(!text.StartsWith(m.Letter+":",StringComparison.OrdinalIgnoreCase))
+            if(AddressQuery.InMount(m.Root,text) is not {} relative)
             {Toast(BrowserText.WrongDrive);return;}
-            text=text.Length==2?@"\":text[2..];
+            text=relative;
         }
         bool Active()=>!closed && !closing && !OverlayOpen && Reader==session && !session.Failed &&
             Current==catalog && !catalog.Faulted && (mount==null || session.Mount==mount && mount.Ready);

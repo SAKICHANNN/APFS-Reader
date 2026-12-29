@@ -38,7 +38,7 @@ public partial class MainWindow
     {
         bool one=ready && Listing.SelectedItems.Count==1;
         var drive=PathCapture==null?LivePathDrive():null;
-        bool safe=one && drive!=null && CanReveal(drive.Letter,((FileRow)Listing.SelectedItems[0]!).Entry);
+        bool safe=one && drive?.Letter is char letter && CanReveal(letter,((FileRow)Listing.SelectedItems[0]!).Entry);
         RevealMenu.IsEnabled=safe && revealRequest==null;
         RevealMenu.ToolTip=!one?SingleReveal:drive==null?MountReveal:!safe?ReviewReveal:
             revealRequest!=null?"正在定位，按 Esc 取消。":$"在 {drive.Letter}: 中选中此项，不打开文件。";

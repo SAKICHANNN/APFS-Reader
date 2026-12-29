@@ -33,6 +33,14 @@ public static partial class BrowserText
             value0 is 1?"   ·   1 folder":$"   ·   {value0:N0} folders" :
             $"   ·   {value0:N0} 个文件夹";
     internal static string CopyVolumeTip => UiLanguage.English ? "\nCtrl+C copies the volume path" : "\nCtrl+C 复制卷内路径";
+    internal static string CopyFolderTip => UiLanguage.English ? "\nCtrl+Shift+C copies the Windows path" : "\nCtrl+Shift+C 复制 Windows 路径";
+    internal static string FolderPath => UiLanguage.English ? "Copy Windows path" : "复制 Windows 路径";
+    internal static string FolderPathHint => UiLanguage.English ?
+        "Copy one path per line. The paths work while this folder is connected." :
+        "每行复制一条路径。临时文件夹断开后，路径会失效。";
+    internal static string FolderPathsCopied(int count) => UiLanguage.English ?
+        $"Copied {count:N0} Windows paths. Keep the folder connected to use them." :
+        $"已复制 {count:N0} 条 Windows 路径。临时文件夹断开后，路径会失效。";
     internal static string CopyDriveTip =>
         UiLanguage.English ?
             "\nCtrl+Shift+C copies the drive path" :
@@ -51,8 +59,8 @@ public static partial class BrowserText
             "校验复制将保留卷内目录结构";
     internal static string WrongDrive =>
         UiLanguage.English ?
-            "This letter does not belong to the current read-only drive." :
-            "此盘符不属于当前只读挂载。";
+            "This path is outside the current read-only mount." :
+            "此路径不属于当前只读挂载。";
     internal static string AbsolutePath =>
         UiLanguage.English ?
             "Enter a full path starting at the drive root." :

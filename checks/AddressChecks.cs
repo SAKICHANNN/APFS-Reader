@@ -41,6 +41,13 @@ internal static partial class Program
     static async Task AddressChecks()
     {
         AddressLogic();
+        const string basePath=@"C:\Example\APFS Reader 0123456789abcdef0123456789abcdef\";
+        Need(AddressQuery.InMount(basePath,basePath[..^1])==@"\" &&
+            AddressQuery.InMount(basePath,basePath.ToLowerInvariant()+@"Album\旅行.raw")==@"\Album\旅行.raw" &&
+            AddressQuery.InMount(@"Q:\",@"q:\Sample")==@"\Sample","complete folder and letter prefixes");
+        foreach(string near in new[]{basePath[..^1]+"2",basePath+"..\\Sibling",basePath+"Album/../other",
+            basePath+"Other:fork",basePath+"./sub",basePath.Replace("Example","Examples"),@"C:\Example\",@"C:\", "Q:"})
+            Need(AddressQuery.InMount(basePath,near)==null,"reject paths outside the connected folder");
         Need(w.Reader?.Mount==null && !w.Offline.IsVisible && !w.Veil.IsVisible,"isolated address checks");
         var ui=w.Offline;
         var index=NameIndex();

@@ -111,6 +111,19 @@ internal static partial class Program
         Need(writes.Count==4 && w.ToastText.Text.Contains("模拟挂载已停止"),"drive verification failed closed");
         await Race(()=>mount=null);
         await Race(()=>mount=Ready());
+        const string parent=@"C:\Example\APFS Reader 0123456789abcdef0123456789abcdef";
+        var folder=new MainWindow.PathDrive(new object(),parent,()=>Interlocked.Increment(ref checks));
+        Need(MainWindow.PathTextLength([first,other],parent.Length)==
+            first.Entry.Path.Length+other.Entry.Path.Length+2+2*parent.Length,"each full prefix counts");
+        mount=folder;
+        OpenMenu();
+        Need(w.CopyDriveMenu.IsEnabled && Equals(w.CopyDriveMenu.Header,"复制 Windows 路径") &&
+            w.CopyDriveMenu.ToolTip.ToString()!.Contains("临时文件夹"),"folder path expiry hint");
+        Invoke(w.CopyDriveMenu);await w.PendingPathCopy;
+        string both=parent+@"\精选\入选.raw"+Environment.NewLine+parent+@"\原片.raw";
+        Need(writes.Count==5 && writes.Last()==both && checks==3 && w.ToastText.Text.Contains("Windows 路径"),
+            "current folder prefix on every line");
+        await Race(()=>mount=mount! with {Prefix=parent});
         await Race(()=>grid.SelectedItems.Remove(other));
         await Race(()=>w.Search.Text="原片");
         await w.PendingListing;
@@ -132,17 +145,17 @@ internal static partial class Program
         Need(!w.CopyDriveMenu.IsEnabled && w.CopyVolumeMenu.IsEnabled,"reject renamed display path");
         grid.SelectedItems.Add(safe);
         Invoke(w.CopyDriveMenu);await w.PendingPathCopy;
-        Need(writes.Count==4 && w.ToastText.Text.Contains("未复制盘符路径"),"reject whole mixed batch");
+        Need(writes.Count==5 && w.ToastText.Text.Contains("未复制盘符路径"),"reject whole mixed batch");
         await w.OpenImageAsync(Path.Combine(Root,"fixtures","case_sensitive.img"));await w.PendingListing;
         grid.SelectedItem=grid.Items.Cast<FileRow>().Single(r=>r.Name=="symlink-dir");
         Need(!w.CopyDriveMenu.IsEnabled,"no symlink traversal");
         grid.SelectedItem=grid.Items.Cast<FileRow>().Single(r=>r.Name=="dir");
         Invoke(w.CopyDriveMenu);await w.PendingPathCopy;
-        Need(writes.Count==5 && writes.Last()==@"R:\dir","folder path");
+        Need(writes.Count==6 && writes.Last()==@"R:\dir","folder path");
         await Race(()=>w.Current!.ConfirmReads("one","two"));
         await Until(()=>w.Reader!.Failed && grid.Items.Count==0,"source fault removed stale listing");
         OpenMenu();
-        Need(!w.CopyDriveMenu.IsEnabled && !w.CopyVolumeMenu.IsEnabled && !w.RevealMenu.IsEnabled && writes.Count==5,"disconnect disables menu");
+        Need(!w.CopyDriveMenu.IsEnabled && !w.CopyVolumeMenu.IsEnabled && !w.RevealMenu.IsEnabled && writes.Count==6,"disconnect disables menu");
         Click(w.CloseSource);await Until(()=>w.Reader==null,"close path fixture");
         w.PathCapture=null;
         Console.WriteLine("PASS  path key/menu with memory sink and simulated mounts, focus, mixed selection, stale requests");

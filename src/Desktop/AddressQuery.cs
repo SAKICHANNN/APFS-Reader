@@ -15,6 +15,25 @@ internal sealed class AddressQuery
     internal static string Conflict=>BrowserText.AddressConflict;
     internal static string Escaped=>BrowserText.AddressEscaped;
 
+    // Convert only a complete, current Windows mount prefix. Never look
+    // up a pasted path in the host file system or use a parent directory.
+    internal static string? InMount(string root,string path)
+    {
+        if(root.Length<3 || root[^1]!='\\')return null;
+        var prefix=root.AsSpan(0,root.Length-1);
+        if(!path.AsSpan().StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return null;
+        if(path.Length==prefix.Length)return @"\";
+        if(path[prefix.Length] is not ('\\' or '/'))return null;
+        string relative=path[prefix.Length..];
+        if(prefix.Length>2)
+        {
+            if(!WellFormed(relative))return null;
+            foreach(var part in relative.Split('\\','/'))
+                if(part is "." or ".." || part.Contains(':'))return null;
+        }
+        return relative;
+    }
+
     static bool WellFormed(string path)
     {
         if(path.Length is 0 or >32000)return false;
