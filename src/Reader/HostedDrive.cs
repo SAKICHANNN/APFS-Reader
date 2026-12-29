@@ -202,22 +202,15 @@ internal sealed class HostedDrive
                         else
                             continuation=priorVersion.HistoryKey is {} key?
                                 historyLease.PrepareAnchoredContinuation(key,cancel):historyLease.PrepareContinuation(cancel);
-                        WorkspaceFileGuard.PreviewImage(target,priorVersion.Expected.Bytes);
                     }
                     else
                     {
                         int mib=ChunkActiveImage.Supports(catalog.Capacity)?
                             ChunkActiveImage.Blank(session,cancel).Layout.MiB:ActiveImage.Blank(session).MiB;
-                        _=NativeVolumes.CapacityBytes(mib);
-                        if(request.NativeDisk is {} layout)
-                        {
-                            if(layout.PartitionBytes!=catalog.Capacity || catalog.Capacity!=((long)mib<<20) ||
-                                !NativeVolumes.DiskSizesMiB.Contains(mib))
-                                throw new InvalidDataException("磁盘分区与底本大小不一致。");
-                            WorkspaceFileGuard.PreviewDisk(target,layout);
-                        }
-                        else WorkspaceFileGuard.PreviewImage(target,(long)mib<<20);
+                        if(catalog.Capacity!=((long)mib<<20))
+                            throw new InvalidDataException("磁盘分区与底本大小不一致。");
                     }
+                    NativeVolumes.PreviewPreparation(target,destination,catalog.Capacity,request.NativeDisk);
                 }
                 cancel.ThrowIfCancellationRequested();
                 await report(request.CreateWorkspace?"正在新建本地工作区…":"正在核对已有工作区与来源是否匹配…")
@@ -228,6 +221,8 @@ internal sealed class HostedDrive
                         throw new InvalidDataException("继续编辑需要独立的新卷和新的工作区。");
                     await report("正在核对上一版镜像，复制并复读普通文件和目录…").ConfigureAwait(false);
                     using var selected=ReopenSource.Open(prior.Image,prior.Expected,cancel);
+                    cancel.ThrowIfCancellationRequested();
+                    NativeVolumes.PreviewPreparation(request.NativeTarget,destination,catalog.Capacity,request.NativeDisk);
                     pin=WorkspaceFileGuard.Open(destination,true);
                     log=new WorkspaceLog(pin.Stream,identity,true,cancel);
                     var imported=selected.ImportInto(session,pin,log,cancel);

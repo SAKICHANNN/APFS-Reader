@@ -363,6 +363,13 @@ space for the full image and a journal. The logical size of a [sparse file](http
 can exceed its physical allocation. Allow full space for a copy that
 materializes the unused ranges.
 
+The worker checks space again after verifying the seed or rebuilding
+history. It includes the whole output file, the initial journal, both GPT
+padding regions when present, and the safety margin. If importing files
+from a previous image, it repeats this check after verifying that source
+and before creating the journal. These checks do not reserve space against
+other programs. Individual writes still check available space.
+
 For standalone images, `NativeImages.CreateSparse` and
 `NativeImages.SaveSparse` use the same flat APFS format and verification as
 dense output. The fresh image planner lays out its referenced data and

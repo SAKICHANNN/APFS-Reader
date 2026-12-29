@@ -66,6 +66,32 @@ public static partial class NativeVolumes
         long seed=continuing?0:prefix==0?image:prefix;
         return checked(image+seed+(18L<<20)+4096+framed+FreshImageFile.ReserveBytes);
     }
+    // The worker has already read and verified the base or previous image.
+    // Recheck the stage, complete first journal and reserve together. Free
+    // space may have changed during a long seed creation or history replay.
+    internal static long MinimumPreparationBytes(long bytes,NativeDiskLayout? disk=null)
+    {
+        if(!SizesMiB.Any(size=>((long)size<<20)==bytes))
+            throw new InvalidDataException("镜像容量不在可写范围内。");
+        int mib=(int)(bytes>>20);
+        long total=MinimumFreeBytes(mib,true);
+        if(disk==null)return total;
+        disk.Check();
+        if(disk.PartitionBytes!=bytes || !DiskSizesMiB.Contains(mib))
+            throw new InvalidDataException("磁盘分区与底本大小不一致。");
+        return checked(total+disk.DiskBytes-bytes);
+    }
+
+    internal static void PreviewPreparation(string path,string workspace,long bytes,NativeDiskLayout? disk=null)
+    {
+        if(workspace!=WorkspacePath(path))throw new InvalidDataException("工作区与目标镜像不匹配。");
+        long required=checked(MinimumPreparationBytes(bytes,disk)-FreshImageFile.ReserveBytes);
+        WorkspaceFileGuard.CheckPath(workspace);
+        if(disk==null)WorkspaceFileGuard.PreviewImage(path,required);
+        else WorkspaceFileGuard.PreviewDisk(path,disk,required);
+        WorkspaceFileGuard.PreviewWorkspace(workspace,required);
+    }
+
     public static string BasePath(string path)=>path+".base.apfs";
     public static string WorkspacePath(string path)=>path+".apfswork";
 

@@ -32,11 +32,7 @@ public static partial class NativeVolumes
                 "请提供上次成功卸载时独立保存的接续凭据，或者用“继续编辑”生成独立新卷。":
                 $"接续支持 {string.Join("、",SizesMiB)} MiB。检查点 2 至 7 只需整卷摘要，不能附加接续凭据。");
         Separate(plan.Image,path);
-        WorkspaceFileGuard.CheckPath(WorkspacePath(path));
-        // There is no blank template and no imported payload in this mode.
-        long required=checked(MinimumFreeBytes(plan.MiB,true)-FreshImageFile.ReserveBytes);
-        WorkspaceFileGuard.PreviewImage(path,required);
-        WorkspaceFileGuard.PreviewWorkspace(WorkspacePath(path),required);
+        PreviewPreparation(path,WorkspacePath(path),checked((long)plan.MiB<<20));
     }
 
     internal static DriveRequest ContinuationRequest(NativeResumePlan plan,string path,char letter,string? historyKey=null)

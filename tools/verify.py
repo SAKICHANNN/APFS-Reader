@@ -267,7 +267,7 @@ def main():
             validate_path(ART/"scratch"/fixtures[0][0])
             python("check-recovery",exe,*fixtures[0])
             if args.driver_lab:
-                for case in ("journal-io","native-stream-edits","gpt-stage","native-disk","gpt-reopen","gpt-chunk-stage","workspace-query","live-images","live-dispatch","live-volumes","live-long","live-large","large-profiles",
+                for case in ("journal-io","native-plan","native-stream-edits","gpt-stage","native-disk","gpt-reopen","gpt-chunk-stage","workspace-query","live-images","live-dispatch","live-volumes","live-long","live-large","large-profiles",
                              "chunk-refusal","reopen-source","continuation","continuation-history",
                              "continuation-anchor","continuation-publish","continuation-admission",
                              "chunk-continuation","chunk-continuation-large","chunk-continuation-wide",

@@ -14,6 +14,33 @@ internal static partial class Suite
         }
     }
 
+    public static void NativePreparationTests()
+    {
+        int before=count;
+        string root=PrivatePartitionFolder();
+        const long bytes=4L<<20;
+        foreach(int sector in new[]{0,512,4096})
+        {
+            var disk=sector==0?null:NativeDiskLayout.New(sector,bytes);
+            string path=Path.Combine(root,"work-"+sector+(disk==null?".apfs":".img"));
+            string workspace=NativeVolumes.WorkspacePath(path);
+            void Prepare()=>NativeVolumes.PreviewPreparation(path,workspace,bytes,disk);
+            Prepare();
+            Require(!File.Exists(path) && !File.Exists(workspace),"no files on successful preview");
+            using(var f=new FileStream(workspace,FileMode.CreateNew,FileAccess.Write,FileShare.None))f.WriteByte(72);
+            Reject<IOException>(Prepare,"late journal conflict");
+            Require(!File.Exists(path) && File.ReadAllBytes(workspace) is [72],"journal byte preserved");
+            string taken=Path.Combine(root,"other-"+Path.GetFileName(path));
+            using(var f=new FileStream(taken,FileMode.CreateNew,FileAccess.Write,FileShare.None))f.WriteByte(73);
+            Reject<IOException>(()=>NativeVolumes.PreviewPreparation(taken,NativeVolumes.WorkspacePath(taken),bytes,disk),
+                "late output conflict");
+            Require(!File.Exists(NativeVolumes.WorkspacePath(taken)) && File.ReadAllBytes(taken) is [73],
+                "existing output preserved");
+        }
+        Require(Directory.GetFileSystemEntries(root).Length==6,"no partial or unexpected output");
+        Console.WriteLine($"PASS  {count-before} worker preflight checks");
+    }
+
     public static void NativeVolumeTests(string root)
     {
         int before=count;
@@ -77,6 +104,26 @@ internal static partial class Suite
         {
             long capacity=NativeVolumes.CapacityBytes(mib);
             long stage=((mib+146L)<<20)+4096+capacity+pages/16*4096L;
+            long bytes=(long)mib<<20;
+            long start=NativeVolumes.MinimumPreparationBytes(bytes);
+            Require(start==stage,"startup still covers the entire output, journal and reserve");
+            FreshImageFile.RequireRoom(start,start-(128L<<20));
+            Reject<IOException>(()=>FreshImageFile.RequireRoom(start-1,start-(128L<<20)),
+                "one byte short at worker startup");
+            foreach(long wrong in new[]{bytes-1,bytes+1,bytes+(1L<<52)})
+                Reject<InvalidDataException>(()=>NativeVolumes.MinimumPreparationBytes(wrong),
+                    "do not round or truncate a capacity");
+            if(NativeVolumes.DiskSizesMiB.Contains(mib))
+            {
+                foreach(int sector in new[]{512,4096})
+                {
+                    var disk=NativeDiskLayout.New(sector,bytes);
+                    Require(NativeVolumes.MinimumPreparationBytes(bytes,disk)==stage+(2L<<20),
+                        "include both GPT padding regions");
+                    Reject<InvalidDataException>(()=>NativeVolumes.MinimumPreparationBytes(
+                        mib==4?16L<<20:4L<<20,disk),"unrelated partition budget");
+                }
+            }
             Require(NativeVolumes.MinimumFreeBytes(mib)==stage+((mib==16384?64L:mib==4096?32L:mib)<<20) &&
                 NativeVolumes.MinimumFreeBytes(mib,true)==stage && NativeVolumes.MinimumFreeBytes(mib,false)==
                 NativeVolumes.MinimumFreeBytes(mib),"always include the full stage, optional seed, journal and reserve");
@@ -173,6 +220,8 @@ internal static partial class Suite
             Require(message.Status==end && message.Request?.Validate(true).NativeTarget==target &&
                 message.Request.NativeBaseSha256==r.NativeBaseSha256,"preserve native binding over actual codec");
         }
+        Reject<InvalidDataException>(()=>NativeVolumes.PreviewPreparation(target,log+".apfswork",4L<<20),
+            "worker requires the precise journal name");
         Require(!File.Exists(target) && !File.Exists(seed) && !File.Exists(log),"no file creation in request tests");
         Console.WriteLine($"PASS  {count-before} isolated writable drive and receipt checks");
     }
