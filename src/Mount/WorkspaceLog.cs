@@ -480,6 +480,7 @@ internal sealed partial class WorkspaceLog:IDisposable
         readonly WorkspaceLog owner;
         readonly int count;
         readonly long version,end;
+        readonly byte[]? imageDigest;
         byte[]? buffer;
         internal Pending(WorkspaceLog owner,WorkspaceManifest value,long expected)
         {
@@ -492,7 +493,7 @@ internal sealed partial class WorkspaceLog:IDisposable
                 end=owner.length;
                 buffer=owner.TakeSpare(count);
             }
-            value.EncodeForCommit(buffer,count);
+            imageDigest=value.EncodeForCommit(buffer,count);
         }
 
         internal void Publish(Catalog source)
@@ -502,7 +503,7 @@ internal sealed partial class WorkspaceLog:IDisposable
             {
                 if(version!=owner.generation || end!=owner.length)
                     throw new InvalidOperationException("The workspace changed before publication.");
-                owner.CommitCore(new ArraySegment<byte>(bytes,0,count),source);
+                owner.CommitCore(new ArraySegment<byte>(bytes,0,count),source,imageDigest);
             }
         }
     }
@@ -525,7 +526,7 @@ internal sealed partial class WorkspaceLog:IDisposable
         CommitCore(new ArraySegment<byte>(metadata.ToArray()),source);
     }
 
-    void CommitCore(ArraySegment<byte> nextImage,Catalog? source)
+    void CommitCore(ArraySegment<byte> nextImage,Catalog? source,byte[]? prepared=null)
     {
         lock(gate)
         {
@@ -554,13 +555,15 @@ internal sealed partial class WorkspaceLog:IDisposable
                 BinaryPrimitives.WriteInt64LittleEndian(seal.AsSpan(24),lastSeal);
                 lastDigest.CopyTo(seal,32);
                 BinaryPrimitives.WriteInt32LittleEndian(seal.AsSpan(64),payload.Length);
-                SHA256.HashData(payload,seal.AsSpan(68,32));
                 if(patch!=null)
                 {
+                    SHA256.HashData(patch,seal.AsSpan(68,32));
                     BinaryPrimitives.WriteInt64LittleEndian(seal.AsSpan(100),checkpointAt);
                     BinaryPrimitives.WriteInt32LittleEndian(seal.AsSpan(108),copy.Length);
-                    SHA256.HashData(copy,seal.AsSpan(112,32));
                 }
+                var full=seal.AsSpan(patch==null?68:112,32);
+                if(prepared==null)SHA256.HashData(copy,full);
+                else prepared.AsSpan().CopyTo(full);
                 CheckSource(source);
                 WriteSeal(seal);
                 // Once issued the seal may already be durable. Complete its

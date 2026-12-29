@@ -113,11 +113,17 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         }
     }
 
-    internal byte[] Encode()=>Encode(null,0);
-    internal void EncodeForCommit(byte[] buffer,int expected)=>Encode(buffer,expected);
+    internal byte[] Encode()=>Encode(null,0,out _);
 
-    byte[] Encode(byte[]? target,int expected)
+    internal byte[]? EncodeForCommit(byte[] buffer,int expected)
     {
+        Encode(buffer,expected,out var digest);
+        return digest;
+    }
+
+    byte[] Encode(byte[]? target,int expected,out byte[]? digest)
+    {
+        digest=null;
         if(Names==null || Contents==null)throw Invalid();
         Header(NextKey,Names.Length,Contents.Length,Limit);
         if(Names.Any(x=>x==null) || Contents.Any(x=>x==null))throw Invalid();
@@ -187,7 +193,20 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
                 ArrayPool<long>.Shared.Return(rented);
             }
         }
-        SHA256.HashData(result.AsSpan(0,bodyLength),result.AsSpan(bodyLength,32));
+        var body=result.AsSpan(0,bodyLength);
+        var trailer=result.AsSpan(bodyLength,32);
+        if(reuse && size>=65536)
+        {
+            // The manifest ends in SHA256(body). The seal covers the whole
+            // manifest, including that trailer. GetCurrentHash leaves the
+            // running hash intact, so large commits read the body just once.
+            using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            hash.AppendData(body);
+            hash.GetCurrentHash(trailer);
+            hash.AppendData(trailer);
+            digest=hash.GetHashAndReset();
+        }
+        else SHA256.HashData(body,trailer);
         return result;
     }
 

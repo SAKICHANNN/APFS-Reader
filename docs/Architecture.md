@@ -98,6 +98,10 @@ For a dense page table the encoder reuses unchanged groups of 256 entries.
 A rewrite invalidates every group it touches. A gap or a resize discards
 the cached encoding. Every commit still checks all physical ranges across
 files, hashes the entire manifest and preserves the active checkpoint.
+For prepared saves of at least 64 KiB, one incremental SHA-256 pass
+produces both checksums. The first covers the body. The second also
+covers the 32-byte trailer. A delta still carries its own checksum.
+Reopening verifies the stored bytes independently.
 
 ### Large files in a local workspace
 
