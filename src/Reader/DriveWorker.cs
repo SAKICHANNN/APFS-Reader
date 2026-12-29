@@ -213,6 +213,12 @@ public static partial class DriveController
                     if(command.Id!=status.SessionId || command.Status==null ||
                         !NativeVolumes.Valid(command.Status,false) || !SameDrive(command.Status,status))
                         throw new IOException("该挂载已变化。未执行卸载。");
+                    bool updates=save==null && WantsNativeSteps(command,status);
+                    if(updates)
+                    {
+                        using var noticeTime=new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                        await Send(control,CheckingFiles(status.SessionId),noticeTime.Token).ConfigureAwait(false);
+                    }
                     if(status.DeviceWorkspace!=null)
                     {
                         var offer=DeviceReleaseOffer(command,status);
@@ -229,7 +235,8 @@ public static partial class DriveController
                         throw new IOException("仍有文件正在读取或尚未关闭。请先结束复制并关闭这些文件，再重试卸载。");
                     }
                     detaching=true;
-                    status=await volume.FinishDetachAsync(status,save!=null || command.Text==RequestWorkspaceReceipt)
+                    if(updates)await NotifyVerifyingAsync(control,status.SessionId).ConfigureAwait(false);
+                    status=await volume.FinishDetachAsync(status,save!=null || updates || command.Text==RequestWorkspaceReceipt)
                         .ConfigureAwait(false);
                 }
                 else if(command.Kind!="query")throw new InvalidDataException("不支持此盘符管理操作。");

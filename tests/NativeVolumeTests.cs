@@ -201,6 +201,7 @@ internal static partial class Suite
             // The previous pipe reader rejects unknown properties, even nulls.
             var ordinary=s with{NativeTargetName=null,NativeContainerId=null,NativeVolumeId=null,
                 NativeXid=null,NativeGeneration=null,NativeCapacityBytes=null,NativeFreeBytes=null};
+            if(mib==4)NativeProgressTests(s,end,ordinary);
             using var old=new MemoryStream();
             Send(old,new Message("state",id,Request:r with{NativeTarget=null,NativeBaseSha256=null},Status:ordinary),
                 default).GetAwaiter().GetResult();

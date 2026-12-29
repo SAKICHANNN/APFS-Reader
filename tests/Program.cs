@@ -360,6 +360,7 @@ if(args is ["workspace-recovery"]){Suite.WorkspaceRecoveryTests("artifacts");ret
 if(args is ["native-plan"])
 {
     Suite.NativeVolumeTests("artifacts");
+    Suite.DriveInventoryTests("artifacts");
     Suite.NativePreparationTests();
     return 0;
 }

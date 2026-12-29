@@ -161,6 +161,20 @@ every name and the replacement file's bytes. A second directory of long
 Unicode names checks reported free space. This measures the supported
 directory size. It does not time 32,768 individual creates in Explorer.
 
+### Disconnecting a native image
+
+A manager can ask the worker for two short updates as it disconnects.
+The first covers the open-file check and final write. The second follows
+a successful flush and precedes the last image checks and publication.
+The request uses an existing optional field so older workers can still
+return one final response. Other drive types keep their own handshakes.
+
+The manager checks the session and the order of the updates. Neither
+update can carry a drive status or receipt, extend the deadline, or
+confirm a save. The worker completes the final checks even if it loses
+the progress channel after the flush. A successful disconnect requires
+a valid final reply from the same worker and a clean process exit.
+
 ### Hidden files and folders
 
 A local drive accepts the Windows **Hidden** attribute on files and

@@ -198,10 +198,14 @@ public static partial class DriveController
     }
 
     /// <summary>仅在同一后台进程正常退出后返回卸载状态。旧版本可能没有工作区指纹。</summary>
-    public static async Task<DriveStatus> DetachAsync(DriveStatus expected,CancellationToken cancel=default)
+    public static Task<DriveStatus> DetachAsync(DriveStatus expected,CancellationToken cancel=default)=>
+        DetachCoreAsync(expected,cancel,null);
+
+    static async Task<DriveStatus> DetachCoreAsync(DriveStatus expected,CancellationToken cancel,
+        IProgress<NativeSaveStep>? progress)
     {
         ArgumentNullException.ThrowIfNull(expected);
-        return await ContactAsync(DriveLetters.Normalize(expected.Letter),expected,cancel).ConfigureAwait(false)
+        return await ContactAsync(DriveLetters.Normalize(expected.Letter),expected,cancel,progress).ConfigureAwait(false)
             ??throw new IOException("原挂载已不在此盘符上。未卸载任何卷。");
     }
 
@@ -226,7 +230,8 @@ public static partial class DriveController
         throw new InvalidDataException("无效的保存进度回复。");
     }
 
-    static async Task<DriveStatus?> ContactAsync(char letter,DriveStatus? expected,CancellationToken cancel)
+    static async Task<DriveStatus?> ContactAsync(char letter,DriveStatus? expected,CancellationToken cancel,
+        IProgress<NativeSaveStep>? progress=null)
     {
         cancel.ThrowIfCancellationRequested();
         string name=Control(letter);
@@ -240,15 +245,11 @@ public static partial class DriveController
             using var peer=Verify(pipe,expected?.HostPid);
             timeout.Token.ThrowIfCancellationRequested();
             bool device=expected?.DeviceWorkspace!=null;
-            // A large native detach reads back the working stage and the
-            // original multiple times. Keep the short query timeout.
-            bool wide=expected is {NativeTargetName:not null} && FreshImageFile.SeedAllowance(expected.Capacity)>0;
-            using var finish=new CancellationTokenSource(TimeSpan.FromSeconds(device || wide?900:
-                expected?.NativeTargetName==null?15:120));
+            using var finish=new CancellationTokenSource(FinalWait(expected));
             var token=expected==null || device?timeout.Token:finish.Token;
-            await Send(pipe,expected==null?new("query"):DetachRequest(expected),token)
-                .ConfigureAwait(false);
-            var answer=await Receive(pipe,token).ConfigureAwait(false);
+            var command=expected==null?new Message("query"):DetachCommand(expected,progress!=null);
+            await Send(pipe,command,token).ConfigureAwait(false);
+            var answer=await ReadDetachReply(pipe,command,progress,token).ConfigureAwait(false);
             if(device && answer.Kind!="error")
             {
                 var confirm=AcceptDeviceRelease(expected!,answer);
