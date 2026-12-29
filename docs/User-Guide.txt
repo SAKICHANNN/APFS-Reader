@@ -108,6 +108,13 @@ can refuse a workspace with more than 4 GiB of pages for one file. Keep
 the app version you used for editing. The source can contain larger files.
 New APFS images have their own, usually smaller limits.
 
+On an editable drive, Windows shows an estimate for new local file data.
+Space on the original Mac disk is separate. The estimate accounts for
+journal overhead and the page table. Repeated saves, many small files
+or other apps using the same local drive can reduce the amount that fits.
+The home screen shows the estimate beside the changes filename. Press F5
+to update it. Keep the original and the changes file together.
+
 A supported physical-device workspace also uses a matching partition index
 (.apfsidx) and a device receipt (.apfsdevice). This can require multiple
 full reads. Avoid it on an unstable disk. If an identity or digest changes,

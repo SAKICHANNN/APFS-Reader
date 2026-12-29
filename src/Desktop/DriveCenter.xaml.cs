@@ -47,8 +47,9 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     public string SaveAction=>DriveText.SaveOnDisconnect(Letter);
     string NativeState=>Status.NativeGeneration==Status.WorkspaceGeneration?
         DriveText.VerifiedCommit(Status.NativeGeneration):DriveText.PendingChanges;
+    string LocalRoom=>Status.WorkspaceFreeBytes is long n?DriveText.EditSpace(Display.Size(n)):"";
     public string LocalState=>Status.ReadOnly?"":home?(Native?DriveText.SaveTo(DriveCenter.Label(Status.NativeTargetName!)):
-        DriveText.KeepLocal(DriveCenter.Label(Status.WorkspaceName??""))):Native?
+        LocalRoom+DriveText.KeepLocal(DriveCenter.Label(Status.WorkspaceName??""))):Native?
         DriveText.FinalizeFile(NativeState,DriveCenter.Label(Status.NativeTargetName!)):
         $"{DriveCenter.Label(Status.WorkspaceName??"")}   ·   "+
         DriveText.LocalCommit(Status.WorkspaceGeneration,Display.Size(Status.WorkspaceBytes));

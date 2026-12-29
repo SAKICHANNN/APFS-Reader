@@ -69,6 +69,15 @@ different pages can reach that limit with much less data. The workspace
 also needs local disk space for every revision and a shared 16 MiB metadata
 budget. A full file table costs 13 MiB before the file header and names.
 
+Windows and the drive manager estimate space for new sequential writes.
+Each complete 64 KiB page costs 17 journal records of 4 KiB each. Partial
+pages count only whole Windows allocation units. Ordinary workspaces also
+reserve metadata for new files and pending removals. Projected images use
+their own admission quota. A space query during publication rechecks live
+backing space without waiting for the journal scan. Actual writes check
+their exact cost separately, so a zero estimate still allows operations
+such as truncating an existing file when the commit fits.
+
 The manifest keeps the original `APFSMAN1` encoding through 65,536 pages
 per file. A larger per-file table requires `APFSMAN2`. The record widths,
 digest coverage and total metadata budget stay the same. Earlier readers

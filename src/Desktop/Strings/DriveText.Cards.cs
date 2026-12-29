@@ -69,6 +69,8 @@ public static partial class DriveText
             "Changes will be saved on the next flush or disconnect" :
             "有新改动，下次刷新文件或卸载时写入";
     internal static string SaveTo(object? value0) => UiLanguage.English ? $"Save to {value0}" : $"将保存为 {value0}";
+    internal static string EditSpace(string available) => UiLanguage.English ?
+        $"About {available} available for edits   ·   " : $"本机改动预计可用 {available}   ·   ";
     internal static string KeepLocal(object? value0) =>
         UiLanguage.English ?
             $"Keep the original and the local file {value0}" :
@@ -141,8 +143,8 @@ public static partial class DriveText
             $"挂载会话  {value0:D}";
     internal static string WorkspaceBytes(object? value0,object? value1) =>
         UiLanguage.English ?
-            $"\nWritten by apps {value0}    Workspace free space {value1}    " :
-            $"\n应用写入 {value0}    工作区可用 {value1}    ";
+            $"\nWritten by apps {value0}    Estimated space for edits {value1}    " :
+            $"\n应用写入 {value0}    工作区预计可用 {value1}    ";
     internal static string ImageReadOnly => UiLanguage.English ? "Source image is read-only" : "原始镜像保持只读";
     internal static string PartitionReadOnly =>
         UiLanguage.English ?

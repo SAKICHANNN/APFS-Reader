@@ -94,7 +94,7 @@ internal sealed partial class WorkspaceFileSystem
             // Only the quota is frozen. Other applications can consume
             // backing space while this stage is being written. Read the
             // live allowance from the original, still pinned volume handle.
-            long room=tree.FreeBytes;
+            long room=WorkspaceTree.JournalPayload(tree.FreeBytes);
             Vol current=default;
             current.TotalSize=(ulong)view.Capacity;
             current.FreeSize=(ulong)Math.Min(room,view.Remaining);
@@ -107,7 +107,7 @@ internal sealed partial class WorkspaceFileSystem
         try
         {
             if(Stopped)return STATUS_DEVICE_NOT_CONNECTED;
-            long free=tree.FreeBytes;
+            long free=tree.ReportedFreeBytes;
             if(tree.AdmissionSpace is {} quota)
             {
                 info.TotalSize=(ulong)quota.CapacityBytes;

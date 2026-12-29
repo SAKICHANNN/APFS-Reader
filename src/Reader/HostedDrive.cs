@@ -51,7 +51,7 @@ internal sealed class HostedDrive
             DriveStatus? status=null;
             workspace.ReadState(()=>
             {
-                var now=initial!.SampleWorkspace(workspace.Counters,log!,workspace.Tree.FreeBytes);
+                var now=initial!.SampleWorkspace(workspace.Counters,log!,workspace.Tree.ReportedFreeBytes);
                 status=native==null?now:NativeVolumes.Describe(now,native,workspace.Tree,false);
             },query);
             return status!;
@@ -321,7 +321,7 @@ internal sealed class HostedDrive
                         pin==null || !log.Owns(pin.Stream))
                         throw new IOException("工作区关闭时来源或日志状态异常，无法确认最终状态。");
                     var beforeDrain=status;
-                    status=status.SampleWorkspace(ended.Counters,log,ended.Tree.FreeBytes,receipt || native!=null || deviceJournal!=null);
+                    status=status.SampleWorkspace(ended.Counters,log,ended.Tree.ReportedFreeBytes,receipt || native!=null || deviceJournal!=null);
                     if(deviceJournal!=null)
                     {
                         if(!receipt || native!=null || initial==null || !DriveController.SameDrive(initial,beforeDrain))

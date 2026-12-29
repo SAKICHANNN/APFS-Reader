@@ -42,7 +42,7 @@ internal sealed partial class WorkspaceTree
     internal long Generation=>log.Generation;
     // The final allocation unit must still be available when the manifest
     // is sealed. Count it only for publication, never as writable file data.
-    long CommitRoom=>Math.Max(0,available()-Reserve-18*1024*1024);
+    long CommitRoom=>Math.Max(0,Math.Max(0,available())-Reserve-18*1024*1024);
     internal long FreeBytes=>Math.Max(0,CommitRoom-4096);
     IWorkspaceAdmission? admission;
     internal (long CapacityBytes,long RemainingBytes)? AdmissionSpace {get;private set;}

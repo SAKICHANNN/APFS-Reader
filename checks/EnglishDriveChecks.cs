@@ -105,6 +105,13 @@ internal static partial class Program
             Click(win.ChangeView);
             win.Scroll.ScrollToBottom();
             await CenterSnap(win,"home-en-cards");
+            var editing=status with{ReadOnly=false,WorkspaceName="Photos.apfswork",WorkspaceFreeBytes=1_000_000_000};
+            win.ShowInventory([editing],[]);
+            var local=win.Cards.Items.Cast<DriveCard>().Single();
+            Need(local.LocalState.Contains("About 1 GB available for edits") &&
+                local.LocalState.Contains("Photos.apfswork") && card.LocalState=="","separate edit and disk capacity");
+            win.Scroll.ScrollToBottom();
+            await CenterSnap(win,"home-en-local-space");
         }
         finally{win.Close();}
         Console.WriteLine("PASS  localized manager and volume choices with inert disks and no drive operations");

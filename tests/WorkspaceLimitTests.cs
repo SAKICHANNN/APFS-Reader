@@ -163,6 +163,7 @@ internal static partial class Suite
 
             CrossLegacyLimit(dir,source);
             RowChecks(dir,source);
+            ReportedSpace(dir,source);
 
             using(var file=new MemoryLog(Path.Combine(dir,"pages")))
             using(var log=new WorkspaceLog(file,Pin,true))
@@ -215,6 +216,8 @@ internal static partial class Suite
                 Require(log.MetadataSize==Limit && !tree.CanStoreBasic(empty) && tree.CanStoreBasic(b),
                     "exact fit, source record charged only once");
                 var probe=new WorkspaceFileSystem(tree,42,new MountCounters(),msg=>throw new Exception(msg));
+                Require(probe.GetVolumeInfo(out var exhausted)==0 && exhausted.FreeSize==0 &&
+                    tree.FreeBytes>0,"full metadata reports no space despite a healthy backing drive");
                 Require(probe.Open(empty.Path,0,3,out _,out _,out _,out _)==STATUS_DISK_FULL,
                     "refuse writes that cannot store implicit cleanup attributes");
                 Require(probe.Open(empty.Path,0,1,out var n,out var d,out _,out _)==0,
