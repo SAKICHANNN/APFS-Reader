@@ -88,7 +88,7 @@ internal static partial class Program
                 var drive=wrongVolume?active with{VolumeId=Guid.NewGuid()}:active;
                 inventory.Add(drive);
                 return connects==3?resumed.Task:Task.FromResult(drive);
-            },(file,expected,letter,_,updates)=>
+            },(file,expected,step,letter,_,updates)=>
             {
                 previewProgress=updates;
                 views++;
@@ -99,6 +99,8 @@ internal static partial class Program
                     WorkspaceBytes=0,WorkspaceGeneration=0,WorkspaceName=null,WorkspaceSha256=null,WorkspaceFreeBytes=null,
                     SourceName=Path.GetFileName(file),SourceKind=verified?"local-preview-checked":"local-preview-inspect",
                     Capacity=16<<20,Warning=verified?"":LocalDriveText.PreviewRisk};
+                if(step is long prior && verified)view=view with{LocalPreviewGeneration=prior,
+                    SourceKind="local-preview-earlier",Warning=HistoryText.Version(prior)};
                 inventory.Add(view);
                 return Task.FromResult(view);
             }),
@@ -145,6 +147,14 @@ internal static partial class Program
                             !dialog.Confirm.IsChecked!.Value && !dialog.Apply.IsEnabled,"explicit entry from picker");
                         if(action==0){dialog.Close();return;}
                         if(action==1){Click(dialog.Fixed);return;}
+                        if(action==6)
+                        {
+                            Need(dialog.EarlierVersions.IsEnabled,"saved check enables history");
+                            Click(dialog.EarlierVersions);
+                            Need(dialog.HistorySource?.Expected==final && dialog.ViewSource==null && dialog.Plan==null &&
+                                dialog.CopySource==null && !dialog.FixedImage,"only history selected");
+                            return;
+                        }
                         if(action is 4 or 5)
                         {
                             Need(dialog.ViewOnly.IsEnabled,"preview needs no editing consent");
@@ -279,6 +289,27 @@ internal static partial class Program
                 "unverified inspection warns and cannot mint a check");
             await window.ViewLocal(inspect with{Expected=final});
             Need(views==4 && opened.Count==6 && connects==4 && scans==0,"no upgrade by name or physical discovery");
+            inventory.Clear();
+            var picker=new LocalDriveDialog(true,window.LocalCheck,path,starter:true){Owner=window};
+            Need(Pick(picker,6)==true && picker.HistorySource==pair,"the matching pair enters history");
+            var earlier=window.LocalHistory(pair);
+            Need(earlier?.Owner==window && earlier.LocalStep==null &&
+                window.LocalHistory(pair with{Expected=null})==null && window.LocalHistory(pair with{Expected=header})==null,
+                "history requires the exact local inputs");
+            earlier!.Close();
+            await window.ViewLocal(pair with{Expected=null},1);
+            await window.ViewLocal(pair,0);
+            Need(views==4 && opened.Count==6,"never open an unchecked earlier view");
+            await window.ViewLocal(pair,1);
+            var prior=inventory.Single();
+            Need(views==5 && opened.Count==7 && prior.LocalPreviewGeneration==1 &&
+                new DriveCard(prior,true).Details.Contains(HistoryText.Version(1)) &&
+                window.Notice.Text.Contains(HistoryText.Version(1)),"selected step appears on the card and on reveal");
+            await window.ViewLocal(pair,2);
+            await window.ViewLocal(pair);
+            Need(views==5 && opened.Count==7,"another step and the latest drive cannot reuse this one");
+            await window.ViewLocal(pair,1);
+            Need(views==5 && opened.Count==8 && connects==4 && scans==0,"same selection opens Explorer once per click");
         }
         finally
         {

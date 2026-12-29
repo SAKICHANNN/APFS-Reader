@@ -76,6 +76,11 @@
             <Button x:Name="ViewOnly" Style="{StaticResource Flat}" Click="ViewClick" MinHeight="35"
                     Content="{x:Static word:LocalDriveText.ViewOnly}" Foreground="{DynamicResource Accent}"
                     Margin="0,0,10,4" Padding="3,4" AutomationProperties.AutomationId="ViewDisconnectedDrive"/>
+            <Button x:Name="EarlierVersions" Style="{StaticResource Flat}" Click="HistoryClick" MinHeight="35"
+                    Content="{x:Static word:HistoryText.Title}" Foreground="{DynamicResource Accent}"
+                    ToolTip="{x:Static word:HistoryText.LocalHint}" ToolTipService.ShowOnDisabled="True"
+                    AutomationProperties.HelpText="{x:Static word:HistoryText.LocalHint}"
+                    Margin="0,0,10,4" Padding="3,4" AutomationProperties.AutomationId="ViewEarlierVersions"/>
             <Button x:Name="CopyImage" Style="{StaticResource Flat}" Click="CopyClick" MinHeight="35"
                     Foreground="{DynamicResource Accent}" Margin="0,0,0,4" Padding="3,4"
                     AutomationProperties.AutomationId="CopyDisconnectedDrive"/>

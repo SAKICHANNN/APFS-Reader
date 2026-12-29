@@ -35,7 +35,9 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     string LocalSpace=>Status.LocalCapacityBytes is long capacity?
         DriveText.FreeOf(DriveSpace.Format(Status.WorkspaceFreeBytes??0),DriveSpace.Format(capacity)):
         DriveText.FreeSpace(DriveSpace.Format(Status.WorkspaceFreeBytes??0));
-    public string Details=>Status.LocalPreviewChecked is bool verified?
+    public string Details=>Status.LocalPreviewGeneration is long step?
+        HistoryText.Version(step)+"  ·  "+DriveCenter.Label(Status.SourceName):
+        Status.LocalPreviewChecked is bool verified?
         (verified?LocalDriveText.PreviewChecked:LocalDriveText.PreviewInspect)+"  ·  "+DriveCenter.Label(Status.SourceName):
         Status.LocalDrive?
         LocalSpace+

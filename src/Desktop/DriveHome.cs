@@ -316,6 +316,7 @@ public partial class DriveCenter
         HomeOps.Reveal(current.Root);
         string hint=DriveCard.ReviewHint(current);
         if(hint=="" && current.LocalPreviewChecked==false)hint=LocalDriveText.PreviewRisk;
+        if(hint=="" && current.LocalPreviewGeneration is long step)hint=HistoryText.Version(step);
         bool autoSave=current.LocalDrive && localSessions.TryGetValue(current.SessionId,out var owned) &&
             owned.Remember && DriveController.SameConnection(owned.Start,current);
         Say(DriveText.AskedExplorer(current.Letter)+

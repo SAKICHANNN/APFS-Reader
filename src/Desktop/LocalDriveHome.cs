@@ -9,12 +9,14 @@ namespace Apfs.Desktop;
 internal sealed record LocalDriveOperations(
     Func<string,string,CancellationToken,Task<CreatedLocalDrive>> Create,
     Func<DriveRequest,string,CancellationToken,IProgress<string>,Task<DriveStatus>> Connect,
-    Func<string,string?,char,CancellationToken,IProgress<string>,Task<DriveStatus>> View)
+    Func<string,string?,long?,char,CancellationToken,IProgress<string>,Task<DriveStatus>> View)
 {
     internal static LocalDriveOperations Local {get;}=new(
         (workspace,label,cancel)=>Task.Run(()=>LocalDrives.Create(workspace,label,cancel),cancel),
         (request,digest,cancel,updates)=>Task.Run(()=>DriveController.ReopenImageWorkspaceAsync(request,digest,cancel,updates),cancel),
-        (workspace,digest,letter,cancel,updates)=>Task.Run(()=>DriveController.PreviewLocalAsync(workspace,digest,letter,cancel,updates),cancel));
+        (workspace,digest,step,letter,cancel,updates)=>Task.Run(()=>step is {} selected?
+            DriveController.PreviewEarlierLocalAsync(workspace,digest!,selected,letter,cancel,updates):
+            DriveController.PreviewLocalAsync(workspace,digest,letter,cancel,updates),cancel));
 }
 
 public partial class DriveCenter
@@ -49,6 +51,8 @@ public partial class DriveCenter
             bool? accepted=choose==null?dialog.ShowDialog():choose(dialog);
             if(accepted!=true || !Everyday || running!=null || closing || pendingRecovery!=null)
                 return Task.CompletedTask;
+            if(dialog.HistorySource is {} prior && prior.Workspace==(pair??path) && !dialog.FixedImage &&
+                dialog.Plan==null && dialog.ViewSource==null && dialog.CopySource==null)return EarlierLocal(prior);
             if(dialog.ViewSource is {} view && view.Workspace==(pair??path) && !dialog.FixedImage &&
                 dialog.Plan==null && dialog.CopySource==null)return ViewLocal(view);
             if(dialog.CopySource is {} copy && copy.Workspace==(pair??path) && !dialog.FixedImage && dialog.Plan==null)
@@ -95,7 +99,8 @@ public partial class DriveCenter
         var dialog=LocalDialog(true);
         if(dialog.ShowDialog()!=true)return true;
         if(dialog.FixedImage)return false;
-        if(dialog.ViewSource is {} view)await ViewLocal(view);
+        if(dialog.HistorySource is {} prior)await EarlierLocal(prior);
+        else if(dialog.ViewSource is {} view)await ViewLocal(view);
         else if(dialog.CopySource is {} copy)await CopyFromLocal(copy);
         else if(dialog.Plan is {} plan)await StartLocal(plan);
         return true;

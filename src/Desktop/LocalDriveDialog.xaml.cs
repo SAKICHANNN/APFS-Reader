@@ -26,6 +26,7 @@ public partial class LocalDriveDialog:Window
     internal ComputerCheckOperations CheckOps {get;init;}=ComputerCheckOperations.Local;
     bool initialized,closed,invalidCheck,fromComputer;
     internal ImageInputs? ViewSource {get;private set;}
+    internal ImageInputs? HistorySource {get;private set;}
     internal ImageInputs? CopySource {get;private set;}
     long revision;
     string? selectedCheck,checkName;
@@ -112,10 +113,10 @@ public partial class LocalDriveDialog:Window
         }
         Resources["Sheet"]=high?SystemColors.WindowBrush:Brushes.White;
         Resources["IconTile"]=high?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(227,237,255));
-        foreach(var c in new Control[]{FullPath,LabelInput,Pick,SpaceButton,MeasureFiles,ResetBatch,UseComputer,PickCheck,ViewOnly,CopyImage,Fixed,Confirm,KeepHere,Apply,Back})
+        foreach(var c in new Control[]{FullPath,LabelInput,Pick,SpaceButton,MeasureFiles,ResetBatch,UseComputer,PickCheck,ViewOnly,EarlierVersions,CopyImage,Fixed,Confirm,KeepHere,Apply,Back})
         {
             if(high)c.Style=new Style(c.GetType());
-            else if(c==Apply || c==Fixed || c==SpaceButton || c==MeasureFiles || c==ResetBatch || c==CopyImage || c==ViewOnly)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
+            else if(c==Apply || c==Fixed || c==SpaceButton || c==MeasureFiles || c==ResetBatch || c==CopyImage || c==EarlierVersions || c==ViewOnly)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
             else c.ClearValue(StyleProperty);
         }
     }
@@ -193,6 +194,13 @@ public partial class LocalDriveDialog:Window
         DialogResult=true;
     }
 
+    void HistoryClick(object sender,RoutedEventArgs e)
+    {
+        if(CopySelection() is not {Expected:not null} source)return;
+        HistorySource=source;
+        DialogResult=true;
+    }
+
     void CopyClick(object sender,RoutedEventArgs e)
     {
         if(CopySelection() is not {} source)return;
@@ -216,6 +224,7 @@ public partial class LocalDriveDialog:Window
         KeepHere.IsEnabled=starter!=null && !invalidCheck && (!resume || known(FullPath.Text)!=null || selectedCheck!=null);
         var copy=CopySelection();
         ViewOnly.IsEnabled=CopyImage.IsEnabled=copy!=null;
+        EarlierVersions.IsEnabled=copy?.Expected!=null;
         CopyImage.Content=copy?.Expected!=null?LocalDriveText.CopyChecked:LocalDriveText.CopyReview;
         CheckHint.Text=resume && starter!=null && known(FullPath.Text)!=null?LocalDriveText.Known:
             fromComputer?LocalDriveText.FromComputer:checkName==null?LocalDriveText.CheckHint:LocalDriveText.CheckSelected(checkName);

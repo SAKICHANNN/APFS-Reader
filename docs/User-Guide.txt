@@ -325,6 +325,15 @@ local changes twice. The percentage starts again for the second pass.
 Both inputs stay locked until you disconnect the preview. You
 can copy files out, but cannot change them or create a new check this way.
 
+To get a file back after a change or deletion, close the local drive.
+Choose Resume drive, select the workspace and use your latest saved
+check. Choose Earlier versions (早期版本), then Older or Newer. Check
+the example filenames and sizes. Choose Open read-only (只读打开)
+to see that step in File Explorer. Copy the file to another drive,
+check that it opens and disconnect the preview before resuming edits.
+A single save can span several steps. Try an older step if the first
+copy is incomplete. Your current version stays in place.
+
 If the check is lost, choose Save a copy for a separate image. An earlier version can
 look complete. Keep the two input files and compare the new image with an
 independent backup. The app creates no new check and leaves the workspace

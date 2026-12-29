@@ -195,6 +195,62 @@ internal static partial class Program
         await SparseImageDialogs(work,image,copy,Hash(Read(copy)));
         await WorkspaceCheckDialogs(work,image,source,one,workSha,step);
         Originals();
-        Console.WriteLine("PASS earlier versions, review, selection, cancellation and separate verified save");
+        // Same canonical starter and journal, with the file names that
+        // identify a local drive. This route may only return a step to view.
+        string local=Path.Combine(work,"Past.apfswork"),starter=LocalDrives.StarterPath(local);
+        File.Copy(image,starter);
+        File.Copy(source,local);
+        string spare=Path.Combine(work,"NoCopy.apfswork");
+        var files=Directory.GetFiles(work).Order().ToArray();
+        var localRequest=LocalDrives.Connection(local);
+        foreach(string lang in new[]{"en","zh"})
+        {
+            UiLanguage.Start(["--lang",lang],CultureInfo.CurrentUICulture);
+            bool matches=true;
+            var localInput=new ImageInputs(starter,local,workSha,ClosedLocal:true);
+            HistoryDialog Select()=>new(localRequest,localInput,()=>matches);
+            var stale=Select();
+            try
+            {
+                await stale.Preview(3);
+                matches=false;
+                Click(stale.Save);
+                Need(stale.LocalStep==null && !stale.Save.IsEnabled && stale.Notice.Text==HistoryText.Changed,
+                    "changed check cannot open a prior step");
+            }
+            finally{stale.Close();}
+            matches=true;
+            var back=Select();
+            await back.Preview();
+            Click(back.Back);
+            Need(back.LocalStep==null && back.Result==null,"cancel does not open Explorer");
+            var prior=Select();
+            await prior.Preview();
+            Need(prior.Selection?.Generation==5 && prior.Save.IsEnabled &&
+                prior.Save.Content.ToString()==HistoryText.OpenReadOnly && prior.Cost.Text==HistoryText.InExplorer &&
+                prior.Notice.Text==HistoryText.LocalCopy,"read-only history action instead of publication");
+            await prior.SaveTo(spare);
+            Need(!File.Exists(spare) && prior.Result==null && prior.LocalStep==null,"cannot save a partial pair");
+            await prior.Preview(3);
+            Need(prior.Details.Text.Contains("Spring.bin") && prior.Rows.Items.Count==1,"earlier name shown");
+            await Render(prior,"local-"+lang,608,512);
+            prior.Contrast(true);
+            await Render(prior,"local-small-"+lang,450,367);
+            Click(prior.Save);
+            Need(prior.LocalStep==3 && prior.Result==null,"only the reviewed step was selected");
+            using var session=LocalDrives.OpenEarlierReadOnly(local,workSha,prior.LocalStep!.Value);
+            var tree=session.Read(session.Inspect(session.Layout.Single()).Selection.Volumes.Single());
+            var entry=tree.Root.Children.Single().Children.Single();
+            var expected=new byte[75009];
+            new Random(73).NextBytes(expected);
+            byte[] actual=new byte[expected.Length];
+            tree.Read(entry,0,actual);
+            Need(session.LocalPreviewGeneration==3 && entry.Name=="Spring.bin" && actual.SequenceEqual(expected),
+                "selected step is the readable file before the rename and deletion");
+        }
+        Need(files.SequenceEqual(Directory.GetFiles(work).Order()) &&
+            Hash(Read(starter))==imageSha && Hash(Read(local))==workSha,"no writes or generated check during previews");
+        Originals();
+        Console.WriteLine("PASS earlier versions, local read-only selection, cancellation and separate verified save");
     }
 }

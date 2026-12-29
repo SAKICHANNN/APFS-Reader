@@ -6,6 +6,15 @@ public static class HistoryText
     public static string Title=>Pick("Earlier versions","早期版本");
     public static string Hint=>Pick("Find earlier edits in a closed workspace. The original stays in place.",
         "查看已关闭工作区的早期版本，原文件保持不变。");
+    public static string LocalHint=>Pick("Choose the latest saved check to browse earlier versions.",
+        "选择最近保存的核对记录后，即可浏览早期版本。");
+    public static string OpenReadOnly=>Pick("Open read-only","只读打开");
+    public static string InExplorer=>Pick("Opens in File Explorer","将在资源管理器中打开");
+    public static string CheckFiles=>Pick("An app can save a document in several steps. Check the file before using it.",
+        "一次保存可能包含多个步骤。使用文件前，请先检查内容是否完整。");
+    public static string LocalCopy=>Pick("Copy the files you need to another folder. The current drive stays unchanged.",
+        "将需要的文件复制到其他位置。当前版本保持不变。");
+    public static string Version(long step)=>Pick($"Earlier version · Step {step:N0}",$"早期版本 · 第 {step:N0} 步");
     public static string Earlier=>Pick("Older","更早");
     public static string Later=>Pick("Newer","较新");
     public static string Jump=>Pick("Go to a step","跳到指定步骤");

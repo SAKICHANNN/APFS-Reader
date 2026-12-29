@@ -25,6 +25,7 @@ public partial class HistoryDialog:Window
     CancellationTokenSource? running;
     internal WorkspaceVersion? Selection {get;private set;}
     internal string? Result {get;private set;}
+    internal long? LocalStep {get;private set;}
     internal bool Working=>running!=null;
 
     internal HistoryDialog(DriveRequest source,ImageInputs inputs,Func<bool> matches)
@@ -36,8 +37,17 @@ public partial class HistoryDialog:Window
             source.Images is not [var image] || inputs.Live!=null ||
             !inputs.Image.Equals(image,StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException(HistoryText.Failed);
+        if(inputs.ClosedLocal!=source.LocalDrive || inputs.ClosedLocal && (inputs.Expected==null ||
+            source.Workspace!=inputs.Workspace || source.Letter!=null ||
+            LocalDrives.StarterPath(inputs.Workspace)!=image))
+            throw new ArgumentException(HistoryText.Failed);
         digest=inputs.Expected;
         InitializeComponent();
+        if(inputs.ClosedLocal)
+        {
+            Save.Content=HistoryText.OpenReadOnly;
+            System.Windows.Automation.AutomationProperties.SetAutomationId(Save,"OpenEarlierReadOnly");
+        }
         var work=SystemParameters.WorkArea;
         Width=Math.Clamp(work.Width-40,MinWidth,Width);
         Height=Math.Clamp(work.Height-60,MinHeight,Height);
@@ -81,7 +91,7 @@ public partial class HistoryDialog:Window
         Selection=version;
         Boundary.Text=saved?HistoryText.Saved:HistoryText.EarlierTitle(version.CurrentGeneration-version.Generation);
         Location.Text=HistoryText.Range(version.Generation,version.CurrentGeneration);
-        Cost.Text=HistoryText.Saving(Display.Size(version.TargetBytes));
+        Cost.Text=inputs.ClosedLocal?HistoryText.InExplorer:HistoryText.Saving(Display.Size(version.TargetBytes));
         var changes=version.Changes!;
         Highlights.Text=HistoryText.Examples(changes.Count);
         var paths=new List<string>
@@ -115,8 +125,8 @@ public partial class HistoryDialog:Window
         Paging.Visibility=Jump.Visibility=version.CurrentGeneration>2 && !saved?Visibility.Visible:Visibility.Collapsed;
         SavedPath.Visibility=saved?Visibility.Visible:Visibility.Collapsed;
         SavedPath.Text=Result==null?"":Label(Result);
-        Advice.Text=saved?HistoryText.UseCopy:HistoryText.AboutSteps;
-        Notice.Text=HistoryText.Keep;
+        Advice.Text=inputs.ClosedLocal?HistoryText.CheckFiles:saved?HistoryText.UseCopy:HistoryText.AboutSteps;
+        Notice.Text=inputs.ClosedLocal?HistoryText.LocalCopy:HistoryText.Keep;
         Notice.Visibility=saved?Visibility.Collapsed:Visibility.Visible;
         if(saved)Save.Visibility=Visibility.Collapsed;
     }
@@ -169,7 +179,18 @@ public partial class HistoryDialog:Window
 
     async void PickName(object sender,RoutedEventArgs e)
     {
-        if(!Save.IsEnabled || running!=null || Selection is not {} version || Result!=null)return;
+        if(!Save.IsEnabled || closed || running!=null || Selection is not {} version || Result!=null)return;
+        if(inputs.ClosedLocal)
+        {
+            if(!matches() || !version.SourceSha256.Equals(inputs.Expected,StringComparison.OrdinalIgnoreCase))
+            {
+                Failure(HistoryText.Changed,retry:false);
+                return;
+            }
+            LocalStep=version.Generation;
+            Close();
+            return;
+        }
         try
         {
             var picker=new SaveFileDialog
@@ -187,7 +208,7 @@ public partial class HistoryDialog:Window
     internal Task SaveTo(string destination)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
-        if(!Save.IsEnabled || Selection==null)return Task.CompletedTask;
+        if(inputs.ClosedLocal || !Save.IsEnabled || Selection==null)return Task.CompletedTask;
         return Run(Selection.Generation,destination);
     }
 
@@ -239,7 +260,9 @@ public partial class HistoryDialog:Window
         });
         try
         {
-            var result=await Task.Run(()=>destination==null?
+            var result=await Task.Run(()=>inputs.ClosedLocal?
+                WorkspaceHistory.PreviewLocal(inputs.Workspace,inputs.Expected!,generation,owner.Token,progress):
+                destination==null?
                 WorkspaceHistory.Preview(source,inputs.Workspace,generation,owner.Token,progress):
                 WorkspaceHistory.SaveAs(source,inputs.Workspace,destination,reviewed!,owner.Token,progress),
                 owner.Token);
