@@ -31,11 +31,11 @@ internal sealed class Options
             "workspace-check"=>"workspace workspace-digest",
             "workspace-compact"=>"workspace to",
             "workspace-recover"=>"workspace to preview expected-workspace",
-            "create-image"=>"to size-mib label",
+            "create-image"=>"to size-mib label sparse",
             "new-drive"=>"to size-mib label drive disk-image sector-size",
             "resume-drive"=>"image expected to drive disk-image",
             "continue-drive"=>"image expected to drive history-key",
-            "save-image"=>"image workspace to size-mib expected-workspace",
+            "save-image"=>"image workspace to size-mib expected-workspace sparse",
             "space"=>"within-budget",
             "inspect"=>"snapshots",
             "image-check"=>"image demo expected logical",
@@ -86,7 +86,7 @@ internal sealed class Options
                 throw new ArgumentException("未知或不适用的选项 "+arg);
             var key=arg[2..];
             string value="1";
-            if(key is not ("json" or "quiet" or "disk-image" or "recursive" or "snapshots" or "demo" or "attributes" or "allow-partial" or
+            if(key is not ("json" or "quiet" or "disk-image" or "sparse" or "recursive" or "snapshots" or "demo" or "attributes" or "allow-partial" or
                 "workspace-digest" or "preview" or "repeat" or "read" or "all-copies" or "check-space" or "within-budget" or "from-volume" or "resource-streams"))
             {
                 if(++i>=args.Length || args[i].StartsWith("--",StringComparison.Ordinal) || string.IsNullOrWhiteSpace(args[i]))

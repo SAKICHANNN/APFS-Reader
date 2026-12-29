@@ -93,6 +93,11 @@ def invalid(folder):
     for value in ("", "A"*207, "A"*209, *("A"*207+c for c in "=+/ .Ａ")):
         yield keep + ["--history-key", value]
     yield save + ["--expected-workspace", "a"*64, "--expected-workspace", "b"*64]
+    for command in (native, resume, keep, detach):
+        yield command + ["--sparse"]
+    for command in (create, save):
+        yield command + ["--sparse", "--sparse"]
+        yield command + ["--sparse", "yes"]
     yield save + ["--label", "APFS"]
     yield create + ["--expected-workspace", "a"*64]
     yield create + ["--workspace", work]

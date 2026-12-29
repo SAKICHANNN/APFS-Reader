@@ -181,6 +181,25 @@ version and the saved receipt until you have reopened and checked the new one.
 The image writer supports a limited set of layouts and operations. Verify
 interoperability independently before you depend on an image in another OS.
 
+Store a flat image with less space on NTFS
+------------------------------------------
+
+Use --sparse with create-image or save-image. Choose a new filename on a
+fixed local NTFS drive in a folder without compression or encryption. The
+following example creates a blank 4 GiB image in the current folder.
+
+  .\apfs.exe create-image --to "$PWD\Studio.apfs" --size-mib 4096 --sparse
+
+To export a supported image and its closed workspace, run .\apfs.exe help
+save-image --lang en. Supply the saved workspace SHA-256 when available.
+Keep both inputs. This option does not disconnect a live drive.
+
+The file still has the full size in Windows. Size on disk may be much
+smaller. The program checks every byte and needs room for all live file
+data, directory records and a safety margin. A copy, sync or restore may
+use the entire image size. This is a flat .apfs file, separate from
+Apple's sparse image and sparse bundle formats.
+
 Find a file later
 -----------------
 

@@ -36,14 +36,27 @@ internal static partial class Program
         string destination=opt.Get("to")!;
         int? size=(int?)opt.Number("size-mib");
         var progress=ImageProgress();
-        var result=opt.Command=="create-image"
-            ?NativeImages.Create(destination,size!.Value,opt.Get("label")??"APFS",Token,progress)
-            :NativeImages.Save(opt.Get("image")!,opt.Get("workspace")!,destination,size,
-                opt.Get("expected-workspace"),Token,progress);
-        Emit(new {type=opt.Command,result},
+        bool sparse=opt.Has("sparse");
+        ImageResult result;
+        if(opt.Command=="create-image")
+        {
+            string label=opt.Get("label")??"APFS";
+            result=sparse?NativeImages.CreateSparse(destination,size!.Value,label,Token,progress):
+                NativeImages.Create(destination,size!.Value,label,Token,progress);
+        }
+        else
+        {
+            string image=opt.Get("image")!,workspace=opt.Get("workspace")!;
+            string? expected=opt.Get("expected-workspace");
+            result=sparse?NativeImages.SaveSparse(image,workspace,destination,size,expected,Token,progress):
+                NativeImages.Save(image,workspace,destination,size,expected,Token,progress);
+        }
+        Emit(sparse?new {type=opt.Command,result,sparse}:new {type=opt.Command,result},
             $"已新建 APFS 镜像 {result.Path}  卷标 {result.Label}  {result.Bytes:N0} 字节，"+
             $"普通文件 {result.Files:N0} 个，文件夹 {result.Folders:N0} 个。");
         ImageSummary(result);
+        if(sparse && !opt.Json)
+            Console.WriteLine("已采用 NTFS 稀疏存储。复制到其他位置时可能需要整个镜像的容量。");
         return 0;
     }
 

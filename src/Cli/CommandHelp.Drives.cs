@@ -163,14 +163,18 @@ internal static partial class CommandHelp
                 不创建文件。执行时可用 --expected-workspace 核对含尾部的原件 SHA-256。副本保留历史，可能缺少最后的编辑。
                 """),
             new("create-image",
-                "apfs create-image --to NEW.apfs --size-mib N [--label NAME] [--json] [--quiet]",
+                "apfs create-image --to NEW.apfs --size-mib N [--label NAME] [--sparse] [--json] [--quiet]",
                 english?$"""
                 Create a blank single-volume image at a new absolute local .apfs path.
                 The default label is APFS. Supported sizes in MiB are {Sizes}.
+                --sparse saves space on NTFS. Use an uncompressed, unencrypted folder.
+                All bytes are checked. A copy can expand to the full size.
                 """:
                 $"""
                 在本机新建空白 APFS 单卷镜像，必须使用新的 .apfs 绝对路径，默认卷标为 APFS。
                 --size-mib 可选 {Sizes}，单位为 MiB。
+                --sparse 可在未压缩、未加密的 NTFS 文件夹里节省空间。仍会校验完整镜像。
+                复制到其他位置时可能占用全部容量。
                 """),
             new("new-drive",
                 """
@@ -232,7 +236,7 @@ internal static partial class CommandHelp
             new("save-image",
                 """
                 apfs save-image --image SOURCE.apfs --workspace EXISTING.apfswork --to NEW.apfs
-                                [--size-mib N] [--expected-workspace SHA256] [--json] [--quiet]
+                                [--size-mib N] [--expected-workspace SHA256] [--sparse] [--json] [--quiet]
                 """,
                 english?"""
                 After unmounting, export the latest committed files and folders of a
@@ -241,6 +245,8 @@ internal static partial class CommandHelp
                 entire change file. Multi-commit native bases require this digest.
                 Only the latest view transfers. New volume and container IDs, file IDs and
                 root timestamps are generated. Windows archive flags are omitted.
+                --sparse saves space on NTFS. Use an uncompressed, unencrypted folder.
+                All bytes are checked. A copy can expand to the full size.
                 Keep the original image and workspace. No physical disk is modified.
                 """:
                 """
@@ -248,6 +254,8 @@ internal static partial class CommandHelp
                 未指定容量时沿用原镜像大小。--expected-workspace 核对整个 .apfswork 文件的 SHA-256。
                 若底本是多次提交的可写卷成品，须提供工作区摘要。只复制当前版本，另存为独立新卷，无需接续凭据。
                 新镜像会重新生成容器和卷 UUID、文件编号及根目录时间，Windows 归档标记不保留。
+                --sparse 可在未压缩、未加密的 NTFS 文件夹里节省空间。仍会校验完整镜像。
+                复制到其他位置时可能占用全部容量。
                 两个命令均须使用本机绝对路径，只新建 .apfs 文件，不覆盖已有文件。保留源镜像和改动文件，不写入物理盘。
                 """),
         ];
