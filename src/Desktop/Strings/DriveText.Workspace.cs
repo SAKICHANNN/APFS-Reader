@@ -203,6 +203,10 @@ public static partial class DriveText
         (NativeSaveStep.CheckingFiles,false) => $"正在检查 {letter}: 的文件占用情况并保存改动…",
         (NativeSaveStep.VerifyingImage,true) => $"Verifying the {letter}: image. Keep the drive connected.",
         (NativeSaveStep.VerifyingImage,false) => $"正在核对 {letter}: 的镜像，请保持硬盘连接…",
+        (NativeSaveStep.WaitingForDeviceEdits,true) =>
+            $"Waiting for {letter}: to close and verify local changes. Keep the disk connected.",
+        (NativeSaveStep.WaitingForDeviceEdits,false) =>
+            $"正在等待 {letter}: 关闭并核对本地改动，请保持硬盘连接…",
         _ => CheckingOpenFiles(letter)
     };
     internal static string Disconnected(object? value0) =>

@@ -2,8 +2,8 @@ using static Apfs.Reader.DrivePipe;
 
 namespace Apfs.Reader;
 
-/// <summary>Advisory stages only. Neither stage confirms a saved image.</summary>
-public enum NativeSaveStep { CheckingFiles,VerifyingImage }
+/// <summary>Advisory disconnect stages only. A stage cannot confirm a save.</summary>
+public enum NativeSaveStep { CheckingFiles,VerifyingImage,WaitingForDeviceEdits }
 
 public static partial class DriveController
 {
@@ -11,7 +11,7 @@ public static partial class DriveController
     const string NativeStep="native-step";
 
     /// <summary>
-    /// Disconnect with optional updates from compatible native image workers.
+    /// Disconnect with optional updates for native images and local device edits.
     /// The same final receipt, process and session checks apply to all workers.
     /// </summary>
     public static Task<DriveStatus> DetachWithProgressAsync(DriveStatus expected,
@@ -67,25 +67,26 @@ public static partial class DriveController
         catch(Exception){ /* A broken notification channel cannot cancel a sealed drive. */ }
     }
 
+    static void ReportDisconnect(IProgress<NativeSaveStep>? progress,NativeSaveStep step)
+    {
+        // A display callback cannot discard a pending receipt.
+        try{progress?.Report(step);}catch(Exception){ }
+    }
+
     internal static async Task<Message> ReadDetachReply(Stream pipe,Message sent,
         IProgress<NativeSaveStep>? progress,CancellationToken cancel)
     {
-        void Report(NativeSaveStep step)
-        {
-            // A display callback cannot discard a pending receipt.
-            try{progress?.Report(step);}catch(Exception){ }
-        }
         var reply=await Receive(pipe,cancel).ConfigureAwait(false);
         if(reply.Kind!=NativeStep)return reply;
         if(progress==null || sent.Text!=NativeUpdates || sent.Id==Guid.Empty ||
             sent.Status is not {} s || sent!=DetachCommand(s,true) || reply!=CheckingFiles(sent.Id))
             throw new InvalidDataException("Unexpected native save notice.");
-        Report(NativeSaveStep.CheckingFiles);
+        ReportDisconnect(progress,NativeSaveStep.CheckingFiles);
         reply=await Receive(pipe,cancel).ConfigureAwait(false);
         if(reply.Kind=="error")return reply;
         if(reply!=VerifyingImage(sent.Id))
             throw new InvalidDataException("Missing native image verification notice.");
-        Report(NativeSaveStep.VerifyingImage);
+        ReportDisconnect(progress,NativeSaveStep.VerifyingImage);
         reply=await Receive(pipe,cancel).ConfigureAwait(false);
         if(reply.Kind==NativeStep)throw new InvalidDataException("Repeated native save notice.");
         return reply;

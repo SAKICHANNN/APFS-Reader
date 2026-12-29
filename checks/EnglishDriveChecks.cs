@@ -86,6 +86,32 @@ internal static partial class Program
             "keep files after cancellation");
     }
 
+    static async Task DeviceCloseWait(DriveCenter win)
+    {
+        var prior=win.Notice.Text;
+        bool en=UiLanguage.English,completed=false;
+        var worker=new TaskCompletionSource<DriveStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        IProgress<NativeSaveStep>? progress=null;
+        var pending=win.WatchDisconnect('T',p=>{progress=p;return worker.Task;},s=>
+        {
+            completed=true;
+            return Task.CompletedTask;
+        });
+        progress!.Report(NativeSaveStep.WaitingForDeviceEdits);
+        await Until(()=>win.Notice.Text.Contains(en?"verify local changes":"核对本地改动"),"waiting for device release");
+        Need(win.Notice.Text.Contains("T:") && win.Notice.Text.Contains(en?"Keep the disk connected":"保持硬盘连接") &&
+            !pending.IsCompleted && !completed && win.Busy.IsIndeterminate &&
+            !win.Actions.IsEnabled && !win.Cancel.IsVisible,"still waiting, no success or cancellation");
+        await CenterSnap(win,en?"home-en-device-wait":"home-zh-device-wait");
+        worker.SetException(new System.IO.IOException("Device still busy"));
+        await pending;
+        progress.Report(NativeSaveStep.WaitingForDeviceEdits);
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        Need(!completed && win.Notice.Text.Contains("Device still busy") && win.Actions.IsEnabled,
+            "a refused drain wins over any late waiting notice");
+        win.Notice.Text=prior;
+    }
+
     static async Task EnglishHome()
     {
         var zh=CultureInfo.GetCultureInfo("zh-CN");
@@ -152,6 +178,7 @@ internal static partial class Program
         {
             await Until(()=>zhManager.Actions.IsEnabled && zhManager.IsVisible,"Chinese drive manager");
             await OpeningChecks(zhManager,status);
+            await DeviceCloseWait(zhManager);
         }
         finally
         {
@@ -182,6 +209,7 @@ internal static partial class Program
             await CenterSnap(win,"home-en-small");
             string previous=win.Notice.Text;
             await OpeningChecks(win,status);
+            await DeviceCloseWait(win);
             win.Notice.Text=previous;
             var first=new TaskCompletionSource<DriveStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
             IProgress<NativeSaveStep>? listener=null;

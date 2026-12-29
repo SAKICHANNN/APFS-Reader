@@ -252,12 +252,9 @@ public static partial class DriveController
             var answer=await ReadDetachReply(pipe,command,progress,token).ConfigureAwait(false);
             if(device && answer.Kind!="error")
             {
-                var confirm=AcceptDeviceRelease(expected!,answer);
-                token.ThrowIfCancellationRequested();
-                await Send(pipe,confirm,token).ConfigureAwait(false);
+                expected=await SendDeviceConfirmationAsync(pipe,expected!,answer,progress,token).ConfigureAwait(false);
                 // Once the exact offer is accepted, wait for the final full
                 // journal readback even if the management window is closing.
-                expected=answer.Status;
                 token=finish.Token;
                 answer=await Receive(pipe,token).ConfigureAwait(false);
             }

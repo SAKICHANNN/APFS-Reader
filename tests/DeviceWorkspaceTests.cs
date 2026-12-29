@@ -141,17 +141,47 @@ internal static partial class Suite
         DriveController.ConfirmDeviceRelease(offer,answer,default);
         Require(offer.Status==current && offer.Id!=current.SessionId && offer.Id!=Guid.Empty,
             "fresh release challenge and latest state");
-        foreach(var bad in new[]{request with{Id=Guid.Empty},request with{Text=null},
+        foreach(var bad in new[]{request with{Id=Guid.Empty},request with{Text=null},request with{Selected=0},
             request with{Status=start with{DeviceWorkspace=null}},request with{Kind="query"}})
             Reject<IOException>(()=>DriveController.DeviceReleaseOffer(bad,current),"strict release request");
         foreach(var bad in new[]{offer with{Status=start with{DeviceWorkspace=null}},offer with{Id=current.SessionId},
-            offer with{Kind="detached"},offer with{Status=null},offer with{Text="unexpected"}})
+            offer with{Kind="detached"},offer with{Status=null},offer with{Selected=1},offer with{Text="unexpected"}})
             Reject<IOException>(()=>DriveController.AcceptDeviceRelease(start,bad),"require matching offer");
         foreach(var bad in new[]{answer with{Status=null},answer with{Status=start},answer with{Id=Guid.NewGuid()},
             answer with{Text="unexpected"},answer with{Kind="ack"}})
             Reject<IOException>(()=>DriveController.ConfirmDeviceRelease(offer,bad,default),"no omitted or stale acknowledgement");
         Reject<OperationCanceledException>(()=>DriveController.ConfirmDeviceRelease(offer,answer,new(true)),
             "expired release offer cannot drain");
+        Require(DriveController.DetachCommand(start,true)==request &&
+            DriveController.FinalWait(start)==TimeSpan.FromMinutes(15),"same confirmation protocol and deadline");
+        DriveStatus Confirm(Stream pipe,Message offered,NativeSteps? progress,CancellationToken token=default)=>
+            DriveController.SendDeviceConfirmationAsync(pipe,start,offered,progress,token).GetAwaiter().GetResult();
+        foreach(var listener in new NativeSteps?[]{null,new(true)})
+        {
+            using var channel=new MemoryStream();
+            var accepted=Confirm(channel,offer,listener);
+            channel.Position=0;
+            Require(accepted==current && !DriveController.ValidReceipt(accepted,true) &&
+                await DrivePipe.Receive(channel,default)==answer && channel.Position==channel.Length,
+                "a confirmation never substitutes for the final receipt");
+        }
+        var steps=new NativeSteps();
+        using(var channel=new MemoryStream())
+        {
+            Reject<OperationCanceledException>(()=>Confirm(channel,offer,steps,new(true)),"expired before confirm");
+            Reject<IOException>(()=>Confirm(channel,offer with{Selected=0},steps),"mixed release and choice");
+            Reject<IOException>(()=>Confirm(channel,offer with{Status=detached},steps),"cannot confirm a closed drive");
+            Require(channel.Length==0 && steps.Items.Count==0,"no traffic or wait on a refused offer");
+            Require(Confirm(channel,offer,steps)==current && steps.Items is [NativeSaveStep.WaitingForDeviceEdits],
+                "wait only after sending the accepted state");
+        }
+        foreach(int part in new[]{1,2})
+        {
+            using var lost=new DropNotice(part);
+            var stopped=new NativeSteps();
+            Reject<IOException>(()=>Confirm(lost,offer,stopped),"failed confirmation");
+            Require(stopped.Items.Count==0,"no journal wait on a partial write");
+        }
         var readOnly=new DriveRequest{Device=device,Volume=volume}.Validate(false);
         Require(DeviceWorkspace.Ready(readOnly,start with{ReadOnly=true,DeviceWorkspace=null,WorkspaceName=null}),
             "legacy device path stays read-only");

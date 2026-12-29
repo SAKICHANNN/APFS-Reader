@@ -198,6 +198,15 @@ still releases the journal and its exclusive file handle. It cannot
 supply an edit receipt. The `device-journal` test exercises both outcomes
 on a generated source and a local NTFS workspace without a drive letter.
 
+### Disconnecting a device workspace
+
+The manager sends a confirmation only for a matching release offer and
+the latest journal state. Once the full confirmation is sent, the manager
+can show that it is waiting for local changes to be checked. The worker
+can still refuse if files are in use. The notice adds no messages to the
+pipe and cannot extend the deadline. A successful close requires the
+verified receipt and a clean exit from that same worker.
+
 ### Disconnecting a native image
 
 A manager can ask the worker for two short updates as it disconnects.
