@@ -82,6 +82,7 @@ internal static partial class Suite
         byte[] wider=many.Encode();
         Require(wider.Length==narrow.Length+1 && WorkspaceManifest.IsWide(wider) &&
             WorkspaceManifest.Decode(wider).Encode().AsSpan().SequenceEqual(wider),"first wide envelope");
+        WideJournalChecks(narrow,wider);
         RefuseTag(wider,(byte)'1');
         RefuseTag(wider,(byte)'2');
         byte[] malformed=(byte[])wider.Clone();

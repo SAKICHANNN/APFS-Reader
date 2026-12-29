@@ -13,7 +13,7 @@ internal readonly record struct WorkspaceChunk(long Offset,int Length,string Sha
 // 依赖文件系统保留已刷新的前缀。单文件无法识别外部回滚到一个完整的旧前缀。
 internal sealed partial class WorkspaceLog:IDisposable
 {
-    const int Page=4096,Body=Page-24,BlockHeader=36,MaxChunk=65536,MaxMetadata=16*1024*1024;
+    const int Page=4096,Body=Page-24,BlockHeader=36,MaxChunk=65536,MaxMetadata=WorkspaceManifest.WideLimit;
     const int DigestAt=Page-40;
     static ReadOnlySpan<byte> Header=>"APFSLOG1"u8;
     static ReadOnlySpan<byte> Seal=>"COMMIT01"u8;
@@ -327,7 +327,9 @@ internal sealed partial class WorkspaceLog:IDisposable
                     checkpointAt=at;
                     deltaCount=run;
                     checkpoint=VerifiedRecord(at,size,Snapshot,page.AsSpan(68,32));
+                    CheckProfile(checkpoint);
                     metadata=newestPatch==null?checkpoint:WorkspaceDelta.Decode(checkpoint.AsSpan(),newestPatch,restoredLength,restoredDirectory);
+                    CheckProfile(metadata);
                     if(newestPatch!=null && !SHA256.HashData(metadata.AsSpan()).AsSpan().SequenceEqual(restoredDigest))
                         throw new InvalidDataException("还原后的本地改动快照校验失败，已停止加载。");
                 }
@@ -350,6 +352,15 @@ internal sealed partial class WorkspaceLog:IDisposable
             if(!link.AsSpan().SequenceEqual(at==0?headerDigest:page.AsSpan(DigestAt,32)))
                 throw new InvalidDataException("本地改动提交链与文件头不一致。");
         }
+    }
+
+    // Raw journal records retain the original 16 MiB ceiling unless
+    // they explicitly declare a wide manifest. The tree validates its
+    // complete structure before exposing any file.
+    static void CheckProfile(ArraySegment<byte> image)
+    {
+        if(image.Count>WorkspaceManifest.Limit && !WorkspaceManifest.IsWide(image.AsSpan()))
+            throw new InvalidDataException("Unexpected workspace snapshot size.");
     }
 
     byte[] VerifiedRecord(long at,int size,ReadOnlySpan<byte> tag,ReadOnlySpan<byte> digest)
@@ -493,7 +504,8 @@ internal sealed partial class WorkspaceLog:IDisposable
         {
             largeDirectory=standalone && value.Names is {Length:>BlankVolumeAdmission.MaxItems};
             this.owner=owner;
-            if(expected is <1 or >MaxMetadata)throw new InvalidDataException("Invalid manifest size.");
+            if(expected<1 || expected>(standalone?MaxMetadata:WorkspaceManifest.Limit))
+                throw new InvalidDataException("Invalid manifest size.");
             count=(int)expected;
             lock(owner.gate)
             {
@@ -502,6 +514,8 @@ internal sealed partial class WorkspaceLog:IDisposable
                 buffer=owner.TakeSpare(count);
             }
             imageDigest=value.EncodeForCommit(buffer,count);
+            if(!standalone && WorkspaceManifest.IsWide(buffer.AsSpan(0,count)))
+                throw new InvalidDataException("Wide snapshots require a local drive.");
         }
 
         internal void Publish(Catalog source)
@@ -528,10 +542,15 @@ internal sealed partial class WorkspaceLog:IDisposable
 
     internal void Commit(ReadOnlySpan<byte> metadata,Catalog? source=null)
     {
-        if(metadata.Length is <1 or >MaxMetadata)
-            throw new ArgumentOutOfRangeException(nameof(metadata),"本地改动快照限 1 字节至 16 MiB。");
-        // Test and import callers retain ownership of their input.
-        CommitCore(new ArraySegment<byte>(metadata.ToArray()),source);
+        if(metadata.Length is <1 or >MaxMetadata ||
+            metadata.Length>WorkspaceManifest.Limit && !WorkspaceManifest.IsWide(metadata))
+            throw new ArgumentOutOfRangeException(nameof(metadata),"Unexpected workspace snapshot size.");
+        // Test and import callers retain ownership of their input. Check
+        // the private copy before accepting a wider, unprepared manifest.
+        var copy=metadata.ToArray();
+        CheckProfile(copy);
+        if(WorkspaceManifest.IsWide(copy))_=WorkspaceManifest.Decode(copy);
+        CommitCore(new ArraySegment<byte>(copy),source);
     }
 
     void CommitCore(ArraySegment<byte> nextImage,Catalog? source,byte[]? prepared=null,bool largeDirectory=false)

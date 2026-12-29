@@ -159,7 +159,7 @@ public static class WorkspaceRecovery
         int capacity=(int)Math.Min(group,total);
         byte[] pending=new byte[Body];
         long previous=0,generation=0;
-        int left=0,metadata=0;
+        int left=0,metadata=0,ceiling=0;
         Span<byte> checksum=stackalloc byte[32],actual=stackalloc byte[32];
         bool delta=false;
         string prefix="";
@@ -201,7 +201,7 @@ public static class WorkspaceRecovery
                         ReadInt64LittleEndian(bytes[16..])==++generation && ReadInt64LittleEndian(bytes[24..])==previous);
                     int size=ReadInt32LittleEndian(bytes[64..]);
                     int final=size-(metadata-1)*Body;
-                    Need(size>0 && size<=(delta?WorkspaceDelta.MaxBytes:WorkspaceManifest.Limit) &&
+                    Need(size>0 && size<=ceiling &&
                         final is >0 and <=Body && !pending.AsSpan(final).ContainsAnyExcept((byte)0));
                     data.AppendData(pending,0,final);
                     Need(data.GetHashAndReset(actual)==32 && actual.SequenceEqual(bytes[68..100]));
@@ -233,13 +233,15 @@ public static class WorkspaceRecovery
                         delta=tag.SequenceEqual("DELTA001"u8);
                         Need(delta?generation>0 && body.Length>=3:
                             tag.SequenceEqual("SNAP0001"u8) && WorkspaceManifest.HasSignature(body));
+                        ceiling=delta?WorkspaceDelta.MaxBytes:
+                            WorkspaceManifest.IsWide(body)?WorkspaceManifest.WideLimit:WorkspaceManifest.Limit;
                     }
                     else
                     {
                         Need(tag.SequenceEqual("MORE0001"u8));
                         data.AppendData(pending);
                     }
-                    Need(metadata*Body<(delta?WorkspaceDelta.MaxBytes:WorkspaceManifest.Limit));
+                    Need(metadata*Body<ceiling);
                     body.CopyTo(pending);
                     metadata++;
                 }

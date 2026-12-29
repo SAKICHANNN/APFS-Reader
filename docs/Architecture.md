@@ -474,12 +474,26 @@ write still needs room for the journal and any image quota. See the
 [Windows allocation rules](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_allocation_information)
 and [WinFsp file size and cleanup callbacks](https://github.com/winfsp/winfsp/blob/master/inc/winfsp/winfsp.h).
 
-The manifest keeps the original `APFSMAN1` encoding through 65,536 pages
-per file. A larger per-file table requires `APFSMAN2`. The record widths,
-digest coverage and total metadata budget stay the same. Earlier readers
-reject an extended manifest. A commit that no longer needs a larger table
-uses the original encoding again. Keep a current reader with the journal
-because recovery can also encounter earlier extended records.
+Every revision uses the smallest manifest version that fits. The field
+widths and digest coverage stay the same across the three versions.
+
+| Manifest | Most page records in one file | Maximum encoded size |
+| --- | ---: | ---: |
+| `APFSMAN1` | 65,536 | 16 MiB |
+| `APFSMAN2` | 262,144 | 16 MiB |
+| `APFSMAN3` | 524,288 | 32 MiB |
+
+Version 3 is restricted to local drives that began empty. It allows at
+most 32,768 entries and one additional root record. When a checkpoint
+or its target exceeds 16 MiB, the delta uses 512-byte segments. All
+other pairs keep 256-byte segments. Absolute positions are always in
+bytes. A delta is still limited to 1 MiB and references a full checkpoint.
+
+A smaller later revision can return to an earlier encoding. Keep a
+current reader with the journal. Older readers can refuse a larger
+checkpoint or an earlier revision even after a file has been removed.
+The `workspace-wide` check covers both directions, the saved checks
+for earlier versions and a simulated failure at each flush.
 
 These limits concern the local changes file. They do not raise the
 capacity of a new APFS image, change the native import profile or enable

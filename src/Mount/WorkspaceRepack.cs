@@ -88,7 +88,10 @@ internal static class WorkspaceRepack
                     completed++;
                     if(completed==1 || completed==blocks || completed%128==0)Report(copying,completed,blocks);
                 }
-                manifest.Contents[i]=item with{Data=new WorkspaceData(data.Length,data.SourceLimit,pages)};
+                manifest.Contents[i]=item with
+                {
+                    Data=WorkspaceData.FromPages(data.Length,data.SourceLimit,pages,data.BlockCount>WorkspaceData.MaxBlocks)
+                };
             }
 
             Report("写入压实清单");
