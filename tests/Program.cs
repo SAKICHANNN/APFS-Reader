@@ -1,4 +1,5 @@
 using Apfs.Tests;
+if(args is ["mount-labels"]){Suite.MountLabelTests();return 0;}
 if(args is ["volume-choice"]){await Suite.VolumeChoiceTests();return 0;}
 if(args is ["gpt-stage"]){Suite.GptStageChecks();return 0;}
 if(args is ["workspace-query"]){Suite.WorkspacePublicationTests("artifacts");return 0;}

@@ -193,7 +193,7 @@ class Windows:
         if not self.volume(str(root), label, len(label), ctypes.byref(serial), None,
                            ctypes.byref(flags), fs, len(fs)):
             raise ctypes.WinError(ctypes.get_last_error())
-        require(fs.value == "APFS-RO" and label.value == "只读 · Media sample" and serial.value
+        require(fs.value == "APFS-RO" and label.value in ("只读 · Media sample", "Read-only · Media sample") and serial.value
                 and flags.value & 0xc0000 == 0x80000, "Unexpected filesystem, volume label or flags")
         return dict(label=label.value, fs=fs.value, serial=serial.value, flags=flags.value)
 

@@ -58,6 +58,8 @@ To use a drive letter, start the same app without `--demo`. Use `APFSReader.exe 
 
 For a self-contained folder and ZIP, run `python -I -B -X utf8 tools/verify.py build --fetch --preview first` in a clean checkout. Find the result in `artifacts\previews\first`. The preview checks both launchers against the included sample without mounting a drive. It is unsigned and skips live Windows drive tests. [Preview checks and limitations](CONTRIBUTING.md#portable-preview)
 
+In File Explorer, **Local edits** identifies a drive that keeps changes on your PC. **Writable** identifies an app-created volume. Labels include the source volume name where it fits. Check the drive letter in APFS Reader if two names look alike.
+
 ## What can I open?
 
 - **Disks** — Supported unencrypted APFS data volumes on GPT disks. The physical reader uses a separate elevated helper. Review the selected device and partition before approving it.

@@ -39,7 +39,7 @@ internal static class DriveProcess
         if(!DrivePipe.SameInstall(exe) || exe.Contains('"') || !Path.IsPathFullyQualified(exe))
             throw new IOException("无法确认本次程序的路径。");
         // No user input, file name, device identifier or shell on this command line.
-        string command=FormattableString.Invariant($"\"{exe}\" --drive-worker {nonce:N} {Environment.ProcessId}");
+        string command="\""+exe+"\" "+DriveController.WorkerArguments(nonce,Environment.ProcessId,Apfs.Mount.MountRuntime.EnglishLabels);
         var startup=new StartupInfo{Size=Marshal.SizeOf<StartupInfo>()};
         if(!CreateProcessW(exe,new StringBuilder(command),0,0,false,CreateNoWindow,0,
             Path.GetDirectoryName(exe)!,ref startup,out var result))

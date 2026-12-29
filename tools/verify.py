@@ -213,6 +213,7 @@ def main():
         test("map-budget")
         test("access-transition")
         test("volume-choice")
+        test("mount-labels")
         python("check-help",exe)
         check("offline-start","--offline-start")
         check("english-home","--english-home")

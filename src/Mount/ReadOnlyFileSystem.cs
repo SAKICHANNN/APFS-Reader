@@ -3,28 +3,11 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using System.Text;
 using Apfs.Core;
 using Fsp;
 using Info=Fsp.Interop.FileInfo;
 using Vol=Fsp.Interop.VolumeInfo;
 namespace Apfs.Mount;
-
-internal static class MountLabel
-{
-    internal static string Format(string prefix,string name)
-    {
-        var value=new StringBuilder(prefix+" · ");
-        foreach(char c in name.Normalize())
-        {
-            if(value.Length>=30)break;
-            value.Append(char.IsControl(c) || "\\/:*?\"<>|".Contains(c) ||
-                c is >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069'?'_':c);
-        }
-        if(char.IsHighSurrogate(value[^1]))value.Length--;
-        return value.ToString();
-    }
-}
 
 internal sealed partial class ReadOnlyFileSystem:FileSystemBase
 {
@@ -49,15 +32,8 @@ internal sealed partial class ReadOnlyFileSystem:FileSystemBase
         string sid=identity.User?.Value??throw new UnauthorizedAccessException("无法确认当前用户。");
         dirAcl=Acl(sid,"FRFX");
         fileAcl=Acl(sid,"FR");
-        string prefix=role switch
-        {
-            MountRole.Current=>"当前",MountRole.Reference=>"对照",MountRole.Single=>"",
-            _=>throw new ArgumentException("不支持的挂载角色。")
-        };
-        string mode=catalog.Snapshot!=null?(catalog.Historical?"旧快照":"快照"):catalog.Historical?"旧版":catalog.Partial?"部分":"只读";
-        if(role!=MountRole.Single)prefix+=mode+" "+(catalog.Snapshot?.Xid??catalog.Space?.Checkpoint??catalog.Volume.Xid);
-        else prefix=mode;
-        label=MountLabel.Format(prefix,catalog.Volume.Name);
+        label=MountLabel.ReadOnly(catalog.Volume.Name,role,catalog.Snapshot!=null,catalog.Historical,
+            catalog.Partial,catalog.Snapshot?.Xid??catalog.Space?.Checkpoint??catalog.Volume.Xid,MountRuntime.EnglishLabels);
     }
     static byte[] Acl(string sid,string rights)
     {

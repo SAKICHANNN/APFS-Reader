@@ -15,6 +15,7 @@ public partial class App:Application
             return;
         }
         var args=UiLanguage.Start(e.Args,System.Globalization.CultureInfo.CurrentUICulture);
+        Apfs.Mount.MountRuntime.UseEnglishLabels(UiLanguage.English);
         if(DesktopWindows.Handles(args))
         {
             ShutdownMode=ShutdownMode.OnLastWindowClose;

@@ -16,6 +16,14 @@ does not change disk labels, filenames, saved receipts or system settings.
 File navigation, volume choices and drive controls use the same language.
 Some detailed dialogs and diagnostics still use Chinese.
 
+Explorer shows the drive mode before a shortened volume name. Read-only
+means the source cannot be changed through that drive. Local edits means
+the changes live in a separate file on this PC. Writable is a new volume
+managed by APFS Reader. For a comparison, Current and Reference include
+a version number. Very long numbers can shorten these to Now and Ref.
+Two names can look identical after shortening. Check the drive letter and
+source in APFS Reader before copying files or disconnecting a drive.
+
 Start with the built-in demo
 ----------------------------
 

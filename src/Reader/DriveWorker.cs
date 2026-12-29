@@ -9,12 +9,26 @@ namespace Apfs.Reader;
 
 public static partial class DriveController
 {
-    public static async Task<int> RunWorkerAsync(string[] args)
+    internal static string WorkerArguments(Guid nonce,int pid,bool english)=>
+        FormattableString.Invariant($"{Worker} {nonce:N} {pid}")+(english?" en":"");
+
+    internal static (Guid Nonce,int Parent,bool English)? WorkerOptions(string[] args)
     {
+        // The optional literal comes from the parent process, never from a
+        // volume name. Keep the original three-argument invocation valid.
+        bool english=args is [Worker,_,_,"en"];
+        if(english)args=args[..3];
         if(args is not [Worker,var text,var pid] || !Guid.TryParseExact(text,"N",out var nonce) ||
             nonce==Guid.Empty || !int.TryParse(pid,NumberStyles.None,CultureInfo.InvariantCulture,out var parent) ||
-            parent<=0 || parent==Environment.ProcessId)return 2;
-        try{return await RunHost(nonce,parent).ConfigureAwait(false);}
+            parent<=0 || parent==Environment.ProcessId)return null;
+        return (nonce,parent,english);
+    }
+
+    public static async Task<int> RunWorkerAsync(string[] args)
+    {
+        if(WorkerOptions(args) is not {} options)return 2;
+        MountRuntime.UseEnglishLabels(options.English);
+        try{return await RunHost(options.Nonce,options.Parent).ConfigureAwait(false);}
         catch(Exception){return 1;} // A worker must never inherit a terminal or open an error dialog.
     }
 

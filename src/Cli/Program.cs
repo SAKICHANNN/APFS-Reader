@@ -34,6 +34,7 @@ internal static partial class Program
     public static async Task<int> Main(string[] args)
     {
         if(DriveController.IsWorker(args))return await DriveController.RunWorkerAsync(args);
+        MountRuntime.UseEnglishLabels(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName!="zh");
         Console.OutputEncoding=new UTF8Encoding(false);
         if(CommandHelp.TryRun(args) is int helpResult)return helpResult;
         Console.CancelKeyPress+=(_,e)=>{e.Cancel=true;Stop.Cancel();};

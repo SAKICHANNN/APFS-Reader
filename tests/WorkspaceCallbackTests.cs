@@ -145,6 +145,40 @@ internal static partial class Suite
                     Console.WriteLine($"FAIL {name} generation={lab.Tree.Generation} stops={lab.Stops} open={lab.Counters.Activity.OpenReadHandles} {e.Message}");
                 }
             }
+            Case("explorer-labels",lab=>
+            {
+                static string Decode(Fsp.Interop.VolumeInfo value)
+                {
+                    var data=MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref value,1));
+                    int field=(int)Marshal.OffsetOf<Fsp.Interop.VolumeInfo>("VolumeLabelLength");
+                    int text=(int)Marshal.OffsetOf<Fsp.Interop.VolumeInfo>("VolumeLabel");
+                    int bytes=System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(data[field..]);
+                    Require(bytes is >0 and <=60 && bytes%2==0,"Windows label uses its UTF-16 byte count");
+                    return System.Text.Encoding.Unicode.GetString(data.Slice(text,bytes));
+                }
+                bool previous=MountRuntime.EnglishLabels;
+                try
+                {
+                    string name=catalog.Volume.Name;
+                    foreach(bool english in new[]{false,true})
+                    {
+                        MountRuntime.UseEnglishLabels(english);
+                        var ro=new ReadOnlyFileSystem(catalog,5,new MountCounters(),MountRole.Single);
+                        var local=new WorkspaceFileSystem(lab.Tree,6,new MountCounters(),_=>throw new Exception());
+                        MountRuntime.UseEnglishLabels(!english);
+                        Require(ro.GetVolumeInfo(out var a)==0 && local.GetVolumeInfo(out var b)==0 &&
+                            Decode(a)==MountLabel.ReadOnly(name,MountRole.Single,false,false,false,0,english) &&
+                            Decode(b)==MountLabel.Editable(name,false,english) && Decode(b)!=Decode(a),
+                            "read-only and local mount labels captured at construction");
+                        Fsp.Interop.VolumeInfo wide=default;
+                        string expected=MountLabel.Editable("🏝️夏 · Archive ◇ long name for clipping",true,english);
+                        wide.SetVolumeLabel(expected);
+                        Require(Decode(wide)==expected,"full width non-ASCII WinFsp label");
+                    }
+                    Require(lab.Tree.Generation==0 && lab.Stops==0,"reading a label never edits the workspace");
+                }
+                finally{MountRuntime.UseEnglishLabels(previous);}
+            });
             AllocationCases(Case);
             Case("overwrite-readonly",lab=>
             {

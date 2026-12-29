@@ -51,7 +51,7 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
     {
         active=!pending;
         this.publish=publish;
-        label=tree.AdmissionSpace==null?"本地改动 · APFS":MountLabel.Format("写入",tree.Catalog.Volume.Name);
+        label=MountLabel.Editable(tree.Catalog.Volume.Name,tree.AdmissionSpace!=null,MountRuntime.EnglishLabels);
         this.tree=tree;this.serial=serial;this.counters=counters;this.stop=stop;
         using var identity=WindowsIdentity.GetCurrent();
         string sid=identity.User?.Value??throw new UnauthorizedAccessException("无法确认当前用户。");

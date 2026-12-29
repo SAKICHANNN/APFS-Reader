@@ -57,6 +57,10 @@ public static class MountRuntime
     static readonly string Native=Path.Combine(Bin,"winfsp-x64.dll");
     static readonly object Gate=new();
     static bool loaded;
+    // Entry points choose once at startup. A drive captures its label at
+    // construction. The setting does not change any on-disk volume name.
+    internal static bool EnglishLabels {get;private set;}
+    public static void UseEnglishLabels(bool enabled)=>EnglishLabels=enabled;
     public static string? Version
     {
         get
