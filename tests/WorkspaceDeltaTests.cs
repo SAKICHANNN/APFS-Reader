@@ -6,6 +6,48 @@ namespace Apfs.Tests;
 
 internal static partial class Suite
 {
+    static void CheckSamePositionRuns()
+    {
+        // Same-size inputs only allow same-offset and literal segments.
+        // Check both the patch bytes and minimum budget, including the
+        // boundary between a short trailing segment and a mismatched one.
+        foreach(int length in new[]{1,2,255,256,257,511,512,513,4095,4096,4097,65535,65536,65537})
+        {
+            var source=new byte[length];
+            new Random(length).NextBytes(source);
+            foreach(int at in new[]{0,1,254,255,256,257,4095,4096,length-2,length-1,length})
+            {
+                if(at<0 || at>length)continue;
+                byte[] target=(byte[])source.Clone();
+                if(at<length)target[at]^=0x80;
+                var expected=new List<byte>();
+                void Same(int count)
+                {
+                    if(count==0)return;
+                    int last=(count-1)/256;
+                    expected.AddRange([1,(byte)last,(byte)(last>>8)]);
+                }
+                if(at==length)Same(length);
+                else
+                {
+                    int start=at-at%256;
+                    Same(start);
+                    int n=Math.Min(256,length-start);
+                    expected.AddRange([0,0,0]);
+                    expected.AddRange(target[start..(start+n)]);
+                    Same(length-start-n);
+                }
+                byte[]? classic=WorkspaceDelta.Encode(source,target,expected.Count);
+                byte[]? local=WorkspaceDelta.EncodeLocal(source,target,expected.Count,out bool extended);
+                Require(classic!=null && local!=null && !extended && expected.SequenceEqual(classic) &&
+                    expected.SequenceEqual(local) && WorkspaceDelta.Decode(source,local,length).AsSpan().SequenceEqual(target),
+                    "same-position run at "+at+" of "+length);
+                Require(WorkspaceDelta.EncodeLocal(source,target,expected.Count-1,out bool upgrade)==null && !upgrade,
+                    "tight same-position budget");
+            }
+        }
+    }
+
     public static void WorkspaceDeltaTests(string root)
     {
         const int page=4096,body=page-24,digestAt=page-40;
@@ -177,6 +219,7 @@ internal static partial class Suite
         Reject<InvalidDataException>(()=>WorkspaceDelta.Decode(original,[1,0,0,0],256),"trailing bytes");
         Reject<InvalidDataException>(()=>WorkspaceDelta.Decode(original,[2,0,0],original.Length+1),"negative copy");
         Reject<InvalidDataException>(()=>WorkspaceDelta.Decode(original,[1,255,255],1),"oversized copy");
+        CheckSamePositionRuns();
         byte[] changed=new byte[WorkspaceDelta.MaxBytes+1];
         random.NextBytes(changed);
         Require(WorkspaceDelta.Encode(largest,changed,int.MaxValue)==null,"literal budget");

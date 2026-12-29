@@ -19,20 +19,24 @@ internal static class WorkspaceDelta
     internal static byte[]? EncodeLocal(ReadOnlySpan<byte> source,ReadOnlySpan<byte> target,int budget,
         out bool directory)
     {
-        var patch=EncodeCore(source,target,budget,true,out int saved);
+        var patch=EncodeCore(source,target,budget,true,out int saved,out bool aligned);
         directory=patch!=null && saved>=4096;
-        return directory?patch:Encode(source,target,budget);
+        // Without an aligned copy we already ran the ordinary encoder.
+        // Even if the budget was exhausted, a second pass would be identical.
+        return directory || !aligned?patch:Encode(source,target,budget);
     }
 
     static Run Match(ReadOnlySpan<byte> source,ReadOnlySpan<byte> target,int at,
-        bool directory,ref WorkspaceAlignment rows)
+        bool directory,bool alignedCopy,ref WorkspaceAlignment rows)
     {
         int n=Math.Min(Unit,target.Length-at);
         var part=target.Slice(at,n);
         if(at<=source.Length-n && part.SequenceEqual(source.Slice(at,n)))return new(Same);
         int shifted=at+source.Length-target.Length;
         if(shifted!=at && shifted>=0 && part.SequenceEqual(source.Slice(shifted,n)))return new(Shifted);
-        if(directory)
+        // If the first aligned copy starts in the last partial page,
+        // even copying the entire suffix cannot pay for an upgrade.
+        if(directory && (alignedCopy || target.Length-at>=4096))
         {
             int offset=rows.Offset(source,target,at);
             int aligned=at+offset;
@@ -44,27 +48,46 @@ internal static class WorkspaceDelta
 
     // 满足不了节省目标就回到完整快照。不要为一次小改动预分配整个差量预算。
     internal static byte[]? Encode(ReadOnlySpan<byte> source,ReadOnlySpan<byte> target,int budget)=>
-        EncodeCore(source,target,budget,false,out _);
+        EncodeCore(source,target,budget,false,out _,out _);
 
     static byte[]? EncodeCore(ReadOnlySpan<byte> source,ReadOnlySpan<byte> target,int budget,
-        bool directory,out int saved)
+        bool directory,out int saved,out bool aligned)
     {
         saved=0;
+        aligned=false;
         if(source.Length is <1 or >16*1024*1024 || target.Length is <1 or >16*1024*1024 || budget<Header)return null;
         budget=Math.Min(budget,MaxBytes);
         var rows=directory?new WorkspaceAlignment(source,target):default;
         var output=new ArrayBufferWriter<byte>();
         for(int start=0;start<target.Length;)
         {
-            var run=Match(source,target,start,directory,ref rows);
+            var run=Match(source,target,start,directory,aligned,ref rows);
             byte kind=run.Kind;
-            int end=start;
-            do
+            int end;
+            if(kind==Same)
             {
-                end=Math.Min(target.Length,end+Unit);
-                if(kind==Literal && end-start>budget-output.WrittenCount-Header)return null;
+                // Same-position copies always win. Compare contiguous bytes
+                // once, rounding down before a mismatched segment. Only the
+                // very last segment may have fewer than Unit bytes.
+                end=Math.Min(target.Length,start+Unit);
+                if(end<target.Length)
+                {
+                    int equal=source[end..].CommonPrefixLength(target[end..]);
+                    end+=equal;
+                    if(end!=target.Length)end-=equal%Unit;
+                }
             }
-            while(end<target.Length && Match(source,target,end,directory,ref rows)==run);
+            else
+            {
+                aligned|=kind==Aligned;
+                end=start;
+                do
+                {
+                    end=Math.Min(target.Length,end+Unit);
+                    if(kind==Literal && end-start>budget-output.WrittenCount-Header)return null;
+                }
+                while(end<target.Length && Match(source,target,end,directory,aligned,ref rows)==run);
+            }
             int size=Header+(kind==Literal?end-start:kind==Aligned?4:0);
             if(size>budget-output.WrittenCount)return null;
             var record=output.GetSpan(size);

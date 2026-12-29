@@ -52,6 +52,19 @@ internal static partial class Suite
         Measure("admission",_=>policy.Check(snapshot));
         Measure("encode",_=>snapshot.EncodeForCommit(buffer,initial.Length));
         Require(initial.AsSpan().SequenceEqual(buffer),"profile encoder output");
+        // Isolate a metadata change in the last file of a full directory.
+        // The manifest trailer changes too. Its prefix should be one copy.
+        var touched=(WorkspaceContent[])files.Clone();
+        touched[^1]=touched[^1] with{Write=t+1,Change=t+1};
+        byte[] revision=(snapshot with{Contents=touched}).Encode();
+        byte[]? patch=null;
+        Measure("patch",_=>
+        {
+            patch=WorkspaceDelta.EncodeLocal(initial,revision,4096,out bool extended);
+            Require(!extended && patch!=null,"last file needs just an ordinary delta");
+        });
+        Require(WorkspaceDelta.Decode(initial,patch!,revision.Length).AsSpan().SequenceEqual(revision),
+            "last file delta readback");
         long start=log.FileBytes;
         Measure("create",i=>tree.Create($"\\extra-{i}.bin",false,0));
         var file=tree.Find(@"\extra-0.bin")!;
