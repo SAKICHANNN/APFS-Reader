@@ -14,6 +14,7 @@ public partial class DriveCenter
         internal void Save(ReceiptFolder folder,CancellationToken cancel)
         {
             if(Receipt is NativeVolumeReceipt volume)folder.SaveNew(Name,volume,cancel);
+            else if(Receipt is ImageWorkspaceReceipt check)folder.SaveNew(Name,check,cancel);
             else folder.SaveNew(Name,(DeviceWorkspaceReceipt)Receipt,cancel);
         }
     }
@@ -25,14 +26,19 @@ public partial class DriveCenter
     internal bool ReviewingReceipts=>ExitPane.Visibility==Visibility.Visible;
     internal string[] PendingNames=>pending.Select(row=>row.Name).ToArray();
 
-    IEnumerable<(object Receipt,string Type,string File)> Unsaved()
+    IEnumerable<(object Receipt,string Type,string File,long? Step)> Unsaved()
     {
+        // The check file encodes only the full workspace digest. Reopening
+        // without edits produces exactly the same file, so offer it once.
+        var seen=new HashSet<string>(exportedChecks,StringComparer.Ordinal);
         foreach(object row in HistoryRows.Items)
         {
             if(row is Publication {Receipt:{} volume} image && !exported.Contains(volume))
-                yield return (volume,DriveText.LocalDrive,image.Name);
+                yield return (volume,DriveText.LocalDrive,image.Name,null);
             if(row is DeviceReceipt {Pair:{} pair} device && !deviceExports.Contains(pair))
-                yield return (pair,DriveText.LocalDiskEdits,device.FileName);
+                yield return (pair,DriveText.LocalDiskEdits,device.FileName,null);
+            if(row is ImageLog {Check:{} check} log && seen.Add(check.WorkspaceSha256))
+                yield return (check,DriveText.WorkspaceRecord(log.Generation),log.File,log.Generation);
         }
     }
 
@@ -52,15 +58,21 @@ public partial class DriveCenter
             string hint=string.Concat(Path.GetFileNameWithoutExtension(item.File).Where(char.IsLetterOrDigit).Take(22));
             if(hint.Length==0)hint=image?DriveText.LocalDrive:DriveText.Disk;
             string suffix=image?"apfsreceipt":"apfsdevice";
+            if(item.Receipt is ImageWorkspaceReceipt check)
+            {
+                hint+=$"-{item.Step:D4}-{check.WorkspaceSha256[..8]}";
+                suffix="apfscheck";
+            }
             return new PendingReceipt(item.Receipt,item.Type+"  ·  "+Label(item.File),
                 $"APFS-{hint} {stamp}-{index+1:00}{attempt}.{suffix}");
         }).ToArray();
         ManagerSurface.IsEnabled=false;
         ManagerSurface.Visibility=Visibility.Collapsed;
         ExitPane.Visibility=Visibility.Visible;
-        ExitTitle.Text=DriveText.PendingCount(pending.Length);
-        ExitHint.Text=DriveText.SaveInstructions+
-            DriveText.LostReceipts;
+        bool hasCheck=pending.Any(row=>row.Receipt is ImageWorkspaceReceipt);
+        ExitTitle.Text=hasCheck?DriveText.UnsavedRecords(pending.Length):DriveText.PendingCount(pending.Length);
+        ExitHint.Text=hasCheck?DriveText.KeepWorkspaceChecks:DriveText.SaveInstructions+DriveText.LostReceipts;
+        ExitWithout.Content=hasCheck?DriveText.SkipRecords:DriveText.CloseWithoutSaving;
         ExitItems.ItemsSource=pending;
         ExitSave.Content=pending.Length==1?DriveText.SaveAndClose:DriveText.SaveClose;
         ExitMessage(warning);
@@ -164,6 +176,7 @@ public partial class DriveCenter
             foreach(var row in rows.Take(done))
             {
                 if(row.Receipt is NativeVolumeReceipt volume)exported.Add(volume);
+                else if(row.Receipt is ImageWorkspaceReceipt check)exportedChecks.Add(check.WorkspaceSha256);
                 else deviceExports.Add((DeviceWorkspaceReceipt)row.Receipt);
             }
             savingReceipts=null;

@@ -10,11 +10,12 @@ namespace Apfs.DesktopTests;
 
 internal static partial class Program
 {
+    const string DeviceCode="APFS-DEVICE-1.RDF8CQEBECAwQJkRqqq7u8zMAAAABwAAAAAAQAAA3q2-7zQhESIzRBD9LrM1AAAAAAAAAAAUDx4tPEtaaXiHaVpLPC0eDwAAAAAAAAASqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzOGkue8N_jEV8_c8gq6tkDHMON0e8A0Cfu7P5dLTIfL1";
+
     // A receipt from the preceding real Windows drive test and one independent
     // device vector. No physical discovery, shell, clipboard or file dialog.
     static async Task ExitReceiptChecks(DriveStatus saved,string run)
     {
-        const string DeviceCode="APFS-DEVICE-1.RDF8CQEBECAwQJkRqqq7u8zMAAAABwAAAAAAQAAA3q2-7zQhESIzRBD9LrM1AAAAAAAAAAAUDx4tPEtaaXiHaVpLPC0eDwAAAAAAAAASqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzOGkue8N_jEV8_c8gq6tkDHMON0e8A0Cfu7P5dLTIfL1";
         var pair=DeviceWorkspaceReceipt.Parse(DeviceCode);
         string directory=Path.Combine(Root,"scratch",run+"-close");
         Need(!Directory.Exists(directory) && !File.Exists(directory),"unused receipt directory");

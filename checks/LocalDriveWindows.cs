@@ -139,6 +139,7 @@ internal static partial class Program
         Need(await validation==null && slow.Plan==null && !slow.FixedImage &&
             folder.GetFiles().Select(f=>f.FullName).SequenceEqual(new[]{check}),"a closed dialog cannot start a drive");
         await LocalDriveHome(workspace,end);
+        await WorkspaceCloseChecks(folder.FullName,end);
         Console.WriteLine("PASS  local drive creation, bilingual layouts, saved checks, stale selection and cancellation");
     }
 }

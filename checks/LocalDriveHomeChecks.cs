@@ -89,7 +89,11 @@ internal static partial class Program
             Need(connects==4 && creates==2 && inventory.Count==1 && opened.Count==3 && scans==0,
                 "never reveal another volume with matching names or perform physical discovery");
         }
-        finally{window.Close();}
+        finally
+        {
+            window.Close();
+            if(window.ReviewingReceipts)Click(window.ExitWithout);
+        }
         Console.WriteLine("PASS  checked local drive handoff, retry, reuse, new volume identity and stale letters");
     }
 }

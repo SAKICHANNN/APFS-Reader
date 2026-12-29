@@ -9,15 +9,22 @@ public static partial class DriveText
         UiLanguage.English ?
             $"Unsaved edit receipts · {value0}" :
             $"还有 {value0} 份编辑凭证未保存";
+    internal static string WorkspaceRecord(long step)=>UiLanguage.English ?
+        $"Workspace check  ·  Step {step:N0}" : $"工作区核对记录  ·  第 {step:N0} 步";
+    internal static string UnsavedRecords(int count)=>UiLanguage.English ?
+        $"Save your records before closing  ·  {count}" : $"还有 {count} 份记录未保存";
+    internal static string KeepWorkspaceChecks=>UiLanguage.English ?
+        "Save these records in a trusted local folder, separate from your files. To resume a drive, use the check from its last disconnect. This list disappears when you close the window." :
+        "请选择可信的本机文件夹，和原件分开保存。继续编辑时请用该盘上次断开时的核对记录。关闭窗口后，这份列表就会消失。";
     internal static string SaveInstructions =>
         UiLanguage.English ?
-            "Your edits are on this PC. Keep these receipts for next time. Choose a trusted local folder separate from the originals." :
+            "Your edits are on this PC. Keep these receipts for next time. Choose a trusted local folder separate from the originals. " :
             "改动已保存在电脑上。下次继续编辑还需要下列凭证。请选一个可信的本机文件夹，与原件分开保管。";
     internal static string LostReceipts =>
         UiLanguage.English ?
             "You cannot retrieve these receipts here after closing." :
             "关窗后不能再从这里取回凭证。";
-    public static string SaveAndClose => UiLanguage.English ? "Save and close…" : "保存凭证并关闭…";
+    public static string SaveAndClose => UiLanguage.English ? "Save and close…" : "保存并关闭…";
     internal static string SaveClose => UiLanguage.English ? "Save all and close…" : "全部保存并关闭…";
     internal static string StoppingReceipts =>
         UiLanguage.English ?
@@ -29,14 +36,14 @@ public static partial class DriveText
             "待保存的记录已变化，请重新确认。";
     internal static string SaveDirectory =>
         UiLanguage.English ?
-            "Save these receipts in a local folder separate from the originals" :
-            "将列出的凭证另存到本机文件夹，与原件分开保管";
+            "Save records in a local folder separate from the originals" :
+            "将列出的记录另存到本机文件夹，与原件分开保管";
     internal static string VerifyDestination =>
         UiLanguage.English ?
             "The pending receipts changed. Choose the destination again." :
             "待保存的记录已变化，请重新选择位置。";
     internal static string StopSaving => UiLanguage.English ? "Stop saving" : "停止保存";
-    internal static string SavingReceipts => UiLanguage.English ? "Saving and verifying receipts…" : "正在保存和核对凭证…";
+    internal static string SavingReceipts => UiLanguage.English ? "Saving and verifying records…" : "正在保存和核对记录…";
     internal static string Stopped => UiLanguage.English ? "Stopped. " : "已停止。";
     public static string Back => UiLanguage.English ? "Back" : "返回";
     internal static string SavedCount(object? value0) =>
@@ -46,8 +53,8 @@ public static partial class DriveText
     internal static string ReceiptsChanged => UiLanguage.English ? "The pending receipts changed. " : "待保存的记录已变化。";
     internal static string UnsavedOnly =>
         UiLanguage.English ?
-            "Only unsaved receipts are listed above." :
-            "上方仅列出还没保存的凭证。";
+            "Only unsaved records are listed above." :
+            "上方仅列出还没保存的记录。";
     internal static string AllSaved =>
         UiLanguage.English ?
             "All receipts are saved. The window remains open." :

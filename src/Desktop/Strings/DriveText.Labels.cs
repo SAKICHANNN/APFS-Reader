@@ -188,8 +188,9 @@ public static partial class DriveText
     public static string Elapsed => UiLanguage.English ? "Elapsed time for this operation" : "本次操作已用时间";
     public static string Checking => UiLanguage.English ? "Checking background drives…" : "正在核实后台挂载…";
     public static string SaveBeforeClosing => UiLanguage.English ? "Save receipts before closing" : "关闭前保存凭证";
-    public static string PendingReceipts => UiLanguage.English ? "Unsaved receipts" : "待保存的凭证";
+    public static string PendingReceipts => UiLanguage.English ? "Unsaved records" : "待保存的记录";
     public static string CloseWithoutSaving => UiLanguage.English ? "Close without saving" : "不保存凭证，关闭";
+    internal static string SkipRecords => UiLanguage.English ? "Close without saving" : "不保存记录，关闭";
     public static string CloseHint =>
         UiLanguage.English ?
             "Closing keeps other drives connected. Disconnect and safely remove the disk in Windows before unplugging." :

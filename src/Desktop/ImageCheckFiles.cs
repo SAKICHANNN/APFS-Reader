@@ -7,7 +7,7 @@ namespace Apfs.Desktop;
 
 public partial class DriveCenter
 {
-    readonly HashSet<ImageWorkspaceReceipt> exportedChecks=[];
+    readonly HashSet<string> exportedChecks=new(StringComparer.Ordinal);
     ImageWorkspaceReceipt? importedCheck;
     string? importedFile;
     long selectionVersion;
@@ -20,7 +20,7 @@ public partial class DriveCenter
     void ShowImageCheck(ImageWorkspaceReceipt check)
     {
         if(HistoryRows.SelectedItem is not ImageLog row)return;
-        bool done=exportedChecks.Contains(check);
+        bool done=exportedChecks.Contains(check.WorkspaceSha256);
         HomeSaved.Visibility=Visibility.Visible;
         HomeSavedTitle.Text=DriveText.SavedPrefix+Label(row.File);
         HomeSavedHint.Text=done?DriveText.CheckKept:DriveText.CheckOffer;
@@ -50,7 +50,7 @@ public partial class DriveCenter
         if(!ReferenceEquals(SelectedImageCheck,check))throw new IOException(DriveText.ReceiptChanged);
         Say(DriveText.SavingCheck);
         await Task.Run(()=>check.SaveNew(path,cancel),cancel);
-        exportedChecks.Add(check);
+        exportedChecks.Add(check.WorkspaceSha256);
         RefreshSaved();
         Say(DriveText.CheckKept);
     });

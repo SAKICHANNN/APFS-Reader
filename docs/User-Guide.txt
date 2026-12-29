@@ -189,7 +189,11 @@ Create a drive on your PC
    up to 1,536 files and folders combined.
 4. When done, close your files, disconnect the drive in the app and choose
    Save check (保存核对记录). Save the new .apfscheck somewhere trusted.
-   Closing the window alone leaves the drive connected.
+   If you close the window after disconnecting, you can save any missing
+   checks together. Each name shows a step number and a short code. If a
+   name is taken, the app keeps the existing file and offers a new name
+   for the unsaved record. Closing the window alone leaves a connected
+   drive running. Disconnect first to get a new check.
 5. To return, choose Resume drive (继续编辑本机盘) on Home, select your
    .apfswork file and choose the latest check. The same window remembers
    the check after a clean disconnect. If the check fails, keep all three
