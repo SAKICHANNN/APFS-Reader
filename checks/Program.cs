@@ -128,6 +128,7 @@ internal static partial class Program
         }
         if(args is ["--device-workspace-dialog"]){await DeviceDialogChecks();return;}
         if(args is ["--live-home"]){await CenterExternal.LiveHome();return;}
+        if(args is ["--english-setup"]){await EnglishSetup();return;}
         if(args is ["--english-home"]){await EnglishHome();return;}
         if(args is ["--offline-start"]){await OfflineStart();return;}
         if(args is ["--desktop-navigation"]){await DesktopNavigation();return;}

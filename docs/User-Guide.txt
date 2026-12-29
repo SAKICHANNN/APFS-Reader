@@ -13,7 +13,7 @@ start the app with one of these commands.
 
 You can add --drives to open the advanced view. The language choice
 does not change disk labels, filenames, saved receipts or system settings.
-The file browser, setup dialogs and some diagnostics still use Chinese.
+The file browser and some diagnostics still use Chinese.
 
 Start with the built-in demo
 ----------------------------
@@ -91,9 +91,9 @@ Never delete an original on the strength of a filename or a matching size.
 Edit files without changing the source
 --------------------------------------
 
-In drive management (盘符管理), select a supported source. For a first test
-use the demo. Choose local editing (本地可编辑), then create a workspace
-(新建工作区) in a new file on a fixed local NTFS drive. Use a free letter.
+For a first test, choose Advanced (高级工具) and select the built-in demo.
+Choose Edit locally (本地可编辑), then New workspace (新建工作区). Pick
+a new filename on a fixed local NTFS drive and a free drive letter.
 Create a small document from Explorer, rename it and save. Close the document
 and detach the drive before opening the same workspace again.
 
@@ -107,10 +107,22 @@ A supported physical-device workspace also uses a matching partition index
 full reads. Avoid it on an unstable disk. If an identity or digest changes,
 stop and reconnect the original source. Keep the previous files together.
 
-To start with a blank volume, use the new writable drive action and choose
-a new image in a local folder. Capacity choices include space used by APFS
-metadata. A new drive may have less space for files than the image size.
-A new or resumed image is separate from any Mac disk. Keep the previous
+Create a drive on your PC
+-------------------------
+
+1. On Home choose New drive (新建本机盘). Choose a new filename on a
+   fixed local NTFS drive. The app suggests an available drive letter.
+2. Choose the space you need for files. Check the free space required on
+   your PC too. The original, new image and edit history take extra space.
+   Show file paths identifies the companion files you need to keep.
+3. Choose Create and open. After editing in Windows, close your files and
+   choose Disconnect and save. Wait for verification before moving anything.
+4. Save the edit receipt (.apfsreceipt) separately in a trusted location.
+   Keep the original, companion files and receipt. Use Resume drive to check
+   the saved image and start a new version. If you lost the receipt, use
+   Open image to read files and copy them out.
+
+A local drive is separate from any physical Mac disk. Keep the previous
 version and the saved receipt until you have reopened and checked the new one.
 The image writer supports a limited set of layouts and operations. Verify
 interoperability independently before you depend on an image in another OS.

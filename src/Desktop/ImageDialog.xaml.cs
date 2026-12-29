@@ -23,7 +23,7 @@ public partial class ImageDialog:Window
     readonly ImageInputs? inputs;
     CancellationTokenSource? active;
     string? destination,pathWarning;
-    const string PathHint="选择位置或粘贴新的 .apfs 文件完整路径";
+    static string PathHint=>SetupText.PathHint;
     bool loaded,closeAfterCancel;
     internal DetachedWorkspace? Detached {get;private set;}
     internal ImageResult? Result {get;private set;}
@@ -38,39 +38,39 @@ public partial class ImageDialog:Window
         Width=Math.Clamp(work.Width-52,MinWidth,Math.Max(MinWidth,Width));
         Height=Math.Clamp(work.Height-65,MinHeight,source==null?554:690);
         bool blank=source==null;
-        Title=Heading.Text=blank?"新建 APFS 镜像":"另存为 APFS 镜像";
-        Explanation.Text=blank?"在电脑上创建空白卷，然后从盘符管理挂载。":"将原镜像和已提交的改动合成一份独立文件。";
+        Title=Heading.Text=blank?SetupText.NewImage:SetupText.ExportImage;
+        Explanation.Text=blank?SetupText.CreateDescription:SetupText.ExportDescription;
         Safety.Text=blank?
-            "单个未加密卷，区分大小写。仅在本机固定 NTFS 盘上新建文件。不会格式化磁盘或覆盖已有文件。":
-            "仅支持本程序创建的标准新卷。先卸载工作区，保留原镜像和改动文件。新卷会重建标识、文件编号及根目录时间。无法保留的名称或属性会阻止另存。";
-        Apply.Content=blank?"创建镜像":"核对并另存";
+            SetupText.BlankDetails:
+            SetupText.ExportDetails;
+        Apply.Content=blank?SetupText.CreateImage:SetupText.CheckExport;
         if(source!=null)
         {
             Inputs.Visibility=Identity.Visibility=Visibility.Visible;
-            Original.Text="原镜像     "+DriveCenter.Label(Path.GetFileName(source.Image));
-            Journal.Text="工作区     "+DriveCenter.Label(Path.GetFileName(source.Workspace));
+            Original.Text=SetupText.OriginalImage+DriveCenter.Label(Path.GetFileName(source.Image));
+            Journal.Text=SetupText.Workspace+DriveCenter.Label(Path.GetFileName(source.Workspace));
             Original.ToolTip=DriveCenter.Label(source.Image);
             Journal.ToolTip=DriveCenter.Label(source.Workspace);
             NameField.Visibility=Visibility.Collapsed;
             Grid.SetColumn(SizeField,0);
             Grid.SetColumnSpan(SizeField,3);
-            Capacity.Items.Add(new SizeChoice(null,"与原镜像相同"));
+            Capacity.Items.Add(new SizeChoice(null,SetupText.SameSize));
             bool pinned=source.Expected!=null;
-            Identity.Header=pinned?"已绑定本次卸载的工作区摘要":"核对上次保存的工作区摘要";
+            Identity.Header=pinned?SetupText.BoundDigest:SetupText.VerifyDigest;
             Identity.IsExpanded=!pinned && source.Live==null;
-            HashHint.Text=pinned?"若工作区与本次卸载时不同，程序会停止另存。":
-                "请用工作区 SHA-256，勿填成品镜像摘要。底本已提交多个检查点时必填。单检查点底本可留空，无法识别旧日志。";
+            HashHint.Text=pinned?SetupText.ChangeStops:
+                SetupText.WorkspaceHashHint;
             Expected.Text=source.Expected??"";
             Expected.IsReadOnly=pinned;
         }
         if(source?.Live is {} live)
         {
-            Title=Heading.Text=$"卸载 {live.Letter}: 并另存";
-            Explanation.Text="请先保存并关闭正在使用该盘符的文件。";
-            Safety.Text="只支持本程序创建的标准新卷。先检查目标，再卸载并核对工作区摘要。即使取消另存，盘符也可能已卸载。原镜像和工作区会保留，新卷将重建标识、文件编号和根目录时间。";
+            Title=Heading.Text=SetupText.DisconnectTitle(live.Letter);
+            Explanation.Text=SetupText.CloseFirst;
+            Safety.Text=SetupText.DetachDetails;
             Expected.IsReadOnly=true;
             Identity.Visibility=Visibility.Collapsed;
-            Apply.Content="卸载并另存";
+            Apply.Content=SetupText.DetachSave;
         }
         foreach(int n in NativeImages.SizesMiB)
             Capacity.Items.Add(new SizeChoice(n,n<1024?$"{n} MiB":$"{n/1024} GiB"));
@@ -87,19 +87,18 @@ public partial class ImageDialog:Window
 
     void ValidateFields()
     {
-        int? size=(Capacity.SelectedItem as SizeChoice)?.MiB;
-        SizeHint.Text=size is int n?$"完整写入 {Display.Size((long)n<<20)}，目标盘还需留出至少 128 MiB。":
-            "空间不足时可选择更大容量。新文件会写满所选容量，另需至少 128 MiB 可用空间。";
+        SizeHint.Text=Capacity.SelectedItem is SizeChoice{MiB:not null} size?
+            SetupText.FullWrite(size.Name):SetupText.Larger;
         string label=VolumeLabel.Text;
         string? warning=null;
         if(inputs==null)
         {
             if(string.IsNullOrWhiteSpace(label) || label!=label.Trim() || WindowsNames.HasDisplayControl(label) ||
                 label.AsSpan().ContainsAny('/','\\',':') || Encoding.UTF8.GetByteCount(label)>255)
-                warning="请检查卷名。去掉控制字符、路径分隔符、冒号和首尾空白，UTF-8 编码不超过 255 字节。";
+                warning=SetupText.NameHint;
         }
         else if(Expected.Text is {Length:>0} text && (text.Length!=64 || !text.All(char.IsAsciiHexDigit)))
-            warning="工作区 SHA-256 应为 64 位十六进制字符。";
+            warning=SetupText.HashLength;
         warning??=pathWarning;
         Status(warning??"",warning!=null);
         Apply.IsEnabled=warning==null && Capacity.SelectedItem!=null && destination!=null;
@@ -120,9 +119,9 @@ public partial class ImageDialog:Window
             var dialog=new SaveFileDialog
             {
                 AddToRecent=false,DereferenceLinks=false,CreateTestFile=false,CreatePrompt=false,
-                OverwritePrompt=false,AddExtension=true,DefaultExt=".apfs",Filter="APFS 镜像文件|*.apfs",
-                FileName=inputs==null?"空白卷.apfs":Path.GetFileNameWithoutExtension(inputs.Image)+" · 新版.apfs",
-                Title="选择新文件的位置，已有文件不会被覆盖"
+                OverwritePrompt=false,AddExtension=true,DefaultExt=".apfs",Filter=SetupText.ImageFilter,
+                FileName=inputs==null?SetupText.BlankName:Path.GetFileNameWithoutExtension(inputs.Image)+SetupText.ExportSuffix,
+                Title=SetupText.ChooseNew
             };
             if(dialog.ShowDialog(this)==true)SetDestination(dialog.FileName);
         }
@@ -142,7 +141,7 @@ public partial class ImageDialog:Window
     {
         if(active!=null || Result!=null)throw new InvalidOperationException();
         FullPath.Text=path;
-        if(destination!=path)throw new IOException(pathWarning??"请选择新的 .apfs 文件名。");
+        if(destination!=path)throw new IOException(pathWarning??SetupText.NewFile);
     }
 
     void PathChanged(object sender,TextChangedEventArgs args)
@@ -157,7 +156,7 @@ public partial class ImageDialog:Window
                 NativeImages.ValidateTargetPath(path);
                 if(path.Equals(inputs?.Image,StringComparison.OrdinalIgnoreCase) ||
                     path.Equals(Detached?.Image,StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("请为另存的镜像选择新的文件名。");
+                    throw new IOException(SetupText.ExportFile);
                 destination=path;
             }
             catch(Exception ex){pathWarning=Display.Error(ex);}
@@ -187,8 +186,8 @@ public partial class ImageDialog:Window
         Fields.IsEnabled=Apply.IsEnabled=false;
         Meter.Visibility=Visibility.Visible;
         Meter.IsIndeterminate=true;
-        Back.Content="取消操作";
-        Status("准备核验…");
+        Back.Content=SetupText.CancelOperation;
+        Status(SetupText.Preparing);
         Meter.BringIntoView();
         var progress=new Progress<ScanProgress>(p=>
         {
@@ -202,20 +201,20 @@ public partial class ImageDialog:Window
         {
             if(inputs?.Live is {} drive && Detached==null)
             {
-                Status($"检查目标位置，核实并卸载 {drive.Letter}: …");
+                Status(SetupText.CheckingTarget(drive.Letter));
                 Detached=await NativeImages.PrepareSaveAsync(drive,target,choice.MiB,cancel.Token);
                 // Hand-off completed. Any future attempt in this window must
                 // verify this exact receipt without contacting the letter again.
-                Title=Heading.Text="另存已卸载的工作区";
-                Explanation.Text=$"{drive.Letter}: 已卸载。可以保留原镜像和工作区，稍后再另存。";
-                Safety.Text="已绑定卸载时的摘要。原镜像和工作区会保留，新卷将重建标识、文件编号和根目录时间。";
+                Title=Heading.Text=SetupText.SaveDetached;
+                Explanation.Text=SetupText.Detached(drive.Letter);
+                Safety.Text=SetupText.BoundAfter;
                 Identity.Visibility=Visibility.Visible;
-                Identity.Header="已绑定本次卸载的工作区摘要";
-                HashHint.Text="若工作区与本次卸载时不同，程序会停止另存。";
+                Identity.Header=SetupText.BoundDigest;
+                HashHint.Text=SetupText.ChangeStops;
                 Original.ToolTip=DriveCenter.Label(Detached.Image);
                 Journal.ToolTip=DriveCenter.Label(Detached.Workspace);
                 Expected.Text=Detached.Status.WorkspaceSha256!;
-                Apply.Content="核对并另存";
+                Apply.Content=SetupText.CheckExport;
             }
             var receipt=Detached;
             Result=await Task.Run(()=>receipt!=null
@@ -226,26 +225,26 @@ public partial class ImageDialog:Window
                 cancel.Token);
             Fields.Visibility=Visibility.Collapsed;
             Report.Visibility=Visibility.Visible;
-            Heading.Text=Result.Generation==null?"镜像已创建":"镜像已另存";
-            Explanation.Text="整份文件已回读，目录、内容和空间分配核对通过。";
+            Heading.Text=Result.Generation==null?SetupText.Created:SetupText.Exported;
+            Explanation.Text=SetupText.ReadBack;
             Summary.Text=DriveCenter.Label(Result.Label)+"   ·   "+Display.Size(Result.Bytes);
             ResultPath.Text=DriveCenter.Label(Result.Path);
-            Stats.Text=$"{Result.Files:N0} 个文件，{Result.Folders:N0} 个文件夹，可用空间 {Display.Size(Result.FreeBytes)}。";
+            Stats.Text=SetupText.Summary(Result.Files,Result.Folders,Display.Size(Result.FreeBytes));
             Digest.Text=Result.Sha256;
-            Status(inputs==null?"选择此镜像后，可新建本地工作区并挂载编辑。":
-                $"已保存第 {Result.Generation:N0} 次提交。可直接挂载新镜像，原镜像和工作区均已保留。");
-            Apply.Content="选择此镜像";
+            Status(inputs==null?SetupText.ChooseToEdit:
+                SetupText.CommitSaved(Result.Generation));
+            Apply.Content=SetupText.UseImage;
             Apply.IsEnabled=true;
             Viewport.ScrollToTop();
             Apply.Focus();
         }
         catch(OperationCanceledException)
         {
-            Status((Detached==null?"":"盘符已卸载。")+"已取消。未发布新镜像，已写入的 .partial 临时文件不能用作副本。",true);
+            Status((Detached==null?"":SetupText.Closed)+SetupText.ExportCanceled,true);
         }
         catch(Exception ex)
         {
-            Status((Detached==null?"":"盘符已卸载，另存未完成。请保留原镜像和工作区。")+Display.Error(ex),true);
+            Status((Detached==null?"":SetupText.ExportFailed)+Display.Error(ex),true);
         }
         finally
         {
@@ -253,7 +252,7 @@ public partial class ImageDialog:Window
             Meter.Visibility=Visibility.Collapsed;
             Meter.IsIndeterminate=false;
             Fields.IsEnabled=Back.IsEnabled=true;
-            Back.Content=Result==null?"取消":"关闭";
+            Back.Content=Result==null?SetupText.Cancel:SetupText.Close;
             Apply.IsEnabled=true;
             if(Result==null)StatusLine.BringIntoView();
             if(closeAfterCancel && Result==null)Close();
@@ -265,7 +264,7 @@ public partial class ImageDialog:Window
         if(active==null){Close();return;}
         Back.IsEnabled=false;
         active.Cancel();
-        Status("正在停止，保留原件…");
+        Status(SetupText.Preserving);
     }
 
     void BeforeClose(object? sender,CancelEventArgs e)

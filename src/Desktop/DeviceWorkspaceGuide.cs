@@ -17,36 +17,36 @@ public partial class DeviceWorkspaceDialog
 
     void SetupGuide()
     {
-        Title=Heading.Text="在本机编辑";
+        Title=Heading.Text=SetupText.EditLocally;
         string title=DriveCenter.Label(device.Model).Trim();
-        Source.Text=(title.Length>0?title:"Mac 硬盘")+"  ·  "+Display.Size(device.Size)+
-            (device.WindowsDriveLetter is char c?$"  ·  Windows 中显示为 {c}:":"");
-        Intro.Text="原硬盘只读。新建、修改和删除只在这台电脑上生效。";
+        Source.Text=(title.Length>0?title:SetupText.MacDisk)+"  ·  "+Display.Size(device.Size)+
+            (device.WindowsDriveLetter is char c?SetupText.LetterSuffix(c):"");
+        Intro.Text=SetupText.LocalScope;
         Partition.Visibility=ActionMode.Visibility=IndexFileField.Visibility=IndexDigestField.Visibility=
             LogDigestField.Visibility=DestinationField.Visibility=UsePair.Visibility=Visibility.Collapsed;
-        ReadVolumes.Content="读取磁盘";
-        AutomationProperties.SetName(ReadVolumes,"只读获取可用的磁盘名称，可能需要 Windows 许可");
-        ModeCaption.Text="编辑方式";
-        VolumeCaption.Text="要打开的磁盘";
+        ReadVolumes.Content=SetupText.ReadDisk;
+        AutomationProperties.SetName(ReadVolumes,SetupText.ReadDiskHint);
+        ModeCaption.Text=SetupText.EditMode;
+        VolumeCaption.Text=SetupText.TargetDisk;
         GuideMode.Visibility=Visibility.Visible;
         GuideMode.SelectedIndex=0;
         CodeBox.Visibility=PasteCode.Visibility=Visibility.Collapsed;
         GuideFiles.Visibility=Visibility.Visible;
         DeviceCode.IsReadOnly=true;
-        AutomationProperties.SetName(LogFile,"本机改动文件");
+        AutomationProperties.SetName(LogFile,SetupText.ChangeFile);
     }
 
     static string VolumeLabel(DeviceVolume item,int index,IReadOnlyList<DeviceVolume> values)
     {
-        static string Name(DeviceVolume v)=>DriveCenter.Label(v.Name).Trim() is {Length:>0} n?n:"未命名磁盘";
+        static string Name(DeviceVolume v)=>DriveCenter.Label(v.Name).Trim() is {Length:>0} n?n:SetupText.Untitled;
         string name=Name(item);
         bool SameName(DeviceVolume v)=>string.Equals(Name(v),name,StringComparison.OrdinalIgnoreCase);
         if(!values.Any(v=>v.VolumeId!=item.VolumeId && SameName(v)))return name;
         string counts=item.Files is ulong files && item.Folders is ulong dirs?
-            $"  ·  {files:N0} 个文件  ·  {dirs:N0} 个文件夹":"";
+            SetupText.Counts(files,dirs):"";
         bool tie=values.Any(v=>v.VolumeId!=item.VolumeId && SameName(v) &&
             (counts.Length==0 || v.Files==item.Files && v.Folders==item.Folders));
-        return (tie?$"第 {index+1} 项  ·  ":"")+name+counts;
+        return (tie?SetupText.Item(index+1):"")+name+counts;
     }
 
     void GuideChanged(object sender,SelectionChangedEventArgs e)
@@ -62,30 +62,30 @@ public partial class DeviceWorkspaceDialog
         GuideMode.IsEnabled=letter!=null;
         Volumes.IsEnabled=Volumes.Items.Count>0;
         VolumeDetails.Text=!ready?Volumes.Items.Count==0?
-            "请点「读取磁盘」。Windows 可能请求只读许可。这一步不会开始长时间核对。":
-            "请按名称和文件数选择。无法辨认时请先只读查看。":$"将在「此电脑」中显示为 {letter}:";
+            SetupText.FirstRead:
+            SetupText.Identify:SetupText.ExplorerLetter(letter);
         LogFileField.IsEnabled=ready;
-        LogFileCaption.Text=again?"上次保存在电脑上的改动文件":"改动保存在电脑的哪个位置";
-        PickLogFile.Content=again?"选择文件":"选择位置";
+        LogFileCaption.Text=again?SetupText.PreviousChanges:SetupText.SaveChanges;
+        PickLogFile.Content=again?SetupText.SelectFile:SetupText.PickLocation;
         DeviceCodeField.Visibility=again?Visibility.Visible:Visibility.Collapsed;
         DeviceCodeField.IsEnabled=ready && LogFile.Text.Length>0;
         CodeLoaded.Visibility=loadedName!=null?Visibility.Visible:Visibility.Collapsed;
-        CodeLabel.Text=loadedName==null?"":"已选择  ·  "+DriveCenter.Label(loadedName);
+        CodeLabel.Text=loadedName==null?"":SetupText.Selected+DriveCenter.Label(loadedName);
         Acknowledge.Visibility=Visibility.Visible;
         Acknowledge.IsEnabled=false;
         Apply.IsEnabled=false;
         Instructions.Text=again?
-            "请连接原盘，选择上次的改动文件和自己保存的最新设备凭证。不要同时在其他软件中修改原盘。":
-            prepared!=null?"已核对两遍，结果一致。打开前会再次检查所选硬盘，所有改动仍只保存在本机。":
-            $"首次要完整读取 {Display.Size(device.Size)} 两遍，共读 {Display.Size(2m*device.Size)}，大容量盘可能需要数小时甚至一天以上。"+
-            $"辅助文件约占 {Display.Size(ops.IndexBytes)}，改动另计。若硬盘有异常，请先备份，暂勿开始。";
+            SetupText.Reconnect:
+            prepared!=null?SetupText.TwoReadsMatch:
+            SetupText.FullRead(Display.Size(device.Size),Display.Size(2m*device.Size))+
+            SetupText.SpaceNeeded(Display.Size(ops.IndexBytes));
         ConsentText.Text=again || prepared!=null?
-            "我会保留原盘和本机文件，卸载后另存设备凭证。":
-            "硬盘适合长时间读取。我会保持连接，期间不修改原盘。";
+            SetupText.KeepDevice:
+            SetupText.ReadConsent;
         AutomationProperties.SetName(Acknowledge,ConsentText.Text);
-        Apply.Content=again || prepared!=null?"打开并编辑":"核对硬盘";
-        GuideFiles.Text=again?"请将同名的辅助文件留在改动文件旁。其他位置请使用高级工具。":
-            "请选择另一块硬盘上的本机文件夹。这里还会保存一个同名辅助文件。";
+        Apply.Content=again || prepared!=null?SetupText.OpenEdit:SetupText.CheckDisk;
+        GuideFiles.Text=again?SetupText.KeepNearby:
+            SetupText.OtherDrive;
         string index="";
         string? error=null;
         if(v!=null && LogFile.Text.Length>0)
@@ -93,7 +93,7 @@ public partial class DeviceWorkspaceDialog
             try
             {
                 index=DeviceWorkspaces.CompanionIndex(v.VolumeId,LogFile.Text);
-                GuideFiles.Text=(again?"同时核对  ·  ":"辅助文件  ·  ")+DriveCenter.Label(Path.GetFileName(index));
+                GuideFiles.Text=(again?SetupText.AlsoVerify:SetupText.Companion)+DriveCenter.Label(Path.GetFileName(index));
             }
             catch(Exception ex){error=Display.Error(ex);}
         }
@@ -101,12 +101,12 @@ public partial class DeviceWorkspaceDialog
         try{IndexFile.Text=index;}
         finally{changing=false;}
         if(Running)return;
-        if(letter==null){Say("没有空闲盘符。请关闭本窗口，刷新后再试。",true);return;}
-        if(!ready){Say("读取磁盘信息后再选择本机文件。");return;}
-        if(GuideMode.SelectedIndex is not (0 or 1)){Say("请选择编辑方式。");return;}
+        if(letter==null){Say(SetupText.NoFreeLetters,true);return;}
+        if(!ready){Say(SetupText.ReadBeforeFiles);return;}
+        if(GuideMode.SelectedIndex is not (0 or 1)){Say(SetupText.SelectMode);return;}
         if(error!=null){Say(error,true);return;}
-        if(index.Length==0){Say(again?"请选择上次的改动文件。":"请在电脑上选择新的保存位置。");return;}
-        if(again && loadedName==null){Say("请选择上次另存的设备凭证。");return;}
+        if(index.Length==0){Say(again?SetupText.SelectChanges:SetupText.SelectLocation);return;}
+        if(again && loadedName==null){Say(SetupText.SelectDeviceReceipt);return;}
         if(again || prepared!=null)
         {
             try{_=GuideRequest(v!);}
@@ -114,19 +114,19 @@ public partial class DeviceWorkspaceDialog
         }
         Acknowledge.IsEnabled=true;
         Apply.IsEnabled=Acknowledge.IsChecked==true;
-        Say(Apply.IsEnabled?again || prepared!=null?"原硬盘不会被写入。关闭文件后请安全卸载。":
-            "准备好后点「核对硬盘」。可随时取消读取。":"请核对所选硬盘和本机位置，再勾选确认。");
+        Say(Apply.IsEnabled?again || prepared!=null?SetupText.ReadOnlyDevice:
+            SetupText.CheckWhenReady:SetupText.ConfirmDevice);
     }
 
     DriveRequest GuideRequest(DeviceVolume volume)
     {
         if(!guided || letter is not char drive || GuideMode.SelectedIndex is not (0 or 1) ||
             DeviceWorkspaces.CompanionIndex(volume.VolumeId,LogFile.Text)!=IndexFile.Text)
-            throw new IOException("磁盘或文件位置已变化，请重新选择。");
+            throw new IOException(SetupText.DeviceChanged);
         if(GuideMode.SelectedIndex==1 && loadedName!=null && prepared==null)return Attachment(volume);
         if(GuideMode.SelectedIndex!=0 || prepared is not {} p || p.Revision!=editVersion ||
             p.Volume!=volume || p.Log!=LogFile.Text || p.Index!=IndexFile.Text)
-            throw new IOException("请重新核对硬盘和本机文件。");
+            throw new IOException(SetupText.RecheckDevice);
         return volume.Attach(device,drive,p.Index,p.Digest,p.Log,true);
     }
 
@@ -143,24 +143,24 @@ public partial class DeviceWorkspaceDialog
         string log=LogFile.Text,index=DeviceWorkspaces.CompanionIndex(volume.VolumeId,log);
         long revision=editVersion;
         if(index!=IndexFile.Text || ops.PreviewNew is not {} previewNew)
-            throw new IOException("无法核对本机保存位置。");
+            throw new IOException(SetupText.UnknownLocation);
         bool SameSelection()=>!closed && revision==editVersion && Selected==volume && LogFile.Text==log &&
             IndexFile.Text==index && GuideMode.SelectedIndex==0;
         await Run(async (cancel,progress)=>
         {
             await Task.Run(()=>previewNew(volume,log),cancel);
             cancel.ThrowIfCancellationRequested();
-            if(!SameSelection())throw new IOException("保存位置已变化，未开始读取。");
+            if(!SameSelection())throw new IOException(SetupText.LocationChanged);
             var r=await ops.Capture(volume,index,cancel,progress);
             if(r.VolumeId!=volume.VolumeId || r.ContainerId!=volume.ContainerId || r.VolumeXid!=volume.VolumeXid ||
                 r.Checkpoint!=volume.Checkpoint || r.PartitionBytes!=device.Size || r.IndexBytes!=ops.IndexBytes ||
                 r.IndexSha256 is not {Length:64} digest || !digest.All(char.IsAsciiHexDigit) || digest.All(c=>c=='0'))
-                throw new IOException("核对结果与所选磁盘不符。请保留原件，暂勿编辑。");
+                throw new IOException(SetupText.WrongDisk);
             // A cancel after publication must not hide the saved index or
             // continue to a mount. Return to a separate confirmation instead.
-            remember(new("分区索引",Path.GetFileName(index),volume.VolumeId,volume.Checkpoint,digest));
+            remember(new(SetupText.PartitionIndex,Path.GetFileName(index),volume.VolumeId,volume.Checkpoint,digest));
             if(cancel.IsCancellationRequested || !SameSelection())
-                throw new IOException("辅助文件已经保存，未打开盘符。请保留文件，可从高级工具继续。");
+                throw new IOException(SetupText.NotOpened);
             prepared=new(volume,index,log,digest,revision);
             Acknowledge.IsChecked=false;
         });

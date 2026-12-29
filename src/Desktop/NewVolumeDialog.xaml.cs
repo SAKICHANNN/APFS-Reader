@@ -54,7 +54,7 @@ public partial class NewVolumeDialog:Window
         {
             long bytes=capacity(mib);
             if(bytes<=0 || bytes%4096!=0 || bytes>((long)mib<<20))
-                throw new InvalidDataException("无法确认新卷可用空间，已停止新建。");
+                throw new InvalidDataException(SetupText.SpaceUnknown);
             sizes.Add(new SizeChoice(mib,bytes,simple));
         }
         Capacity.ItemsSource=sizes;
@@ -136,11 +136,11 @@ public partial class NewVolumeDialog:Window
         var size=Capacity.SelectedItem as SizeChoice;
         Capacity.ItemsSource=SavingDisk?sizes.Where(s=>NativeVolumes.DiskSizesMiB.Contains(s.MiB)).ToList():sizes;
         Capacity.SelectedItem=size!=null && Capacity.Items.Contains(size)?size:null;
-        SpaceCaption.Text=SavingDisk?"分区容量":"镜像容量";
+        SpaceCaption.Text=SavingDisk?SetupText.PartitionCapacity:SetupText.ImageCapacity;
         AutomationProperties.SetName(Capacity,SpaceCaption.Text);
         DestinationHint.Text=SavingDisk?
-            "选择本机固定 NTFS 盘上的新 .img 文件。分区表和对齐空间另占 2 MiB。":
-            "选择本机固定 NTFS 盘上的新 .apfs 文件，或粘贴完整路径。已有文件不会被覆盖。";
+            SetupText.DiskDestination:
+            SetupText.ImageDestination;
         Edited(sender,e);
     }
     long RequiredSpace(int mib)=>SavingDisk && NativeVolumes.DiskSizesMiB.Contains(mib)?
@@ -155,7 +155,7 @@ public partial class NewVolumeDialog:Window
         try{NativeImages.ValidateTargetPath(path+".base.apfs");}
         catch(IOException ex)
         {
-            throw new IOException("底本需要追加 .base.apfs 后缀。请缩短文件名或保存路径。",ex);
+            throw new IOException(SetupText.BaseSuffix,ex);
         }
     }
 
@@ -176,14 +176,14 @@ public partial class NewVolumeDialog:Window
         selection=null;
         string path=FullPath.Text,label=LabelInput.Text;
         var size=Capacity.SelectedItem as SizeChoice;
-        SizeHint.Text=simple?SpaceSummary(size):size==null?"选择镜像容量。":
-            (ResumePlan is {} source?$"{(Continuing?"接续":"导入")}后约剩 {Usable(source.RemainingBytes)}（{source.RemainingBytes/4096} × 4096 字节）。":
-                $"文件可用约 {Usable(size.Bytes)}（{size.Bytes/4096} × 4096 字节）。")+
-            "每个文件或文件夹另占 4 KiB。"+
-            $"\n本机至少需 {Math.Ceiling(RequiredSpace(size.MiB)/(1024d*1024))} MiB 可用空间。"+
-            (size.MiB==16384?(Continuing?"成品":"底本和成品")+"采用稀疏存储，请选择未压缩、未加密目录。":
-             size.MiB==4096 && !Continuing?"空白底本采用稀疏存储，请选择未压缩、未加密目录。":
-                "后续修改会增加工作区占用。");
+        SizeHint.Text=simple?SpaceSummary(size):size==null?SetupText.SelectSize:
+            (ResumePlan is {} source?SetupText.SpaceAfter((Continuing?SetupText.Continuation:SetupText.Import),Usable(source.RemainingBytes),source.RemainingBytes/4096):
+                SetupText.Usable(Usable(size.Bytes),size.Bytes/4096))+
+            SetupText.EntryCost+
+            SetupText.Required(Math.Ceiling(RequiredSpace(size.MiB)/(1024d*1024)))+
+            (size.MiB==16384?(Continuing?SetupText.FinalOnly:SetupText.BaseAndFinal)+SetupText.Sparse:
+             size.MiB==4096 && !Continuing?SetupText.SparseBase:
+                SetupText.Growth);
         string? error=null;
         if(path.Length!=0)
         {
@@ -191,24 +191,24 @@ public partial class NewVolumeDialog:Window
             catch(Exception ex){error=Display.Error(ex);}
         }
         if(SavingDisk && (size==null || !NativeVolumes.DiskSizesMiB.Contains(size.MiB)))
-            error??="请重新选择支持的分区容量。";
+            error??=SetupText.ChoosePartition;
         if(ResumePlan is {} prior)
         {
             string? historyError=ConfigureHistory(prior);
             error??=historyError;
             if(prior.MiB!=size?.MiB || prior.Label!=label)
-                error??="容量和卷名必须与已核对的版本一致。请重新选择成品。";
+                error??=SetupText.CapacityChanged;
             if(prior.Image.Equals(path,StringComparison.OrdinalIgnoreCase) ||
                 prior.Image.Equals(NativeVolumes.BasePath(path),StringComparison.OrdinalIgnoreCase))
-                error??="请选择新文件名，原镜像及其路径需要保留。";
+                error??=SetupText.OriginalPath;
         }
-        string stem=error==null && path.Length!=0?path:"目标完整路径";
+        string stem=error==null && path.Length!=0?path:SetupText.DestinationPath;
         BasePath.Text=Continuing?ResumePlan!.Image:stem+".base.apfs";
         WorkspacePath.Text=stem+".apfswork";
         if(!ValidLabel(label))
-            error??=simple?"请填写简短的磁盘名称，不要包含斜杠、冒号或首尾空格。":"卷名不能含首尾空白、控制字符、斜杠、反斜杠或冒号，UTF-8 编码最多 255 字节。";
-        if(ChosenLetter==null)error??=Letters.Items.Count==0?"没有空闲盘符。释放盘符后请重新展开列表。":
-            "请重新选择空闲盘符。";
+            error??=simple?SetupText.ShortName:SetupText.VolumeNameRule;
+        if(ChosenLetter==null)error??=Letters.Items.Count==0?SetupText.NoLetter:
+            SetupText.SelectLetter;
         if(error==null && path.Length!=0 && size!=null && ChosenLetter is char drive)
             selection=new(path,label,drive,size.MiB,Continuing,ChosenKey,SavingDisk);
         Confirm.IsEnabled=selection!=null;
@@ -233,9 +233,9 @@ public partial class NewVolumeDialog:Window
             {
                 AddToRecent=false,DereferenceLinks=false,CreateTestFile=false,CreatePrompt=false,
                 OverwritePrompt=false,AddExtension=true,DefaultExt=SavingDisk?".img":".apfs",
-                Filter=SavingDisk?"整盘镜像文件|*.img":"APFS 镜像文件|*.apfs",
-                FileName=SavingDisk?(ResumePlan!=null?"新版本.img":"本机盘.img"):ResumePlan!=null?"新版本.apfs":simple?"我的文件.apfs":"可写盘.apfs",
-                Title=simple?"选择磁盘文件的保存位置":"选择安全卸载后生成的成品位置"
+                Filter=SavingDisk?SetupText.DiskFilter:SetupText.ImageFilter,
+                FileName=SavingDisk?(ResumePlan!=null?SetupText.RevisionDisk:SetupText.LocalDisk):ResumePlan!=null?SetupText.RevisionImage:simple?SetupText.MyFiles:SetupText.WritableImage,
+                Title=simple?SetupText.SaveDrive:SetupText.SaveFinal
             };
             if(picker.ShowDialog(this)==true)SetDestination(picker.FileName);
         }
@@ -260,12 +260,12 @@ public partial class NewVolumeDialog:Window
         var prior=ResumePlan;
         checking=true;
         Fields.IsEnabled=Apply.IsEnabled=false;
-        Status(simple?"正在检查保存位置、可用空间和盘符…":choice.Continue?"正在核对新镜像和工作区的保存位置与盘符…":"正在核对所选位置、三个文件名和盘符…");
+        Status(simple?SetupText.CheckingPath:choice.Continue?SetupText.CheckingPair:SetupText.CheckingThree);
         try
         {
             static void RequireFree(char drive)
             {
-                if(!DriveLetters.Free(drive))throw new IOException($"盘符 {drive}: 已被占用。请重新选择空闲盘符。");
+                if(!DriveLetters.Free(drive))throw new IOException(SetupText.LetterBusy(drive));
             }
             RequireFree(choice.Drive);
             await Task.Run(()=>
@@ -277,7 +277,7 @@ public partial class NewVolumeDialog:Window
             });
             if(closed)return;
             RequireFree(choice.Drive);
-            if(prior!=ResumePlan || choice!=selection || Confirm.IsChecked!=true)throw new IOException("参数已更改，请重新确认。");
+            if(prior!=ResumePlan || choice!=selection || Confirm.IsChecked!=true)throw new IOException(SetupText.Changed);
             PreservingHistory=choice.Continue;
             SelectedHistoryKey=choice.HistoryKey;
             CreateDisk=choice.Disk && prior==null;

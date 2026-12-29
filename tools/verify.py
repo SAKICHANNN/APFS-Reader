@@ -206,6 +206,7 @@ def main():
         python("check-help",exe)
         check("offline-start","--offline-start")
         check("english-home","--english-home")
+        check("english-setup","--english-setup")
         if args.profile=="build":
             test("sample")
         else:

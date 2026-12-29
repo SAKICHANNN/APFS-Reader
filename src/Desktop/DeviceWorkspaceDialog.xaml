@@ -1,8 +1,9 @@
 <Window x:Class="Apfs.Desktop.DeviceWorkspaceDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:word="clr-namespace:Apfs.Desktop"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Style="{StaticResource {x:Type Window}}" Icon="{StaticResource BrandLogo}"
-    Title="设备工作区" AutomationProperties.AutomationId="DeviceWorkspaceDialog"
+    Title="{x:Static word:SetupText.DeviceWorkspace}" AutomationProperties.AutomationId="DeviceWorkspaceDialog"
     Width="678" MinWidth="510" Height="768" MinHeight="426" ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner" PreviewKeyDown="Shortcuts" Closing="ClosingDialog"
     Foreground="{DynamicResource Ink}">
@@ -31,12 +32,12 @@
         </Border>
         <StackPanel>
           <StackPanel Orientation="Horizontal">
-            <TextBlock x:Name="Heading" Style="{StaticResource H1}" Text="设备工作区" FontSize="21"/>
-            <TextBlock Text="实验功能" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Amber}"
+            <TextBlock x:Name="Heading" Style="{StaticResource H1}" Text="{x:Static word:SetupText.DeviceWorkspace}" FontSize="21"/>
+            <TextBlock Text="{x:Static word:SetupText.Experimental}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Amber}"
                        VerticalAlignment="Center" Margin="12,0,0,0"/>
           </StackPanel>
           <TextBlock x:Name="Intro" Style="{StaticResource Hint}" Margin="0,4,0,0"
-                     Text="原盘只读。把索引和改动文件放到另一块固定 NTFS 盘上。"/>
+                     Text="{x:Static word:SetupText.KeepElsewhere}"/>
         </StackPanel>
       </DockPanel>
     </Border>
@@ -45,7 +46,7 @@
       <StackPanel Margin="25,17,25,16">
         <StackPanel x:Name="Fields">
           <DockPanel>
-            <Button x:Name="ReadVolumes" Content="读取卷列表" Tag="&#xE72C;" DockPanel.Dock="Right"
+            <Button x:Name="ReadVolumes" Content="{x:Static word:SetupText.ReadVolumes}" Tag="&#xE72C;" DockPanel.Dock="Right"
                     Margin="12,0,0,0" MinHeight="36" Click="ReadClick" AutomationProperties.AutomationId="ReadDeviceVolumes"/>
             <StackPanel VerticalAlignment="Center">
               <TextBlock x:Name="Source" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"
@@ -56,27 +57,27 @@
           <Grid Margin="0,14,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="181"/></Grid.ColumnDefinitions>
             <StackPanel>
-              <TextBlock x:Name="VolumeCaption" Style="{StaticResource Caption}" Text="当前卷"/>
+              <TextBlock x:Name="VolumeCaption" Style="{StaticResource Caption}" Text="{x:Static word:SetupText.CurrentVolume}"/>
               <ComboBox x:Name="Volumes" MinHeight="38" SelectionChanged="SelectVolume" MaxDropDownHeight="225"
-                        AutomationProperties.Name="选择当前 APFS 卷" AutomationProperties.AutomationId="DeviceVolumes">
+                        AutomationProperties.Name="{x:Static word:SetupText.ChooseCurrent}" AutomationProperties.AutomationId="DeviceVolumes">
                 <ComboBox.ItemTemplate>
                   <DataTemplate><TextBlock Text="{Binding Label}" ToolTip="{Binding Hint}" TextTrimming="CharacterEllipsis"/></DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
             </StackPanel>
             <StackPanel Grid.Column="1" Margin="10,0,0,0">
-              <TextBlock x:Name="ModeCaption" Style="{StaticResource Caption}" Text="操作"/>
+              <TextBlock x:Name="ModeCaption" Style="{StaticResource Caption}" Text="{x:Static word:SetupText.Operation}"/>
               <ComboBox x:Name="GuideMode" Visibility="Collapsed" MinHeight="38" SelectionChanged="GuideChanged"
-                        AutomationProperties.Name="选择编辑方式" AutomationProperties.AutomationId="DeviceGuideMode">
-                <ComboBoxItem Content="首次编辑"/>
-                <ComboBoxItem Content="继续编辑"/>
+                        AutomationProperties.Name="{x:Static word:SetupText.PickMode}" AutomationProperties.AutomationId="DeviceGuideMode">
+                <ComboBoxItem Content="{x:Static word:SetupText.FirstTime}"/>
+                <ComboBoxItem Content="{x:Static word:SetupText.Continue}"/>
               </ComboBox>
               <ComboBox x:Name="ActionMode" SelectionChanged="SelectMode" MinHeight="38"
-                        AutomationProperties.Name="设备工作区操作" AutomationProperties.AutomationId="DeviceAction">
-                <ComboBoxItem Content="建立分区索引"/>
-                <ComboBoxItem Content="新建工作区"/>
-                <ComboBoxItem Content="继续编辑"/>
-                <ComboBoxItem Content="检查与恢复"/>
+                        AutomationProperties.Name="{x:Static word:SetupText.DeviceAction}" AutomationProperties.AutomationId="DeviceAction">
+                <ComboBoxItem Content="{x:Static word:SetupText.IndexAction}"/>
+                <ComboBoxItem Content="{x:Static word:SetupText.NewWorkspace}"/>
+                <ComboBoxItem Content="{x:Static word:SetupText.Continue}"/>
+                <ComboBoxItem Content="{x:Static word:SetupText.CheckRecover}"/>
               </ComboBox>
             </StackPanel>
           </Grid>
@@ -85,53 +86,53 @@
             <TextBlock x:Name="Instructions" Style="{StaticResource Hint}" Foreground="{DynamicResource Ink}"/>
           </Border>
           <CheckBox x:Name="UsePair" Margin="0,12,0,0" Visibility="Collapsed" Checked="PairMode" Unchecked="PairMode"
-                    AutomationProperties.Name="用上次卸载的设备回执代替两项摘要" AutomationProperties.AutomationId="UseDeviceReceipt">
-            <TextBlock Text="使用设备凭证，无需填写两项校验码" TextWrapping="Wrap" FontSize="13"
+                    AutomationProperties.Name="{x:Static word:SetupText.ReplaceDigests}" AutomationProperties.AutomationId="UseDeviceReceipt">
+            <TextBlock Text="{x:Static word:SetupText.UseReceipt}" TextWrapping="Wrap" FontSize="13"
                        Foreground="{DynamicResource Ink}"/>
           </CheckBox>
           <StackPanel x:Name="IndexFileField" Margin="0,14,0,0">
-            <TextBlock x:Name="IndexFileCaption" Style="{StaticResource Caption}" Text="分区索引文件"/>
+            <TextBlock x:Name="IndexFileCaption" Style="{StaticResource Caption}" Text="{x:Static word:SetupText.IndexFile}"/>
             <DockPanel>
-              <Button x:Name="PickIndexFile" DockPanel.Dock="Right" Content="选择索引" Tag="&#xE8E5;" Click="BrowseClick"
+              <Button x:Name="PickIndexFile" DockPanel.Dock="Right" Content="{x:Static word:SetupText.ChooseIndex}" Tag="&#xE8E5;" Click="BrowseClick"
                       AutomationProperties.AutomationId="PickIndexFile" Margin="9,0,0,0" Padding="13,5" MinHeight="36" VerticalAlignment="Top"/>
               <Border Style="{StaticResource InputShell}" MinHeight="36" Height="Auto" Padding="10,6"
                       Background="{DynamicResource Sheet}">
-                <TextBox x:Name="IndexFile" TextChanged="Edit" AutomationProperties.Name="分区索引文件"
+                <TextBox x:Name="IndexFile" TextChanged="Edit" AutomationProperties.Name="{x:Static word:SetupText.IndexFile}"
                          AutomationProperties.AutomationId="IndexFile" FontSize="13" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto" MaxHeight="76"/>
               </Border>
             </DockPanel>
           </StackPanel>
           <StackPanel x:Name="IndexDigestField" Margin="0,14,0,0">
-            <TextBlock x:Name="IndexDigestCaption" Style="{StaticResource Caption}" Text="独立保存的索引 SHA-256"/>
+            <TextBlock x:Name="IndexDigestCaption" Style="{StaticResource Caption}" Text="{x:Static word:SetupText.SavedIndexHash}"/>
             <DockPanel>
               <Border Style="{StaticResource InputShell}" MinHeight="36" Height="Auto" Padding="10,6"
                       Background="{DynamicResource Sheet}">
-                <TextBox x:Name="IndexDigest" TextChanged="Edit" AutomationProperties.Name="独立保存的索引 SHA-256"
+                <TextBox x:Name="IndexDigest" TextChanged="Edit" AutomationProperties.Name="{x:Static word:SetupText.SavedIndexHash}"
                          AutomationProperties.AutomationId="IndexDigest" FontSize="14" FontFamily="Consolas" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto" MaxHeight="76"/>
               </Border>
             </DockPanel>
           </StackPanel>
           <StackPanel x:Name="LogFileField" Margin="0,14,0,0">
-            <TextBlock x:Name="LogFileCaption" Style="{StaticResource Caption}" Text="工作区文件"/>
+            <TextBlock x:Name="LogFileCaption" Style="{StaticResource Caption}" Text="{x:Static word:SetupText.WorkspaceFile}"/>
             <DockPanel>
-              <Button x:Name="PickLogFile" DockPanel.Dock="Right" Content="选择文件" Tag="&#xE8E5;" Click="BrowseClick"
+              <Button x:Name="PickLogFile" DockPanel.Dock="Right" Content="{x:Static word:SetupText.SelectFile}" Tag="&#xE8E5;" Click="BrowseClick"
                       AutomationProperties.AutomationId="PickLogFile" Margin="9,0,0,0" Padding="13,5" MinHeight="36" VerticalAlignment="Top"/>
               <Border Style="{StaticResource InputShell}" MinHeight="36" Height="Auto" Padding="10,6"
                       Background="{DynamicResource Sheet}">
-                <TextBox x:Name="LogFile" TextChanged="Edit" AutomationProperties.Name="工作区文件"
+                <TextBox x:Name="LogFile" TextChanged="Edit" AutomationProperties.Name="{x:Static word:SetupText.WorkspaceFile}"
                          AutomationProperties.AutomationId="LogFile" FontSize="13" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto" MaxHeight="76"/>
               </Border>
             </DockPanel>
           </StackPanel>
           <StackPanel x:Name="LogDigestField" Margin="0,14,0,0">
-            <TextBlock x:Name="LogDigestCaption" Style="{StaticResource Caption}" Text="上次卸载时的工作区 SHA-256"/>
+            <TextBlock x:Name="LogDigestCaption" Style="{StaticResource Caption}" Text="{x:Static word:SetupText.LastWorkspaceHash}"/>
             <DockPanel>
               <Border Style="{StaticResource InputShell}" MinHeight="36" Height="Auto" Padding="10,6"
                       Background="{DynamicResource Sheet}">
-                <TextBox x:Name="LogDigest" TextChanged="Edit" AutomationProperties.Name="上次卸载时的工作区 SHA-256"
+                <TextBox x:Name="LogDigest" TextChanged="Edit" AutomationProperties.Name="{x:Static word:SetupText.LastWorkspaceHash}"
                          AutomationProperties.AutomationId="LogDigest" FontSize="14" FontFamily="Consolas" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto" MaxHeight="76"/>
               </Border>
@@ -141,12 +142,12 @@
                      Margin="0,7,0,0" AutomationProperties.LiveSetting="Polite"/>
           <StackPanel x:Name="DeviceCodeField" Visibility="Collapsed" Margin="0,14,0,0">
             <DockPanel Margin="0,0,0,6">
-              <Button x:Name="PickCode" DockPanel.Dock="Right" Content="选择凭证" Click="PickCodeClick"
+              <Button x:Name="PickCode" DockPanel.Dock="Right" Content="{x:Static word:SetupText.ChooseReceipt}" Click="PickCodeClick"
                       AutomationProperties.AutomationId="PickDeviceReceipt" Padding="11,5" MinHeight="32" Margin="8,0,0,0"/>
-              <TextBlock Style="{StaticResource Caption}" Text="上次保存的设备凭证" Margin="0" VerticalAlignment="Center"/>
+              <TextBlock Style="{StaticResource Caption}" Text="{x:Static word:SetupText.PreviousReceipt}" Margin="0" VerticalAlignment="Center"/>
             </DockPanel>
             <DockPanel x:Name="CodeLoaded" Visibility="Collapsed">
-              <Button x:Name="PasteCode" DockPanel.Dock="Right" Content="改用粘贴" Click="PasteCodeClick"
+              <Button x:Name="PasteCode" DockPanel.Dock="Right" Content="{x:Static word:SetupText.Paste}" Click="PasteCodeClick"
                       AutomationProperties.AutomationId="PasteDeviceReceipt" Padding="11,5" MinHeight="32" Margin="8,0,0,0"/>
               <TextBlock x:Name="CodeLabel" Style="{StaticResource Hint}" TextWrapping="Wrap" VerticalAlignment="Center"
                          AutomationProperties.LiveSetting="Polite"/>
@@ -154,26 +155,26 @@
             <Border x:Name="CodeBox" Style="{StaticResource InputShell}" MinHeight="36" Height="Auto" Padding="10,6"
                     Background="{DynamicResource Sheet}">
               <TextBox x:Name="DeviceCode" TextChanged="Edit" IsUndoEnabled="False" AcceptsReturn="True"
-                       AutomationProperties.Name="粘贴上次安全卸载后独立保存的整条设备回执"
+                       AutomationProperties.Name="{x:Static word:SetupText.PasteFull}"
                        AutomationProperties.AutomationId="DeviceReceiptText" FontSize="13" FontFamily="Consolas"
                        TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="105"/>
             </Border>
           </StackPanel>
           <StackPanel x:Name="DestinationField" Margin="0,14,0,0">
-            <TextBlock x:Name="DestinationCaption" Style="{StaticResource Caption}" Text="恢复副本的新路径"/>
+            <TextBlock x:Name="DestinationCaption" Style="{StaticResource Caption}" Text="{x:Static word:SetupText.NewRecoveryPath}"/>
             <DockPanel>
-              <Button x:Name="PickDestination" DockPanel.Dock="Right" Content="另存到" Tag="&#xE8E5;" Click="BrowseClick"
+              <Button x:Name="PickDestination" DockPanel.Dock="Right" Content="{x:Static word:SetupText.SaveTo}" Tag="&#xE8E5;" Click="BrowseClick"
                       AutomationProperties.AutomationId="PickDestination" Margin="9,0,0,0" Padding="13,5" MinHeight="36" VerticalAlignment="Top"/>
               <Border Style="{StaticResource InputShell}" MinHeight="36" Height="Auto" Padding="10,6"
                       Background="{DynamicResource Sheet}">
-                <TextBox x:Name="Destination" TextChanged="Edit" AutomationProperties.Name="恢复副本的新路径"
+                <TextBox x:Name="Destination" TextChanged="Edit" AutomationProperties.Name="{x:Static word:SetupText.NewRecoveryPath}"
                          AutomationProperties.AutomationId="Destination" FontSize="13" TextWrapping="Wrap"
                          VerticalScrollBarVisibility="Auto" MaxHeight="76"/>
               </Border>
             </DockPanel>
           </StackPanel>
           <CheckBox x:Name="Acknowledge" Margin="0,15,0,0" Checked="Consent" Unchecked="Consent"
-                    AutomationProperties.Name="确认了解原盘只读与所选操作的影响">
+                    AutomationProperties.Name="{x:Static word:SetupText.ConfirmScope}">
             <TextBlock x:Name="ConsentText" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource Ink}"/>
           </CheckBox>
         </StackPanel>
@@ -182,11 +183,11 @@
           <StackPanel>
             <TextBlock x:Name="SummaryTitle" Style="{StaticResource Caption}"/>
             <TextBlock x:Name="Summary" Style="{StaticResource Hint}" AutomationProperties.LiveSetting="Polite"/>
-            <TextBox x:Name="Receipt" Margin="0,9,0,0" AutomationProperties.Name="本次核对的完整摘要"
+            <TextBox x:Name="Receipt" Margin="0,9,0,0" AutomationProperties.Name="{x:Static word:SetupText.FullDigest}"
                      FontFamily="Consolas" TextWrapping="Wrap" FontSize="14" IsReadOnly="True" MaxHeight="98"
                      VerticalScrollBarVisibility="Auto" Background="{DynamicResource Paper}"/>
             <WrapPanel Margin="0,9,0,0">
-              <Button x:Name="Copy" MinHeight="32" Content="复制摘要" Tag="&#xE8C8;" Click="CopyClick" Padding="11,4"/>
+              <Button x:Name="Copy" MinHeight="32" Content="{x:Static word:SetupText.CopyDigest}" Tag="&#xE8C8;" Click="CopyClick" Padding="11,4"/>
               <Button x:Name="Use" MinHeight="32" Tag="&#xE8A7;" Click="UseClick" Padding="11,4" Margin="9,0,0,0"/>
             </WrapPanel>
           </StackPanel>
@@ -203,7 +204,7 @@
         <DockPanel LastChildFill="False" Margin="0,10,0,0">
           <Button x:Name="Apply" DockPanel.Dock="Right" MinWidth="135" Style="{StaticResource Primary}" Margin="9,0,0,0"
                   Click="ApplyClick" AutomationProperties.AutomationId="DeviceApply"/>
-          <Button x:Name="Back" DockPanel.Dock="Right" MinWidth="85" Content="关闭" Click="BackClick"/>
+          <Button x:Name="Back" DockPanel.Dock="Right" MinWidth="85" Content="{x:Static word:SetupText.Close}" Click="BackClick"/>
         </DockPanel>
       </StackPanel>
     </Border>

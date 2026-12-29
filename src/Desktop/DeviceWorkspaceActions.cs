@@ -22,7 +22,7 @@ public partial class DeviceWorkspaceDialog
         completed=false;
         Outcome.Visibility=Visibility.Collapsed;
         Receipt.Clear();
-        Copy.Content="复制摘要";
+        Copy.Content=SetupText.CopyDigest;
     }
 
     void Result(string title,string details,string sha,string? file=null)
@@ -33,13 +33,13 @@ public partial class DeviceWorkspaceDialog
         Summary.Text=details;
         Receipt.Text=sha;
         Use.Visibility=completed?Visibility.Visible:Visibility.Collapsed;
-        Use.Content=Operation==Mode.Index?"用这个索引新建工作区":"用恢复副本继续编辑";
-        Copy.Content="复制摘要";
+        Use.Content=Operation==Mode.Index?SetupText.UseIndex:SetupText.UseRecovered;
+        Copy.Content=SetupText.CopyDigest;
         Outcome.Visibility=Visibility.Visible;
         if(file!=null)
         {
             var v=Selected!;
-            remember(new(Operation==Mode.Index?"分区索引":"恢复副本",
+            remember(new(Operation==Mode.Index?SetupText.PartitionIndex:SetupText.RecoveryCopy,
                 Path.GetFileName(file),v.VolumeId,v.Checkpoint,sha));
         }
         _=Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>
@@ -51,8 +51,8 @@ public partial class DeviceWorkspaceDialog
     void CopyClick(object sender,RoutedEventArgs e)
     {
         if(Running || !Outcome.IsVisible || Receipt.Text.Length!=64)return;
-        try{Clipboard.SetText(Receipt.Text);Copy.Content="已复制";}
-        catch(System.Runtime.InteropServices.ExternalException){Copy.Content="重试复制";}
+        try{Clipboard.SetText(Receipt.Text);Copy.Content=SetupText.Copied;}
+        catch(System.Runtime.InteropServices.ExternalException){Copy.Content=SetupText.CopyAgain;}
     }
 
     void UseClick(object sender,RoutedEventArgs e)
@@ -93,7 +93,7 @@ public partial class DeviceWorkspaceDialog
         {
             var values=await ops.Volumes(cancel,progress);
             cancel.ThrowIfCancellationRequested();
-            if(values.Count==0)throw new IOException("该分区没有可选的当前卷。");
+            if(values.Count==0)throw new IOException(SetupText.NoVolumes);
             SetVolumes(values);
         });
     }
@@ -121,8 +121,8 @@ public partial class DeviceWorkspaceDialog
                         r.VolumeXid!=volume.VolumeXid || r.Checkpoint!=volume.Checkpoint ||
                         r.PartitionBytes!=device.Size || r.IndexBytes!=ops.IndexBytes ||
                         r.IndexSha256.Length!=64 || !r.IndexSha256.All(char.IsAsciiHexDigit))
-                        throw new IOException("索引回执与所选卷不符。请勿使用本次结果。");
-                    Result("已保存分区索引","两遍读取一致。请另行保管下面的索引 SHA-256。索引不能代替备份。",
+                        throw new IOException(SetupText.BadIndexReceipt);
+                    Result(SetupText.IndexSaved,SetupText.IndexMatch,
                         r.IndexSha256,path);
                 });
                 return;
@@ -136,20 +136,20 @@ public partial class DeviceWorkspaceDialog
                     var result=await ops.Preview(source,volume,cancel,progress);
                     cancel.ThrowIfCancellationRequested();
                     preview=new(volume,source,result);
-                    Result("只读预览完成，尚未另存",result.Warning+
-                        $" 将保留 {result.TargetBytes:N0} 字节。以下为原工作区完整 SHA-256，含未提交尾部。",result.SourceSha256);
+                    Result(SetupText.PreviewReady,result.Warning+
+                        SetupText.OriginalLogDigest(result.TargetBytes),result.SourceSha256);
                 });
                 return;
             }
             if(pending.Volume!=volume || pending.Source!=source || pending.Result.Generation<1 ||
-                source.Destination==null)throw new IOException("恢复范围或目标已改变，请重新预览。");
+                source.Destination==null)throw new IOException(SetupText.RecoveryChanged);
             var request=source with{ExpectedWorkspace=pending.Result.SourceSha256};
             await Run(async (cancel,progress)=>
             {
                 var copy=await ops.Recover(request,volume,cancel,progress);
-                if(copy!=pending.Result)throw new IOException("恢复回执与本次预览不符。请保留原件，不要使用本次副本。");
-                Result("已另存恢复副本，原工作区已保留",copy.Warning+
-                    " 以下为副本 SHA-256。请先核对内容，保留源盘、索引和原日志。",copy.TargetSha256,source.Destination);
+                if(copy!=pending.Result)throw new IOException(SetupText.BadRecoveryReceipt);
+                Result(SetupText.SavedRecovery,copy.Warning+
+                    SetupText.CopyLogDigest,copy.TargetSha256,source.Destination);
             });
         }
         catch(Exception error)
@@ -174,10 +174,10 @@ public partial class DeviceWorkspaceDialog
         ResetResult();
         Acknowledge.IsChecked=false;
         Fields.IsEnabled=Apply.IsEnabled=false;
-        Back.Content="取消操作";
+        Back.Content=SetupText.CancelOperation;
         Meter.Visibility=Visibility.Visible;
         Meter.IsIndeterminate=true;
-        Say(receiptOnly?"正在读取本机的设备凭证…":"请在 Windows 提示时确认只读访问。操作完成前请勿断开设备。");
+        Say(receiptOnly?SetupText.ReadingDevice:SetupText.AccessHint);
         var feed=new Feed();
         var read=new PartitionReadMeter(device.Size);
         var elapsed=System.Diagnostics.Stopwatch.StartNew();
@@ -206,7 +206,7 @@ public partial class DeviceWorkspaceDialog
         catch(OperationCanceledException)
         {
             canceled=true;
-            issue=receiptOnly?"已取消读取设备凭证。":"本次操作已取消。请保留原件，不要使用 .partial 文件。";
+            issue=receiptOnly?SetupText.ReadCanceled:SetupText.PartialCanceled;
         }
         catch(Exception error){issue=Display.Error(error);}
         finally
@@ -214,12 +214,12 @@ public partial class DeviceWorkspaceDialog
             timer.Stop();
             busy=null;
             Fields.IsEnabled=Back.IsEnabled=true;
-            Back.Content="关闭";
+            Back.Content=SetupText.Close;
             Meter.Visibility=Visibility.Collapsed;
             Refresh();
             if(issue!=null)Say(issue,true);
             else if(owner.IsCancellationRequested && completed)
-                Say("取消时文件已保存，关闭检查通过。请保留本次回执。");
+                Say(SetupText.SavedDespiteCancel);
             // Never close over a device warning or a just-published digest.
             if(closeAfter && prepared==null && (canceled || issue==null && !completed))_=Dispatcher.BeginInvoke(Close);
             closeAfter=false;
@@ -230,7 +230,7 @@ public partial class DeviceWorkspaceDialog
     {
         if(busy==null || busy.IsCancellationRequested)return;
         Back.IsEnabled=false;
-        Say("正在停止读取，等待助手退出。请勿拔线。");
+        Say(SetupText.Stopping);
         busy.Cancel();
     }
 
