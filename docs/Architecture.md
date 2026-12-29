@@ -73,6 +73,20 @@ or a `.partial` file. Choose a new name to retry. The initial workspace
 digest is for the first connection only. Retain the updated check on
 each clean disconnect.
 
+Use `LocalDrives.Connection` with
+`DriveController.ReopenImageWorkspaceAsync` and the saved digest.
+The manager and worker must both select the local drive mode. The worker
+confirms the exact starter layout, validates the journal and checks the
+replayed directory against the export rules before attaching to WinFsp.
+
+The Windows drive has a **16 GiB logical budget** including one 4 KiB
+page per file or folder and each file's length rounded up to a page.
+A single file in the root can use 16 GiB minus 4 KiB. The directory
+allows up to 1,536 entries with up to 32 levels and 120 UTF-16 code
+units per name. The reported free space also accounts for the available
+space on the PC. A journal can grow larger than the logical file data
+as it records successive edits. Export requires additional space.
+
 ### Fitting a workspace into a standalone image
 
 `NativeImages.SaveFitted` selects the smallest supported image for a

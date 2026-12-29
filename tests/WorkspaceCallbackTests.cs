@@ -16,7 +16,17 @@ internal static partial class Suite
         WorkspaceCalls.Run(root);
     }
 
-    // 直接调用托管回调。不会创建 FileSystemHost，也不会分配或查询盘符。
+    static string DecodeVolumeLabel(Fsp.Interop.VolumeInfo value)
+    {
+        var data=MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref value,1));
+        int field=(int)Marshal.OffsetOf<Fsp.Interop.VolumeInfo>("VolumeLabelLength");
+        int text=(int)Marshal.OffsetOf<Fsp.Interop.VolumeInfo>("VolumeLabel");
+        int bytes=System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(data[field..]);
+        Require(bytes is >0 and <=60 && bytes%2==0,"Windows label uses its UTF-16 byte count");
+        return System.Text.Encoding.Unicode.GetString(data.Slice(text,bytes));
+    }
+
+    // Call managed callbacks without assigning or querying any drive letter.
     static partial class WorkspaceCalls
     {
         const uint R=1,W=2,Append=4,Delete=0x10000,Attr=0x100,ReadAttrs=0x80,
@@ -147,15 +157,6 @@ internal static partial class Suite
             }
             Case("explorer-labels",lab=>
             {
-                static string Decode(Fsp.Interop.VolumeInfo value)
-                {
-                    var data=MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref value,1));
-                    int field=(int)Marshal.OffsetOf<Fsp.Interop.VolumeInfo>("VolumeLabelLength");
-                    int text=(int)Marshal.OffsetOf<Fsp.Interop.VolumeInfo>("VolumeLabel");
-                    int bytes=System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(data[field..]);
-                    Require(bytes is >0 and <=60 && bytes%2==0,"Windows label uses its UTF-16 byte count");
-                    return System.Text.Encoding.Unicode.GetString(data.Slice(text,bytes));
-                }
                 bool previous=MountRuntime.EnglishLabels;
                 try
                 {
@@ -167,13 +168,13 @@ internal static partial class Suite
                         var local=new WorkspaceFileSystem(lab.Tree,6,new MountCounters(),_=>throw new Exception());
                         MountRuntime.UseEnglishLabels(!english);
                         Require(ro.GetVolumeInfo(out var a)==0 && local.GetVolumeInfo(out var b)==0 &&
-                            Decode(a)==MountLabel.ReadOnly(name,MountRole.Single,false,false,false,0,english) &&
-                            Decode(b)==MountLabel.Editable(name,false,english) && Decode(b)!=Decode(a),
+                            DecodeVolumeLabel(a)==MountLabel.ReadOnly(name,MountRole.Single,false,false,false,0,english) &&
+                            DecodeVolumeLabel(b)==MountLabel.Editable(name,false,english) && DecodeVolumeLabel(b)!=DecodeVolumeLabel(a),
                             "read-only and local mount labels captured at construction");
                         Fsp.Interop.VolumeInfo wide=default;
                         string expected=MountLabel.Editable("🏝️夏 · Archive ◇ long name for clipping",true,english);
                         wide.SetVolumeLabel(expected);
-                        Require(Decode(wide)==expected,"full width non-ASCII WinFsp label");
+                        Require(DecodeVolumeLabel(wide)==expected,"full width non-ASCII WinFsp label");
                     }
                     Require(lab.Tree.Generation==0 && lab.Stops==0,"reading a label never edits the workspace");
                 }

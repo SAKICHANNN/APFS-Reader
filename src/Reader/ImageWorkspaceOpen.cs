@@ -11,6 +11,7 @@ namespace Apfs.Reader;
 internal static class ImageWorkspaceOpen
 {
     internal const string Kind="reopen-image-workspace";
+    const string LocalKind="open-local-drive";
 
     internal static string Normalize(DriveRequest request,string digest)
     {
@@ -31,18 +32,19 @@ internal static class ImageWorkspaceOpen
 
     internal static Message Begin(Guid nonce,DriveRequest request,bool choose,string? expected)
     {
+        LocalDrives.CheckOpening(request,expected);
         if(expected==null)return new(choose?"open-current":"start",nonce,Request:request);
         if(choose)throw new ArgumentException("An editable workspace cannot open in read-only mode.");
-        return new(Kind,nonce,Request:request,Text:Normalize(request,expected));
+        return new(request.LocalDrive?LocalKind:Kind,nonce,Request:request,Text:Normalize(request,expected));
     }
 
     // The distinct startup verb forces an older host to refuse the request.
     // An ordinary start must not silently discard an unexpected digest.
     internal static DriveRequest Parse(Message hello,Guid nonce,out string? expected)
     {
-        if(hello.Kind is not ("start" or "open-current" or Kind) || hello.Id!=nonce || hello.Request==null ||
+        if(hello.Kind is not ("start" or "open-current" or Kind or LocalKind) || hello.Id!=nonce || hello.Request==null ||
             hello.Offer!=null || hello.Selected!=null || hello.Key!=null || hello.Status!=null ||
-            (hello.Kind==Kind)!=(hello.Text!=null))
+            (hello.Kind is Kind or LocalKind)!=(hello.Text!=null) || (hello.Kind==LocalKind)!=hello.Request.LocalDrive)
             throw new InvalidDataException("后台启动请求无效。");
         var request=hello.Request.Validate(true);
         expected=hello.Text==null?null:Normalize(request,hello.Text);

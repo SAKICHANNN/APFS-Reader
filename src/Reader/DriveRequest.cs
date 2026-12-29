@@ -21,6 +21,8 @@ public sealed record DriveRequest
     public bool CheckSpace {get;init;}
     public string? Workspace {get;init;}
     public bool CreateWorkspace {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LocalDrive {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? PartitionIndex {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
@@ -141,6 +143,7 @@ public sealed record DriveRequest
             Checkpoint==0 || Snapshot==0 || Volume==Guid.Empty)
             throw new ArgumentException("请核对挂载的分区、卷和版本。");
         if(CreateWorkspace && Workspace==null)throw new ArgumentException("请选择新的本地工作区文件。");
+        if(LocalDrive)LocalDrives.Validate(this);
         DeviceWorkspace.Validate(this);
         if(Workspace is {} pathToLog)
         {
@@ -202,6 +205,8 @@ public sealed record DriveStatus
     public bool NeedsAttention {get;init;}
     public string Warning {get;init;}="";
     public string? WorkspaceName {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool LocalDrive {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public DeviceWorkspaceProof? DeviceWorkspace {get;init;}
     // A UI/negotiation hint, never authorization to skip verification.

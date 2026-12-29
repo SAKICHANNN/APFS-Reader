@@ -1,0 +1,141 @@
+using Apfs.Mount;
+using Apfs.Reader;
+using Message=Apfs.Reader.DrivePipe.Message;
+
+namespace Apfs.Tests;
+
+internal static partial class Suite
+{
+    static void CheckLocalConnection(CreatedLocalDrive created)
+    {
+        const long cap=16L<<30,wide=11_318_484_975;
+        string workspace=created.Workspace,starter=created.Starter.Path,initial=created.InitialWorkspaceSha256;
+        var request=LocalDrives.Connection(workspace,'R').Validate(false);
+        var ordinary=request with{LocalDrive=false};
+        static Message Wire(Message value)
+        {
+            using var buffer=new MemoryStream();
+            DrivePipe.Send(buffer,value,default).GetAwaiter().GetResult();
+            buffer.Position=0;
+            return DrivePipe.Receive(buffer,default).GetAwaiter().GetResult();
+        }
+        Guid nonce=Guid.NewGuid();
+        var hello=Wire(ImageWorkspaceOpen.Begin(nonce,request,false,initial));
+        var decoded=ImageWorkspaceOpen.Parse(hello,nonce,out var opening);
+        Require(opening==initial && decoded.LocalDrive && decoded.Letter=='R' && decoded.Images.Single()==starter &&
+            decoded.Workspace==workspace && decoded.Partition==1 && decoded.CheckSpace &&
+            !decoded.CreateWorkspace && !decoded.AllowPartial,"bounded local drive handshake");
+        Reject<ArgumentException>(()=>ImageWorkspaceOpen.Begin(nonce,request,false,null),"never unchecked");
+        Reject<ArgumentException>(()=>ImageWorkspaceOpen.Begin(nonce,request,true,initial),"never read-only choice");
+        foreach(var invalid in new[]{hello with{Kind=ImageWorkspaceOpen.Kind},hello with{Text=null},
+            hello with{Request=ordinary},hello with{Kind="start",Text=null}})
+            Reject<InvalidDataException>(()=>ImageWorkspaceOpen.Parse(invalid,nonce,out _),"mode downgrade");
+        foreach(var invalid in new[]{request with{Images=[starter+".apfs"]},request with{CheckSpace=false},
+            request with{Partition=2},request with{Checkpoint=3},request with{Snapshot=2},
+            request with{CreateWorkspace=true},request with{ResourceStreams=true},request with{AllowPartial=true},
+            request with{NativeTarget=starter},request with{ExpectedIndex=initial},request with{Volume=Guid.NewGuid()}})
+            Reject<ArgumentException>(()=>invalid.Validate(true),"reject a conflicting local selection");
+
+        var status=new DriveStatus
+        {
+            SessionId=Guid.NewGuid(),HostPid=11,StartedUtc=DateTimeOffset.UtcNow,Letter='R',LocalDrive=true,
+            SourceKind="image",SourceName=Path.GetFileName(starter),VolumeName=created.Starter.Label,
+            VolumeSerialNumber=12,ContainerId=created.Starter.ContainerId,VolumeId=created.Starter.VolumeId,
+            VolumeXid=1,Partition=1,Checkpoint=1,ReadOnly=false,WorkspaceName=Path.GetFileName(workspace),
+            Capacity=4<<20,WorkspaceBytes=4096,WorkspaceFreeBytes=cap
+        };
+        var ack=Wire(new("prepared",status.SessionId,Status:status,Text:initial));
+        Require(ImageWorkspaceOpen.Confirmed(ack,initial) && LocalDrives.Ready(request,ack.Status!) &&
+            DriveController.ValidReceipt(status,false) && !LocalDrives.Ready(ordinary,status) &&
+            !LocalDrives.Ready(request,status with{LocalDrive=false}) &&
+            !DriveController.SameConnection(status,status with{LocalDrive=false}),"positive mode acknowledgement");
+        foreach(var bad in new[]{status with{Capacity=cap},status with{Checkpoint=2},status with{ReadOnly=true},
+            status with{WorkspaceFreeBytes=cap+1},status with{SourceName="different.apfs"},
+            status with{WorkspaceGeneration=1},status with{RecoveredTailBytes=4096},status with{PublishedWorkspace=true}})
+            Require(!LocalDrives.Ready(request,bad) && !DriveController.ValidReceipt(bad,false),"invalid local status");
+
+        using var session=Session.Image(starter);
+        var view=session.Inspect(session.Layout.Single());
+        var catalog=session.Read(view.Selection.Volumes.Single());
+        session.CheckSpace();
+        string id=session.WorkspaceIdentity();
+        long room=32L<<30;
+        WorkspaceTree Prepare(WorkspaceLog log,string digest)
+        {
+            var tree=new WorkspaceTree(catalog,log,()=>room);
+            string? observed=ImageWorkspaceOpen.Observe(log,digest,default);
+            LocalDrives.Bind(request,session,tree,observed,default);
+            return tree;
+        }
+        string next;
+        using(var pin=WorkspaceFileGuard.Open(workspace,false))
+        using(var log=new WorkspaceLog(pin.Stream,id,false))
+        {
+            var tree=Prepare(log,initial);
+            var fs=new WorkspaceFileSystem(tree,42,new MountCounters(),error=>throw new Exception(error));
+            void Space(long expected)
+            {
+                Require(fs.GetVolumeInfo(out var info)==0 && LocalDrives.Remaining(tree)==expected &&
+                    info.TotalSize==cap && info.FreeSize==(ulong)expected,"one capacity for the manager and Windows");
+                Require(DecodeVolumeLabel(info)==MountLabel.Editable(created.Starter.Label,false,MountRuntime.EnglishLabels),
+                    "a quota alone is not live publication");
+            }
+            Space(cap);
+            var live=new WorkspaceFileSystem(tree,43,new MountCounters(),error=>throw new Exception(error),publish:_=>{});
+            Require(live.GetVolumeInfo(out var native)==0 &&
+                DecodeVolumeLabel(native)==MountLabel.Editable(created.Starter.Label,true,MountRuntime.EnglishLabels),
+                "publishing drives retain their distinct label");
+            room=200L<<20;
+            Require(tree.ReportedFreeBytes is >0 and <(54L<<20),"journal limit before drive quota");
+            Space(tree.ReportedFreeBytes);
+            room=32L<<30;
+            var node=tree.Create(@"\Movie.bin",false,0);
+            Space(cap-4096);
+            long before=tree.StoredBytes;
+            Reject<WorkspaceRefused>(()=>tree.Resize(node,LocalDrives.MaxFileBytes+1),"one byte above the file budget");
+            Require(!tree.Failed && tree.StoredBytes==before && node.Length==0,"no append after refusal");
+            tree.Resize(node,LocalDrives.MaxFileBytes);
+            Space(0);
+            before=tree.StoredBytes;
+            long generation=tree.Generation;
+            Reject<WorkspaceRefused>(()=>tree.Write(node,node.Length,[1]),"append one byte to full drive");
+            Require(tree.StoredBytes==before && tree.Generation==generation && !tree.Failed &&
+                node.Length==LocalDrives.MaxFileBytes,"full-drive append refused without mutation");
+            tree.Resize(node,wide);
+            tree.Write(node,wide-3,[7,8,9]);
+            Space(cap-4096-wide-17);
+            next=log.Fingerprint!;
+            Require(next!=initial && next.Length==64 && tree.StoredBytes<1<<20,"sparse test stayed bounded");
+        }
+        using(var pin=WorkspaceFileGuard.Open(workspace,false))
+        using(var log=new WorkspaceLog(pin.Stream,id,false))
+            Reject<InvalidDataException>(()=>Prepare(log,initial),"initial check expires after an edit");
+
+        string final;
+        using(var pin=WorkspaceFileGuard.Open(workspace,false))
+        using(var log=new WorkspaceLog(pin.Stream,id,false))
+        {
+            var tree=Prepare(log,next);
+            var node=tree.Find(@"\Movie.bin")!;
+            var tail=new byte[4];
+            Require(node.Length==wide && tree.Read(node,wide-4,tail)==4 &&
+                tail.AsSpan().SequenceEqual(new byte[]{0,7,8,9}),"reconnect with a wide sparse tail");
+            tree.Resize(node,65539);
+            tree.Write(node,65536,[10,11,12]);
+            final=log.Fingerprint!;
+        }
+        string output=Path.Combine(Path.GetDirectoryName(workspace)!,"Saved.apfs");
+        Reject<InvalidDataException>(()=>NativeImages.SaveFitted(starter,workspace,output,true,next),"stale export");
+        Require(!File.Exists(output),"no output on stale export");
+        var saved=NativeImages.SaveFitted(starter,workspace,output,true,final);
+        Require(saved.Files==1 && saved.DataBytes==65539 && saved.WorkspaceSha256==final &&
+            saved.Bytes==4<<20 && saved.VolumeId!=created.Starter.VolumeId,"sparse standalone export");
+        using var other=Session.Image(output);
+        var open=other.Inspect(other.Layout.Single());
+        var result=other.Read(open.Selection.Volumes.Single());
+        var bytes=new byte[65539];
+        result.Read(result.Root.Children.Single(),0,bytes);
+        Require(!bytes.AsSpan(0,65536).ContainsAnyExcept((byte)0) &&
+            bytes.AsSpan(65536).SequenceEqual(new byte[]{10,11,12}),"standalone exact payload");
+    }
+}

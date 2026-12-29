@@ -173,7 +173,7 @@ internal static class FreshWorkspace
 
     // Prove byte equality to this writer's canonical layout, including the
     // otherwise invisible private directory, unknown fields and unused space.
-    static void VerifyFormat(Catalog c,int mib,Guid container,string expected,CancellationToken cancel)
+    internal static void VerifyFormat(Catalog c,int mib,Guid container,string expected,CancellationToken cancel)
     {
         var root=Describe(c.Root);
         var byId=new Dictionary<ulong,Entry>();

@@ -35,6 +35,7 @@ public static partial class DriveController
     {
         cancel.ThrowIfCancellationRequested();
         request=request.Validate(false);
+        LocalDrives.CheckOpening(request,imageCheck);
         if(imageCheck!=null)imageCheck=ImageWorkspaceOpen.Normalize(request,imageCheck);
         if(choose!=null)VolumeOffer.CheckRequest(request);
         if(request.Letter is char c && !DriveLetters.Free(c))throw new IOException("盘符已被占用。");
@@ -113,7 +114,7 @@ public static partial class DriveController
                     request.Snapshot!=status.Snapshot || status.ReadOnly!=(request.Workspace==null) ||
                     status.WorkspaceName!=Path.GetFileName(request.Workspace) || status.ResourceStreams!=request.ResourceStreams ||
                     status.WorkspaceSha256!=null || !request.AllowPartial && status.NeedsAttention ||
-                    !NativeVolumes.Ready(request,status) || !DeviceWorkspace.Ready(request,status))
+                    !LocalDrives.Ready(request,status) || !NativeVolumes.Ready(request,status) || !DeviceWorkspace.Ready(request,status))
                     throw new InvalidDataException("后台进程未确认选定的卷和挂载方式。");
                 // This is the sole point of independence. Before this write a
                 // manager exit always rolls back. Afterwards wait for evidence
@@ -205,7 +206,7 @@ public static partial class DriveController
         Status:expected with{WorkspaceSha256=null},Text:expected.ReadOnly?null:RequestWorkspaceReceipt);
 
     internal static bool ValidReceipt(DriveStatus status,bool detached)=>
-        DeviceWorkspace.Valid(status,detached) && (status.WorkspaceSha256==null ||
+        LocalDrives.Valid(status) && DeviceWorkspace.Valid(status,detached) && (status.WorkspaceSha256==null ||
         detached && !status.ReadOnly && !string.IsNullOrEmpty(status.WorkspaceName) &&
         status.WorkspaceGeneration>=0 && status.WorkspaceBytes>=4096 && status.WorkspaceBytes%4096==0 &&
         (status.WorkspaceGeneration==0?status.WorkspaceBytes==4096:
@@ -278,5 +279,5 @@ public static partial class DriveController
         a.Letter==b.Letter && a.VolumeSerialNumber==b.VolumeSerialNumber && a.VolumeId==b.VolumeId &&
         a.ContainerId==b.ContainerId && a.VolumeXid==b.VolumeXid && a.Checkpoint==b.Checkpoint && a.Snapshot==b.Snapshot &&
         a.ReadOnly==b.ReadOnly && a.WorkspaceName==b.WorkspaceName && a.ResourceStreams==b.ResourceStreams &&
-        a.PublishedWorkspace==b.PublishedWorkspace && DeviceWorkspace.Same(a,b) && NativeVolumes.Same(a,b);
+        a.LocalDrive==b.LocalDrive && a.PublishedWorkspace==b.PublishedWorkspace && DeviceWorkspace.Same(a,b) && NativeVolumes.Same(a,b);
 }

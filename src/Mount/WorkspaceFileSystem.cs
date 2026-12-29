@@ -51,7 +51,9 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
     {
         active=!pending;
         this.publish=publish;
-        label=MountLabel.Editable(tree.Catalog.Volume.Name,tree.AdmissionSpace!=null,MountRuntime.EnglishLabels);
+        // A fitted local workspace has a quota but publishes only on export.
+        label=MountLabel.Editable(tree.Catalog.Volume.Name,publish!=null && tree.AdmissionSpace!=null,
+            MountRuntime.EnglishLabels);
         this.tree=tree;this.serial=serial;this.counters=counters;this.stop=stop;
         using var identity=WindowsIdentity.GetCurrent();
         string sid=identity.User?.Value??throw new UnauthorizedAccessException("无法确认当前用户。");

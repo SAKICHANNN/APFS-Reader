@@ -75,6 +75,8 @@ internal static partial class Suite
         Kept(raced);
         Require(Directory.EnumerateFiles(dir,"*.partial").Count()==2 && Hash(path)==starter.Sha256 &&
             Hash(workspace)==result.InitialWorkspaceSha256,"all failed attempts isolated from the first pair");
+        MountRuntime.Prepare();
+        CheckLocalConnection(result);
         Console.WriteLine($"PASS  {count-before} local drive checks");
     }
 }

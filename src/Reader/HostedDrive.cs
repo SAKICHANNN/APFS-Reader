@@ -52,7 +52,8 @@ internal sealed class HostedDrive
             DriveStatus? status=null;
             workspace.ReadState(()=>
             {
-                var now=initial!.SampleWorkspace(workspace.Counters,log!,workspace.Tree.ReportedFreeBytes);
+                var now=initial!.SampleWorkspace(workspace.Counters,log!,
+                    initial.LocalDrive?LocalDrives.Remaining(workspace.Tree):workspace.Tree.ReportedFreeBytes);
                 status=native==null?now:NativeVolumes.Describe(now,native,workspace.Tree,false);
             },query);
             return status!;
@@ -65,6 +66,7 @@ internal sealed class HostedDrive
         Func<string,Task> report,CancellationToken cancel,Func<VolumeOffer,Task<int>>? pick=null,
         string? imageCheck=null)
     {
+        LocalDrives.CheckOpening(request,imageCheck);
         if(imageCheck!=null)imageCheck=ImageWorkspaceOpen.Normalize(request,imageCheck);
         await report(liveDevice==null?"正在打开只读来源…":"请在 Windows 提示时确认只读访问设备。").ConfigureAwait(false);
         if((request.Device!=null)!=(liveDevice!=null) || liveDevice!=null &&
@@ -98,6 +100,7 @@ internal sealed class HostedDrive
         if(closed || session!=null)throw new InvalidOperationException("后台会话已使用。");
         session=opened;
         request=request.Validate(true);
+        LocalDrives.CheckOpening(request,imageCheck);
         if(imageCheck!=null)
         {
             if(pick!=null)throw new ArgumentException("Unexpected read-only volume selection.");
@@ -233,6 +236,7 @@ internal sealed class HostedDrive
                     MountRuntime.EnglishLabels?"Checking your edits against the last saved version…":
                     "正在核对工作区是否与上次保存的版本一致…").ConfigureAwait(false);
                 OpeningImageDigest=ImageWorkspaceOpen.Observe(log,imageCheck,cancel);
+                if(request.LocalDrive)LocalDrives.Bind(request,session,tree,OpeningImageDigest,cancel);
             }
             if(request.NativeTarget is {} path)
             {
@@ -264,7 +268,7 @@ internal sealed class HostedDrive
             ContainerId=view.Container.Uuid,Capacity=view.Container.Capacity,FreeBytes=catalog.ExplorerFreeBytes,
             VolumeId=chosen.Uuid,VolumeName=catalog.Volume.Name,VolumeXid=catalog.Volume.Xid,
             Partition=index+1,Checkpoint=view.Selection.Checkpoint.Xid,Snapshot=snap?.Xid,
-            ReadOnly=workspace==null,WorkspaceName=Path.GetFileName(request.Workspace),
+            ReadOnly=workspace==null,WorkspaceName=Path.GetFileName(request.Workspace),LocalDrive=request.LocalDrive,
             DeviceWorkspace=deviceJournal?.Proof,RecoveredTailBytes=log?.RecoveredTailBytes??0,
             VolumeSerialNumber=workspace?.Serial??drives!.Current.Serial,ResourceStreams=drives?.ResourceStreams??false,
             NeedsAttention=catalog.NeedsAttention,Warning=warning,
@@ -332,7 +336,9 @@ internal sealed class HostedDrive
                         pin==null || !log.Owns(pin.Stream))
                         throw new IOException("工作区关闭时来源或日志状态异常，无法确认最终状态。");
                     var beforeDrain=status;
-                    status=status.SampleWorkspace(ended.Counters,log,ended.Tree.ReportedFreeBytes,receipt || native!=null || deviceJournal!=null);
+                    status=status.SampleWorkspace(ended.Counters,log,
+                        status.LocalDrive?LocalDrives.Remaining(ended.Tree):ended.Tree.ReportedFreeBytes,
+                        receipt || native!=null || deviceJournal!=null);
                     if(deviceJournal!=null)
                     {
                         if(!receipt || native!=null || initial==null || !DriveController.SameDrive(initial,beforeDrain))
