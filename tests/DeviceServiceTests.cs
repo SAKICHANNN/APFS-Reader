@@ -201,7 +201,40 @@ internal static partial class Suite
         onChannelClose=null;
         Require(Directory.GetFiles(dir).Length==filesBefore && File.ReadAllBytes(history.Workspace).SequenceEqual(all),
             "earlier previews do not create or modify files");
+        string At(string name)=>Path.Combine(dir,name+".apfswork");
+        string restored=At("restored"),blocked=At("blocked"),uncertain=At("uncertain");
+        int beforeCopies=sessions;
+        await Refuse<IOException>(()=>service.SaveEarlierAsync(history,history.Workspace.ToUpperInvariant(),step),"in-place");
+        await Refuse<IOException>(()=>service.SaveEarlierAsync(history,work,step),"another existing file");
+        await Refuse<IOException>(()=>service.SaveEarlierAsync(history,index,step),"wrong extension");
+        await Refuse<InvalidDataException>(()=>service.SaveEarlierAsync(history,restored,
+            step with{SourceSha256=step.TargetSha256}),"wrong original");
+        Require(sessions==beforeCopies,"no helper for invalid copy paths or mismatched receipt");
+        foreach(var bad in new[]{step with{SourceId=new('0',64)},step with{SourceBytes=step.SourceBytes+4096},
+            step with{CurrentGeneration=5},step with{Generation=1},step with{Changes=last.Changes},
+            step with{TargetBytes=step.TargetBytes-4096},step with{TargetSha256=last.TargetSha256},
+            step with{PayloadBytes=0},step with{Blocks=1}})
+            await Refuse<InvalidDataException>(()=>service.SaveEarlierAsync(history,restored,bad),
+                "changed step details");
+        Require(!File.Exists(restored) && Directory.GetFiles(dir).Length==filesBefore,"nothing staged after mismatch");
+        using var cancelCopy=new CancellationTokenSource();
+        var beforePublish=new RecoveryNotice(p=>{if(p.Step.StartsWith("准备发布",StringComparison.Ordinal))cancelCopy.Cancel();});
+        await Refuse<OperationCanceledException>(()=>service.SaveEarlierAsync(history,blocked,step,cancelCopy.Token,beforePublish),
+            "cancel before final rename");
+        Require(!File.Exists(blocked) && Directory.GetFiles(dir,"*.partial").Length==1,"no usable partial file");
+        using var afterHistory=new CancellationTokenSource();
+        onChannelClose=afterHistory.Cancel;
+        var exact=await service.SaveEarlierAsync(history,restored,step,afterHistory.Token);
+        onChannelClose=null;
+        Require(afterHistory.IsCancellationRequested && exact==step && Sha(File.ReadAllBytes(restored))==step.TargetSha256 &&
+            File.ReadAllBytes(restored).SequenceEqual(all[..ends[2]]),"publish exact inspected prefix once");
+        await Refuse<IOException>(()=>service.SaveEarlierAsync(history,restored,last),"no overwrite of earlier copy");
+        ReadSavedDeviceHistory(history,restored,step,data,image,device);
         fault="exit-at-close";
+        await Refuse<IOException>(()=>service.SaveEarlierAsync(history,uncertain,last),"no claim after failed close","关闭前");
+        Require(File.ReadAllBytes(uncertain).SequenceEqual(all[..ends[3]]) &&
+            File.ReadAllBytes(history.Workspace).SequenceEqual(all) && File.ReadAllBytes(restored).SequenceEqual(all[..ends[2]]),
+            "late failure cannot modify the source or the separate checked copy");
         await Refuse<IOException>(()=>service.PreviewEarlierAsync(history),"no earlier result after late channel fault","关闭前");
         await Refuse<IOException>(()=>service.RecoverAsync(request with{Destination=failed}),
             "no receipt after close fault even with complete file","关闭前");

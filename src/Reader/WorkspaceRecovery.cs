@@ -307,11 +307,11 @@ internal sealed partial class FreshImageFile
 
     internal static void PublishEarlier(string destination,WorkspaceVersion version,Session session,
         WorkspaceFileGuard original,WorkspaceLog log,WorkspaceLog earlier,CancellationToken cancel,
-        IProgress<ScanProgress>? progress)
+        IProgress<ScanProgress>? progress,IndexedPartition? lease=null)
     {
         cancel.ThrowIfCancellationRequested();
         var source=original.Stream;
-        if(session.Device!=null || source.CanWrite || !log.Owns(source) || source.Length!=version.SourceBytes ||
+        if((session.Device==null)!=(lease==null) || source.CanWrite || !log.Owns(source) || source.Length!=version.SourceBytes ||
             log.Faulted || log.RecoveredTailBytes!=0 || log.SourceIdentity!=version.SourceId ||
             log.Generation!=version.CurrentGeneration || !earlier.IsEarlierViewOf(log) || earlier.Faulted ||
             earlier.SourceIdentity!=version.SourceId || earlier.Generation!=version.Generation ||
@@ -320,15 +320,15 @@ internal sealed partial class FreshImageFile
             throw new IOException("The selected workspace version no longer matches its source.");
         PublishChecked(destination,new(version.SourceId,version.Generation,version.SourceBytes,version.TargetBytes,
             version.SourceSha256,version.TargetSha256,version.Blocks,version.PayloadBytes),session,source,log,cancel,progress,
-            null,original,earlier);
+            lease,original,earlier);
     }
 
     static void PublishChecked(string destination,CopyPlan plan,Session session,FileStream source,
         WorkspaceLog log,CancellationToken cancel,IProgress<ScanProgress>? progress,IndexedPartition? lease,
         WorkspaceFileGuard? original,WorkspaceLog? earlier)
     {
-        if(earlier!=null)original!.VerifyLocalHistory();
-        var stamp=lease==null?null:original?.RecoveryStamp();
+        if(earlier!=null && lease==null)original!.VerifyLocalHistory();
+        LocalStamp? stamp=lease==null?null:original!.RecoveryStamp();
         using var stage=new FreshImageFile(destination,plan,lease?.Exclusion);
         var buffer=new byte[1<<20];
         const string warning="请保留原件。不要使用未通过核对的 .partial 文件。";
@@ -374,7 +374,7 @@ internal sealed partial class FreshImageFile
             if(lease!=null && (session.IndexedWorkspaceIdentity(lease,cancel)!=plan.SourceId ||
                 original!.RecoveryStamp()!=stamp))
                 throw new IOException("分区索引、目录或工作区原件已变化。");
-            if(earlier!=null)original!.VerifyLocalHistory();
+            if(earlier!=null && lease==null)original!.VerifyLocalHistory();
             stage.Commit(cancel);
         }
         catch(OperationCanceledException e) when(cancel.IsCancellationRequested)
