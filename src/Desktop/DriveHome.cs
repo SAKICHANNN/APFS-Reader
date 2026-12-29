@@ -10,8 +10,14 @@ using Microsoft.Win32;
 namespace Apfs.Desktop;
 
 internal sealed record AvailableDisks(IReadOnlyList<Target> Targets,int Skipped);
-internal sealed record HomeDisk(Target Target,string Title,string Subtitle,int Index,char? Connected=null,bool Editing=false)
+internal sealed class HomeSessionState
 {
+    internal readonly Dictionary<Guid,(DriveRequest Request,DriveStatus Expected)> Connections=[];
+}
+
+internal sealed record HomeDisk(Target Target,string Title,string Subtitle,int Index,DriveStatus? Opened=null,bool Editing=false)
+{
+    public char? Connected=>Opened?.Letter;
     public string Id=>"OpenHomeDisk"+Index;
     public string EditId=>"EditHomeDisk"+Index;
     public string EditAction=>$"在本机编辑 {Title}，原盘只读，{Subtitle}";
@@ -44,7 +50,8 @@ public partial class DriveCenter
 {
     internal DriveHomeOperations HomeOps {get;init;}=DriveHomeOperations.Local;
     internal bool Everyday {get;private set;}
-    readonly Dictionary<Guid,(DriveRequest Request,DriveStatus Expected)> homeSessions=[];
+    HomeSessionState homeState=new();
+    Dictionary<Guid,(DriveRequest Request,DriveStatus Expected)> homeSessions=>homeState.Connections;
 
     string? HomeDiskName(DriveStatus status)=>homeSessions.TryGetValue(status.SessionId,out var saved) &&
         DriveController.SameConnection(saved.Expected,status)?saved.Request.Device?.Model:null;
@@ -146,7 +153,7 @@ public partial class DriveCenter
             var local=Cards.Items.Cast<DriveCard>().FirstOrDefault(c=>
                 c.Status.DeviceWorkspace?.PartitionId==t.PartitionId);
             if(local!=null)details+=$"  ·  本机改动 {local.Letter}";
-            items.Add(new(t,name,details,items.Count,active?.Status.Letter,local!=null));
+            items.Add(new(t,name,details,items.Count,active?.Status,local!=null));
         }
         HomeDisks.ItemsSource=items;
         int omitted=found.Targets.Count+found.Skipped-items.Count;
@@ -197,14 +204,22 @@ public partial class DriveCenter
         else if(input.Demo && input.Device==null && input.Images.Length==0)request=new(){Demo=true};
         else if(input is {Demo:false,Device:null,Images:[var path]})request=new(){Images=[path]};
         else throw new ArgumentException("请重新选择要打开的硬盘或镜像。");
+        // Take a snapshot before Populate prunes detached sessions. A click
+        // on "Open T:" must never silently turn into a new mount request.
+        var known=homeSessions.Values.Where(pair=>pair.Request.Demo==request.Demo &&
+            pair.Request.Images.SequenceEqual(request.Images,StringComparer.Ordinal) &&
+            (pair.Request.Device==null?request.Device==null:
+                request.Device!=null && pair.Request.Device.Matches(request.Device))).ToArray();
         Say("正在检查已打开的磁盘…");
         await Populate(cancel);
         cancel.ThrowIfCancellationRequested();
         var active=Cards.Items.Cast<DriveCard>().Select(c=>c.Status).ToArray();
-        foreach(var (prior,expected) in homeSessions.Values)
+        if(known.Length>1 || disk?.Opened is {} chosen &&
+            (known.Length!=1 || !DriveController.SameConnection(chosen,known[0].Expected)))
+            throw new IOException("已打开的磁盘连接发生变化。请重新查找并选择硬盘。");
+        if(known.Length==1)
         {
-            if(prior.Demo!=request.Demo || !prior.Images.SequenceEqual(request.Images,StringComparer.Ordinal) ||
-                !(prior.Device==null?request.Device==null:request.Device!=null && prior.Device.Matches(request.Device)))continue;
+            var expected=known[0].Expected;
             if(unverified.Contains(expected.Letter))
                 throw new IOException($"{expected.Letter}: 暂时无法核实。请稍后刷新，先不要断开硬盘。");
             var existing=active.SingleOrDefault(v=>v.SessionId==expected.SessionId);

@@ -77,7 +77,6 @@ internal static partial class Program
                 !items[0].Subtitle.Contains(disk.PartitionId.ToString()) && !items[0].Subtitle.Contains("分区") &&
                 items[1].Target==other,"human names and capacity without leaking identifiers");
             Need(items[0].LocalEdit==Visibility.Visible && items[1].LocalEdit==Visibility.Visible &&
-                (items[0] with{Connected='T'}).LocalEdit==Visibility.Collapsed &&
                 (items[0] with{Editing=true}).LocalEdit==Visibility.Collapsed,"only unopened drives offer local editing");
             var setup=w.HomeDeviceDialog(items[0]);
             Need(setup.GuideMode.Visibility==Visibility.Visible && setup.ActionMode.Visibility==Visibility.Collapsed &&
@@ -115,7 +114,8 @@ internal static partial class Program
             Need(requests.Count==1 && opened.Count==1,"previous disk button invalid after connection");
             await w.FindHomeDisks();
             pick=(HomeDisk)w.HomeDisks.Items[1];
-            Need(pick.Connected=='T' && pick.OpenLabel=="打开 T:","connected disk opens the verified letter");
+            Need(pick.Connected=='T' && pick.LocalEdit==Visibility.Collapsed &&
+                pick.Opened?.SessionId==inventory[0].SessionId && pick.OpenLabel=="打开 T:","connected disk opens the verified letter");
             await w.OpenHomeDisk(pick);
             Need(requests.Count==1 && opened.Count==2,"same connection opens again without duplicate drive");
             var clean=inventory[0];

@@ -10,6 +10,9 @@ internal sealed class DesktopWindows(Application app,Func<DriveCenter> manager,F
 {
     DriveCenter? center;
     MainWindow? viewer;
+    // The browser can outlive the manager. Remember only associations verified
+    // by this application instance. No source list is written to disk.
+    readonly HomeSessionState sessions=new();
 
     internal static bool Handles(string[] args)=>args is [] or ["--drives"] or ["--browse"];
 
@@ -53,7 +56,7 @@ internal sealed class DesktopWindows(Application app,Func<DriveCenter> manager,F
         if(center==null)
         {
             var next=manager();
-            next.EnableBrowser(OpenBrowser);
+            next.EnableBrowser(OpenBrowser,sessions);
             next.ShowHome(home);
             next.Closed+=(_,_)=>
             {
@@ -84,8 +87,14 @@ public partial class DriveCenter
     DriveChoice? previousChoice;
     char? unavailableLetter;
 
-    internal void EnableBrowser(Action open)
+    internal void EnableBrowser(Action open,HomeSessionState? state=null)
     {
+        if(state!=null)
+        {
+            if(IsLoaded || homeSessions.Count!=0 || browse!=null)
+                throw new InvalidOperationException("Drive associations must be bound before the window opens.");
+            homeState=state;
+        }
         browse=open;
         ExploreFiles.Visibility=ChangeView.Visibility=Visibility.Visible;
     }

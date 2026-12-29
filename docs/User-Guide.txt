@@ -19,6 +19,10 @@ To try File Explorer, open APFSReader.exe without arguments. Try demo
 (试用示例) on the home screen assigns a free drive letter and opens Explorer.
 The demo is read-only. Close files and unmount the demo (卸载) when finished.
 Closing the manager alone leaves the drive running in the background.
+If the browser stays open, returning to the manager keeps its verified
+connections. Opening the same source from Home rechecks the current drive.
+If a letter has changed, refresh the list and choose the connection again.
+After restarting the app, look for the drive in the open list first.
 
 Read a Mac disk
 ---------------

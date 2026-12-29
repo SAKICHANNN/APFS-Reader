@@ -57,6 +57,7 @@ internal static partial class Program
         }
         await HomeChecks();
         await HomeVolumeChecks();
+        await ReopenManager();
         var windows=new DesktopWindows(app,Manager,Browser);
         windows.Start([]);
         var c=centers.Single();

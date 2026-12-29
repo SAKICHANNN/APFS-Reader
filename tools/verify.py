@@ -292,6 +292,8 @@ def main():
             python("check-coverage",exe)
             python("check-tags",exe)
             python("check-input")
+            # All drives and Explorer calls in this workflow are simulated.
+            check("desktop-navigation","--desktop-navigation")
             if args.profile=="windows":
                 python("build-shell")
                 if args.view:
@@ -304,7 +306,6 @@ def main():
                 for case in ("compression-mount","udif-mount","sparse-mount","mount","pairs","shell","shell-outcomes","stream-mount",
                              "link-mount","stream-claims-mount","activity-mount","app-drive","workspace-mount","native-drive","fresh-mount","cycle-mount","bridge","wide","explorer"):
                     test(case)
-                check("desktop-navigation","--desktop-navigation")
                 check("drive-center","--drive-center")
                 check("new-volume-dialog","--new-volume-dialog")
                 check("new-volume-modal","--new-volume-modal")
