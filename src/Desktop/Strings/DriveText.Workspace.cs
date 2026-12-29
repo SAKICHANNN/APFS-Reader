@@ -1,3 +1,5 @@
+using Apfs.Reader;
+
 namespace Apfs.Desktop;
 
 public static partial class DriveText
@@ -195,6 +197,14 @@ public static partial class DriveText
         UiLanguage.English ?
             $"Checking for open files on {value0}: …" :
             $"正在检查 {value0}: 的文件占用情况…";
+    internal static string SavingImage(char letter,NativeSaveStep step) => (step,UiLanguage.English) switch
+    {
+        (NativeSaveStep.CheckingFiles,true) => $"Checking open files and saving changes on {letter}: …",
+        (NativeSaveStep.CheckingFiles,false) => $"正在检查 {letter}: 的文件占用情况并保存改动…",
+        (NativeSaveStep.VerifyingImage,true) => $"Verifying the {letter}: image. Keep the drive connected.",
+        (NativeSaveStep.VerifyingImage,false) => $"正在核对 {letter}: 的镜像，请保持硬盘连接…",
+        _ => CheckingOpenFiles(letter)
+    };
     internal static string Disconnected(object? value0) =>
         UiLanguage.English ?
             $"{value0}: disconnected. " :

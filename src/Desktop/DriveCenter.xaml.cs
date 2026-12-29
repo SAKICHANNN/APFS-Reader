@@ -555,10 +555,27 @@ public partial class DriveCenter:Window
     {
         if(sender is Button{DataContext:DriveCard card})await Detach(card.Status);
     }
-    internal Task Detach(DriveStatus drive)=>Run(async _=>
+    internal Task WatchDisconnect(char letter,Func<IProgress<NativeSaveStep>,Task<DriveStatus>> disconnect,
+        Func<DriveStatus,Task> complete)=>Run(async _=>
     {
-        Say(DriveText.CheckingOpenFiles(drive.Letter));
-        var ended=await DriveController.DetachAsync(drive);
+        Say(DriveText.CheckingOpenFiles(letter));
+        var owner=running;
+        bool pending=true;
+        var progress=new Progress<NativeSaveStep>(step=>
+        {
+            // A queued dispatcher update can arrive after the final reply
+            // or a refusal. Never replace the result with an earlier phase.
+            if(pending && running==owner)Say(DriveText.SavingImage(letter,step));
+        });
+        DriveStatus result;
+        try{result=await disconnect(progress);}
+        finally{pending=false;}
+        await complete(result);
+    },false);
+
+    internal Task Detach(DriveStatus drive)=>WatchDisconnect(drive.Letter,
+        p=>DriveController.DetachWithProgressAsync(drive,p),async ended=>
+    {
         var (captured,stored)=await EndImageSession(ended);
         bool measured=NativeImages.HasImageWorkspaceReceipt(ended);
         if(measured)RememberImageLog(ended);
@@ -598,7 +615,7 @@ public partial class DriveCenter:Window
         try{await Populate(CancellationToken.None);Say(message,stored==false || DriveCard.ReviewHint(ended)!="");}
         catch(Exception ex){Say(message+DriveText.RefreshOthersFailed+Display.Error(ex),true);}
         OfferDigest(ended.NativeDiskSha256??ended.NativeSha256??(measured || ended.DeviceWorkspace!=null?ended.WorkspaceSha256:null));
-    },false);
+    });
 
     internal static string WithReadReminder(DriveStatus status,string outcome)
     {

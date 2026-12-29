@@ -15,6 +15,8 @@ internal static partial class Program
         var en=CultureInfo.GetCultureInfo("en-US");
         var culture=CultureInfo.CurrentCulture;
         Need(UiLanguage.Start([],zh).Length==0 && !UiLanguage.English && DriveText.FindDisks=="查找硬盘","Chinese default");
+        Need(DriveText.SavingImage('T',NativeSaveStep.CheckingFiles).Contains("保存改动") &&
+            DriveText.SavingImage('T',NativeSaveStep.VerifyingImage).Contains("保持硬盘连接"),"Chinese save steps");
         Need(UiLanguage.Start(["--drives"],en) is ["--drives"] && UiLanguage.English,"English default");
         Need(UiLanguage.Start(["--lang","zh","--image","照片.img"],en) is ["--image","照片.img"] &&
             !UiLanguage.English,"explicit language preserves filenames");
@@ -75,6 +77,43 @@ internal static partial class Program
             win.Width=710;
             win.Height=490;
             await CenterSnap(win,"home-en-small");
+            string previous=win.Notice.Text;
+            var first=new TaskCompletionSource<DriveStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+            IProgress<NativeSaveStep>? listener=null;
+            DriveStatus? confirmed=null;
+            var disconnect=win.WatchDisconnect('T',p=>{listener=p;return first.Task;},s=>
+            {
+                confirmed=s;
+                win.Notice.Text="Done";
+                return Task.CompletedTask;
+            });
+            Need(win.Notice.Text.Contains("open files on T:") && listener!=null,"waiting for the worker");
+            listener!.Report(NativeSaveStep.CheckingFiles);
+            await Until(()=>win.Notice.Text.Contains("saving changes on T:"),"saving in English");
+            listener.Report(NativeSaveStep.VerifyingImage);
+            await Until(()=>win.Notice.Text.Contains("Keep the drive connected"),"image verification notice");
+            await Until(()=>win.Elapsed.IsVisible && win.Elapsed.Text.Length>=5,"independent elapsed clock");
+            Need(!disconnect.IsCompleted && confirmed==null && !win.Notice.Text.Contains("saved") &&
+                !win.Actions.IsEnabled && !win.Cancel.IsVisible && win.Busy.IsVisible,
+                "notice cannot complete, cancel or reenter the operation");
+            await CenterSnap(win,"home-en-verifying");
+            first.SetResult(status);
+            await disconnect;
+            Need(confirmed==status && win.Actions.IsEnabled && !win.Busy.IsVisible,"final status returned");
+            listener.Report(NativeSaveStep.CheckingFiles);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            Need(win.Notice.Text=="Done","a queued notice never hides the result");
+            confirmed=null;
+            var error=new System.IO.IOException("Test refusal");
+            await win.WatchDisconnect('T',p=>{listener=p;return Task.FromException<DriveStatus>(error);},
+                s=>{confirmed=s;return Task.CompletedTask;});
+            string refused=win.Notice.Text;
+            Need(confirmed==null && refused.Contains("Test refusal") && win.Actions.IsEnabled,
+                "failed close returns to the manager without confirmation");
+            listener.Report(NativeSaveStep.VerifyingImage);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            Need(win.Notice.Text==refused,"a queued notice never hides a refusal");
+            win.Notice.Text=previous;
             active.Add(status);
             await win.FindHomeDisks();
             var row=win.HomeDisks.Items.Cast<HomeDisk>().Single();

@@ -4,9 +4,18 @@ namespace Apfs.Cli;
 
 internal static partial class Program
 {
-    sealed class DriveProgress:IProgress<string>
+    sealed class DriveProgress:IProgress<string>,IProgress<NativeSaveStep>
     {
         public void Report(string message)=>Status(message);
+        public void Report(NativeSaveStep step)
+        {
+            if(opt.Json)return;
+            bool en=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName!="zh";
+            if(step==NativeSaveStep.CheckingFiles)
+                Status(en?"Checking open files and saving changes…":"正在检查文件占用情况并保存改动…");
+            if(step==NativeSaveStep.VerifyingImage)
+                Status(en?"Verifying the image. Keep the drive connected.":"正在核对镜像，请保持硬盘连接…");
+        }
     }
 
     // Resolve in the caller's directory. The background process has its own
@@ -106,7 +115,7 @@ internal static partial class Program
             if(opt.Get("save-image") is string target)
                 return await DetachAndSave(expected,target,(int?)opt.Number("size-mib"));
             // Pass the verified identity even when a human specified only a drive letter.
-            var ended=await DriveController.DetachAsync(expected,Token);
+            var ended=await DriveController.DetachWithProgressAsync(expected,new DriveProgress(),Token);
             if(ended.DeviceWorkspace!=null)
             {
                 var code=DeviceWorkspaceReceipt.Capture(ended).Encode();
