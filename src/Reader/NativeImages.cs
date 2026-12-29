@@ -45,14 +45,23 @@ public static class NativeImages
 
     public static ImageResult Create(string destination,int sizeMiB,string label="APFS",
         CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
-        Blank(destination,sizeMiB,label,cancel,progress,false);
+        Blank(destination,sizeMiB,label,cancel,progress,ImageAllocation.Dense);
+
+    /// <summary>
+    /// Create an ordinary flat APFS image in a new NTFS sparse file.
+    /// A copy that expands the unused ranges needs the full logical size.
+    /// </summary>
+    public static ImageResult CreateSparse(string destination,int sizeMiB,string label="APFS",
+        CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
+        Blank(destination,sizeMiB,label,cancel,progress,ImageAllocation.SparseExport);
 
     internal static ImageResult CreateSeed(string destination,int sizeMiB,string label,CancellationToken cancel,
         IProgress<ScanProgress>? progress=null)=>
-        Blank(destination,sizeMiB,label,cancel,progress,FreshImageFile.SeedAllowance((long)sizeMiB<<20)>0);
+        Blank(destination,sizeMiB,label,cancel,progress,FreshImageFile.SeedAllowance((long)sizeMiB<<20)>0?
+            ImageAllocation.SparseSeed:ImageAllocation.Dense);
 
     static ImageResult Blank(string destination,int sizeMiB,string label,CancellationToken cancel,
-        IProgress<ScanProgress>? progress,bool sparseSeed)
+        IProgress<ScanProgress>? progress,ImageAllocation storage)
     {
         cancel.ThrowIfCancellationRequested();
         WorkspaceFileGuard.CheckImagePath(destination);
@@ -62,7 +71,7 @@ public static class NativeImages
         ulong created=checked((ulong)(DateTime.UtcNow-DateTime.UnixEpoch).Ticks*100);
         using var image=new FreshImage(sizeMiB,Guid.NewGuid(),Guid.NewGuid(),label,created,[],
             static (_,_,_)=>throw new InvalidDataException("空白镜像出现未计划的数据区段。"));
-        return Publish(image,destination,label,null,null,null,cancel,progress,sparseSeed);
+        return Publish(image,destination,label,null,null,null,cancel,progress,storage);
     }
 
     // A display filter only. Mount identity, activity, complete source geometry,
@@ -109,8 +118,17 @@ public static class NativeImages
         string? expectedWorkspace=null,CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
         SaveCore(image,workspace,destination,sizeMiB,expectedWorkspace,null,cancel,progress);
 
+    /// <summary>
+    /// Save a closed workspace to a new flat APFS image. Reserve the entire
+    /// live prefix on NTFS and verify all bytes including the unallocated tail.
+    /// </summary>
+    public static ImageResult SaveSparse(string image,string workspace,string destination,int? sizeMiB=null,
+        string? expectedWorkspace=null,CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
+        SaveCore(image,workspace,destination,sizeMiB,expectedWorkspace,null,cancel,progress,true);
+
     static ImageResult SaveCore(string image,string workspace,string destination,int? sizeMiB,
-        string? expectedWorkspace,DriveStatus? handoff,CancellationToken cancel,IProgress<ScanProgress>? progress)
+        string? expectedWorkspace,DriveStatus? handoff,CancellationToken cancel,IProgress<ScanProgress>? progress,
+        bool sparse=false)
     {
         cancel.ThrowIfCancellationRequested();
         WorkspaceFileGuard.CheckImagePath(image);
@@ -164,19 +182,25 @@ public static class NativeImages
             if(WorkspaceReceipt.Capture(log,pin.Stream,identity,receipt.Sha256,cancel,progress)!=receipt)
                 throw new IOException("另存期间工作区已变化，未发布新镜像。");
         }
-        return Publish(output,destination,label,sourceHash,receipt,FinalCheck,cancel,progress);
+        return Publish(output,destination,label,sourceHash,receipt,FinalCheck,cancel,progress,
+            sparse?ImageAllocation.SparseExport:ImageAllocation.Dense);
     }
 
     static ImageResult Publish(FreshImage image,string destination,string label,string? sourceHash,
         WorkspaceReceipt? receipt,Action? verifyInputs,CancellationToken cancel,IProgress<ScanProgress>? progress,
-        bool sparseSeed=false)
+        ImageAllocation storage=ImageAllocation.Dense)
     {
         cancel.ThrowIfCancellationRequested();
-        if(sparseSeed && (sourceHash!=null || receipt!=null || verifyInputs!=null ||
+        if(storage==ImageAllocation.SparseSeed && (sourceHash!=null || receipt!=null || verifyInputs!=null ||
             FreshImageFile.SeedAllowance(image.Length)==0 || image.UsedBytes>FreshImageFile.SeedAllowance(image.Length)))
             throw new InvalidOperationException("仅空白底本可使用稀疏初始化。");
-        using var stage=sparseSeed?FreshImageFile.CreateSeed(destination,image.Length):
-            FreshImageFile.Create(destination,image.Length);
+        using var stage=storage switch
+        {
+            ImageAllocation.Dense=>FreshImageFile.Create(destination,image.Length),
+            ImageAllocation.SparseSeed=>FreshImageFile.CreateSeed(destination,image.Length),
+            ImageAllocation.SparseExport=>FreshImageFile.CreateSparse(destination,image),
+            _=>throw new ArgumentOutOfRangeException(nameof(storage))
+        };
         var buffer=new byte[MiB];
         try
         {

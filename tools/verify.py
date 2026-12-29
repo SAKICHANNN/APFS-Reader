@@ -238,6 +238,7 @@ def main():
             test("core")
             test("lab-checkpoint")
             test("fresh-image")
+            test("sparse-output")
             test("workspace-data")
             test("workspace-dense")
             test("image-revision")

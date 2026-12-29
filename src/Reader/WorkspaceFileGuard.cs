@@ -260,8 +260,11 @@ internal sealed partial class WorkspaceFileGuard:IDisposable
 
     WorkspaceFileGuard(string path,bool create,long? imageBytes=null,bool inspect=false,bool recovery=false,
         SourceExclusion? exclude=null,long? indexPartitionBytes=null,ImageAllocation sparse=ImageAllocation.Dense,
-        ReceiptKind? receiptKind=null,NativeDiskLayout? disk=null,FileKey? receiptFolder=null)
+        ReceiptKind? receiptKind=null,NativeDiskLayout? disk=null,FileKey? receiptFolder=null,SparseExport? export=null)
     {
+        if((sparse==ImageAllocation.SparseExport)!=(export!=null))
+            throw new InvalidOperationException("Missing or unexpected APFS export plan.");
+        this.export=export;
         bool receipt=receiptKind!=null;
         if(disk!=null)
         {
@@ -299,8 +302,7 @@ internal sealed partial class WorkspaceFileGuard:IDisposable
             if((receipt || indexPartitionBytes.HasValue) && !create)CheckImageParent(parents[^1]);
             if(imageBytes is long size)
             {
-                CheckVacantImage(parent,name,parents,sparse==ImageAllocation.SparseSeed?
-                    FreshImageFile.SeedAllowance(size):size);
+                CheckVacantImage(parent,name,parents,InitialRegion(size,sparse));
                 name=".apfs-"+Guid.NewGuid().ToString("N")+".partial";
                 PartialPath=Path.Combine(Path.GetDirectoryName(path)!,name);
             }

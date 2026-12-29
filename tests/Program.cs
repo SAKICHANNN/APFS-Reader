@@ -48,6 +48,8 @@ if(args is ["continuation"]){Suite.ContinuationTests();return 0;}
 if(args is ["chunk-key-compat"]){Suite.ChunkKeyCompatibilityTests();return 0;}
 if(args is ["chunk-history-64"]){Suite.ChunkContinuationTests(false,review64:true);return 0;}
 if(args is ["chunk-continuation-huge"]){Suite.ChunkContinuationTests(false,huge:true);return 0;}
+if(args is ["sparse-output"]){Suite.SparseOutputTests();return 0;}
+if(args is ["native-image-only"]){Suite.NativeImageTests("artifacts");return 0;}
 if(args is ["sparse-seed-64"]){Suite.SparseSeedTests(65536);return 0;}
 if(args is ["sparse-seed-huge"]){Suite.SparseSeedTests(16384);return 0;}
 if(args is ["sparse-seed"]){Suite.SparseSeedTests();return 0;}

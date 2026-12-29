@@ -1,25 +1,56 @@
 using System.Buffers.Binary;
 using System.Text;
+using Apfs.Reader.Images;
 
 namespace Apfs.Reader;
 
-internal enum ImageAllocation { Dense,SparseSeed,SparseStage }
+internal enum ImageAllocation { Dense,SparseSeed,SparseStage,SparseExport }
+
+// Only the fresh-image compiler lays out all live data and metadata in a
+// known prefix. Never derive the reservation from the number of nonzero
+// windows, or accept a caller-supplied estimate for an existing image.
+internal sealed class SparseExport
+{
+    internal long Length {get;}
+    internal long Prefix {get;}
+
+    internal SparseExport(FreshImage recipe)
+    {
+        const long window=4L<<20;
+        Length=recipe.Length;
+        long used=recipe.UsedBytes;
+        if(used<=0 || used>Length || Length%window!=0)
+            throw new InvalidDataException("Invalid APFS export bounds.");
+        Prefix=checked((used+window-1)/window*window);
+    }
+}
 
 // Sparse allocation is only an initialization policy for CREATE_NEW image
 // files. Existing inputs and journals cannot be marked sparse or deallocated.
 internal sealed partial class WorkspaceFileGuard
 {
     ImageAllocation allocation;
+    readonly SparseExport? export;
 
-    internal static WorkspaceFileGuard StageSparse(string target,long bytes,ImageAllocation policy)=>
-        policy is ImageAllocation.SparseSeed or ImageAllocation.SparseStage?
-            new(target,true,bytes,sparse:policy):throw new ArgumentOutOfRangeException(nameof(policy));
+    internal long InitialRegion(long bytes,ImageAllocation policy)=>policy switch
+    {
+        ImageAllocation.SparseSeed=>FreshImageFile.SeedAllowance(bytes),
+        ImageAllocation.SparseExport=>export?.Prefix??throw new InvalidOperationException(),
+        _=>bytes
+    };
 
-    static bool ValidSparseTarget(string target,long bytes,ImageAllocation policy)=>policy switch
+    internal static WorkspaceFileGuard StageSparse(string target,long bytes,ImageAllocation policy,
+        SparseExport? export=null)=>
+        policy is ImageAllocation.SparseSeed or ImageAllocation.SparseStage or ImageAllocation.SparseExport?
+            new(target,true,bytes,sparse:policy,export:export):throw new ArgumentOutOfRangeException(nameof(policy));
+
+    bool ValidSparseTarget(string target,long bytes,ImageAllocation policy)=>policy switch
     {
         ImageAllocation.SparseSeed=>FreshImageFile.SeedAllowance(bytes)>0 &&
             target.EndsWith(".apfs.base.apfs",StringComparison.OrdinalIgnoreCase),
         ImageAllocation.SparseStage=>bytes==FreshImageFile.WideStageLength,
+        ImageAllocation.SparseExport=>export!=null && export.Length==bytes && export.Prefix<=bytes &&
+            target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase),
         _=>false
     };
 
@@ -48,9 +79,9 @@ internal sealed partial class WorkspaceFileGuard
         CheckSparseTail(empty:true);
     }
 
-    // Query the same exclusive handle. Before streaming, neither type
-    // may have allocated bytes. The starter keeps the bounded-tail rule
-    // even after sealing. Working images can allocate any verified window.
+    // Query the same exclusive handle. The new sparse file must start
+    // with no allocated bytes. Starters and exports keep their unused
+    // tail unallocated after sealing. Working images can use any window.
     void CheckSparseTail(bool empty=false)
     {
         if(allocation==ImageAllocation.Dense)return;
@@ -61,7 +92,8 @@ internal sealed partial class WorkspaceFileGuard
             throw new IOException("临时镜像的稀疏属性或长度已变化。");
         if(!empty && allocation==ImageAllocation.SparseStage)return;
         const uint QueryAllocatedRanges=0x940cf;
-        long start=empty?0:FreshImageFile.SeedAllowance(p.Length);
+        long start=empty?0:InitialRegion(p.Length,allocation);
+        if(start==p.Length)return; // The complete image was reserved.
         byte[] region=new byte[16];
         BinaryPrimitives.WriteInt64LittleEndian(region,start);
         BinaryPrimitives.WriteInt64LittleEndian(region.AsSpan(8),p.Length-start);

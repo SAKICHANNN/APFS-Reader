@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Apfs.Core;
+using Apfs.Reader.Images;
 
 namespace Apfs.Reader;
 
@@ -41,6 +42,9 @@ internal sealed partial class FreshImageFile:IDisposable
         return new(target,bytes);
     }
 
+    internal static FreshImageFile CreateSparse(string target,FreshImage recipe)=>
+        new(target,recipe.Length,allocation:ImageAllocation.SparseExport,export:new(recipe));
+
     internal static FreshImageFile CreateSeed(string target,long bytes)
     {
         if(SeedAllowance(bytes)==0)throw new ArgumentOutOfRangeException(nameof(bytes));
@@ -48,7 +52,7 @@ internal sealed partial class FreshImageFile:IDisposable
     }
 
     FreshImageFile(string target,long bytes,bool revisable=false,ImageAllocation allocation=ImageAllocation.Dense,
-        NativeDiskLayout? disk=null)
+        NativeDiskLayout? disk=null,SparseExport? export=null)
     {
         length=bytes;
         this.revisable=revisable;
@@ -68,7 +72,7 @@ internal sealed partial class FreshImageFile:IDisposable
                 return;
             }
             guard=allocation==ImageAllocation.Dense?WorkspaceFileGuard.StageImage(target,bytes):
-                WorkspaceFileGuard.StageSparse(target,bytes,allocation);
+                WorkspaceFileGuard.StageSparse(target,bytes,allocation,export);
         }
         catch{digest.Dispose();throw;}
     }
@@ -102,7 +106,7 @@ internal sealed partial class FreshImageFile:IDisposable
                 if(data.Length>length-written)throw new IOException("追加数据超过新镜像的预定长度。");
                 var file=guard.Stream;
                 bool sparse=allocation!=ImageAllocation.Dense;
-                long limit=allocation==ImageAllocation.SparseSeed?SeedAllowance(length):length;
+                long limit=guard.InitialRegion(length,allocation);
                 bool fixedSize=sparse || layout!=null;
                 long position=Position(written,data.Length);
                 if(file.Length!=(fixedSize?StoredBytes:written) || file.Position!=position)
@@ -116,7 +120,7 @@ internal sealed partial class FreshImageFile:IDisposable
                 else
                 {
                     if(written+data.Length>limit)
-                        throw new IOException("空白底本在预计元数据范围外包含非零数据。");
+                        throw new IOException("镜像在预计使用范围外包含非零数据。");
                     file.Write(data);
                 }
                 if(file.Position!=position+data.Length || file.Length!=(fixedSize?StoredBytes:written+data.Length))

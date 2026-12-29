@@ -77,6 +77,16 @@ space for the full image and a journal. The logical size of a [sparse file](http
 can exceed its physical allocation. Allow full space for a copy that
 materializes the unused ranges.
 
+For standalone images, `NativeImages.CreateSparse` and
+`NativeImages.SaveSparse` use the same flat APFS format and verification as
+dense output. The fresh image planner lays out its referenced data and
+metadata first. The writer budgets this entire region rounded up to a
+4 MiB boundary, plus the usual 128 MiB safety margin. A file full of zeroes
+still contributes its length to that budget. Only the first sequential
+write to a new file can skip all-zero windows. A nonzero write beyond
+the planned region stops publication. The live detach workflow retains its
+full-size preflight.
+
 ### What a successful edit commits
 
 A local write appends file data and a complete manifest or a delta against
