@@ -54,26 +54,61 @@ internal sealed partial class WorkspaceTree
             tree.Room(0);
             if(!tree.Fits(size,paths,data))throw new WorkspaceRefused(STATUS_DISK_FULL);
             var plan=new WorkspaceManifest(Next,paths.Values.ToArray(),data.Values.ToArray());
-            // Data writes already checked the exact new size and metadata
-            // before append. Never call a veto-capable policy a second time.
-            var space=tree.AdmissionSpace;
-            if(tree.admission!=null)
-                space=(space!.Value.CapacityBytes,admitted??tree.admission.Check(plan));
-            var pending=new WorkspaceLog.Pending(tree.log,plan,size,
-                tree.admission is BlankVolumeAdmission{Standalone:true});
-            if(tree.Failed || tree.Catalog.Faulted)throw new WorkspaceRefused(STATUS_DEVICE_NOT_CONNECTED);
-            try
-            {
-                pending.Publish(tree.Catalog);
-                if(tree.Catalog.Faulted)throw WorkspaceRefused.Disconnected();
-            }
-            catch{tree.Failed=true;throw;}
+            tree.CommitRevision(plan,size,admitted);
             tree.names=paths;
             tree.contents=data;
             tree.next=Next;
-            tree.AdmissionSpace=space;
             foreach(var (record,info) in update)record.Item=info;
         }
+    }
+
+    // Only a standalone local drive can retain a private manifest here.
+    // Its sealed admission policy reads the candidate without exposing it.
+    // General workspaces and other policies still get independent arrays.
+    WorkspaceManifest? localSnapshot;
+
+    // Replacing one existing file does not add names or keys. Copy just
+    // the array of content references, preserving the original rows until
+    // both journal flushes succeed. The full encoder still checks key
+    // pairing, ranges, sizes and digests for the complete candidate.
+    void ReplaceLocalFile(WorkspaceManifest prior,Node node,WorkspaceContent value,long admitted)
+    {
+        var old=node.Info;
+        if(old.Data==null || value.Data==null || value.Key!=node.Key || old.Key!=node.Key ||
+            !contents.TryGetValue(node.Key,out var current) || !ReferenceEquals(old,current) ||
+            prior.NextKey!=next || prior.Names.Length!=names.Count || prior.Contents.Length!=contents.Count)
+            throw Invalid();
+        Room(0);
+        int bytes=WorkspaceManifest.SizeOf(value);
+        if(!FitsContent(node,bytes))throw WorkspaceRefused.Full();
+        long length=ManifestBytes+bytes-WorkspaceManifest.SizeOf(old);
+        int slot=0;
+        while(slot<prior.Contents.Length && !ReferenceEquals(old,prior.Contents[slot]))slot++;
+        if(slot==prior.Contents.Length)throw Invalid();
+        var rows=(WorkspaceContent[])prior.Contents.Clone();
+        rows[slot]=value;
+        CommitRevision(prior with{Contents=rows},length,admitted);
+        contents[node.Key]=value;
+        node.Body.Item=value;
+    }
+
+    void CommitRevision(WorkspaceManifest plan,long size,long? admitted)
+    {
+        // Data writes already checked the exact new size and metadata
+        // before append. Never call a veto-capable policy a second time.
+        var space=AdmissionSpace;
+        if(admission!=null)
+            space=(space!.Value.CapacityBytes,admitted??admission.Check(plan));
+        var pending=new WorkspaceLog.Pending(log,plan,size,localSnapshot!=null);
+        if(Failed || Catalog.Faulted)throw WorkspaceRefused.Disconnected();
+        try
+        {
+            pending.Publish(Catalog);
+            if(Catalog.Faulted)throw WorkspaceRefused.Disconnected();
+        }
+        catch{Failed=true;throw;}
+        if(localSnapshot!=null)localSnapshot=plan;
+        AdmissionSpace=space;
     }
 
     void Room(long bytes)
@@ -159,6 +194,11 @@ internal sealed partial class WorkspaceTree
         if(!node.Linked && node.Body.Links==0)throw new WorkspaceRefused(STATUS_DELETE_PENDING);
         if(!node.Body.Available)throw new WorkspaceRefused(STATUS_ACCESS_DENIED);
         if(node.Info==value)return;
+        if(admitted is long remaining && localSnapshot is {} prior)
+        {
+            ReplaceLocalFile(prior,node,value,remaining);
+            return;
+        }
         var tx=new Revision(this);
         tx.Put(node,value);tx.Publish(admitted);
     }

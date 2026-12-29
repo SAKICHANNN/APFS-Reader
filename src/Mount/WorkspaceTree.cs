@@ -53,7 +53,7 @@ internal sealed partial class WorkspaceTree
     internal static ulong Now=>(ulong)DateTime.UtcNow.ToFileTimeUtc();
     static InvalidDataException Invalid()=>new("本地改动记录无法与来源目录安全合并。");
 
-    WorkspaceManifest CurrentManifest()=>new(next,names.Values.ToArray(),contents.Values.ToArray());
+    WorkspaceManifest CurrentManifest()=>localSnapshot??new(next,names.Values.ToArray(),contents.Values.ToArray());
 
     internal void Bind(IWorkspaceAdmission policy)
     {
@@ -69,8 +69,10 @@ internal sealed partial class WorkspaceTree
     void BindCore(IWorkspaceAdmission policy)
     {
         long capacity=policy.CapacityBytes;
-        long remaining=policy.Check(CurrentManifest());
+        var initial=CurrentManifest();
+        long remaining=policy.Check(initial);
         if(capacity<=0 || remaining<0 || remaining>capacity)throw Invalid();
+        if(policy is BlankVolumeAdmission{Standalone:true})localSnapshot=initial;
         admission=policy;
         AdmissionSpace=(capacity,remaining);
     }

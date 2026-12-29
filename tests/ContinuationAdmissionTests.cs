@@ -17,7 +17,11 @@ internal static partial class Suite
         public override bool CanSeek=>true;
         public override long Length=>bytes.Length;
         public override long Position {get=>bytes.Position;set=>bytes.Position=value;}
-        public override void Flush(bool flushToDisk){}
+        internal Action? Barrier;
+        public override void Flush(bool flushToDisk)
+        {
+            if(flushToDisk)Barrier?.Invoke();
+        }
         public override void Write(ReadOnlySpan<byte> source)=>bytes.Write(source);
         public override int Read(Span<byte> destination)=>bytes.Read(destination);
     }

@@ -260,6 +260,15 @@ checks the order of both tables before deciding whether to sort them.
 A content-only edit keeps the current path map. The first addition,
 removal or rename in a revision takes a separate copy.
 
+A local drive keeps its last committed manifest private. For a write
+or resize of one existing file it copies only the array of content
+references for the draft. The editor checks that the old row is still
+the exact one in the tree and the private manifest. The complete encoder
+still takes its own input snapshots and verifies every block range.
+Only after both flushes can the live file, manifest and free space
+advance together. If either barrier fails, the session stops accepting
+edits. Reopening examines the actual seal before selecting a revision.
+
 #### Large directory updates
 
 A single create can move two different regions of the manifest. The
