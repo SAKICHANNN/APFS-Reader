@@ -12,6 +12,7 @@ public sealed class MacAttribute
     public string Name {get;}
     public long Length {get;}
     public bool Resource=>Name==ResourceName;
+    public bool IsEmbedded=>Data is Embedded;
     public string? Problem=>issue??Data?.MappingRestriction;
     readonly string? issue;
     public bool Readable=>Data!=null && Problem==null;

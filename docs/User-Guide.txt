@@ -208,6 +208,9 @@ Create a drive on your PC
    the file in Explorer, choose Properties, clear Read-only and select OK.
    This works for individual files on an editable local drive. It cannot
    unlock a read-only drive or change a physical Mac disk.
+   Some apps create temporary files when saving a document. If an app
+   stops unexpectedly, keep the draft until you have checked your work.
+   Marking a file as temporary does not automatically delete it.
 4. Close your files and disconnect the drive in the same window. If you
    chose automatic saving, wait for confirmation. Otherwise choose Save
    check (保存核对记录) and keep the new .apfscheck somewhere trusted.

@@ -160,6 +160,7 @@ internal sealed partial class WorkspaceTree
                 if(imageAttributes && parent!=null && e.Inode is {} inode)
                 {
                     if(inode.IsHidden)attrs|=Hidden;
+                    if(e.Attributes.Count!=0)attrs|=WindowsFileHints.Read(catalog,e);
                     if(!e.IsFolder && inode.Mode==ReadOnlyFileMode)attrs|=ReadOnly;
                 }
                 var item=new WorkspaceContent(key,attrs,Time(e.CreatedUtc),Time(e.AccessedUtc),Time(e.ModifiedUtc),

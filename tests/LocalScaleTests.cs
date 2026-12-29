@@ -51,6 +51,9 @@ internal static partial class Suite
         var names=Enumerable.Range(0,limit).Select(i=>new WorkspaceName(first+(ulong)i,1,Name(i),false,false)).ToArray();
         var files=names.Select(n=>new WorkspaceContent(n.Key,WorkspaceTree.Archive,now,now,now,now,
             WorkspaceData.Original(0))).ToArray();
+        files[5]=files[5] with{Attributes=0x2120};
+        files[6]=files[6] with{Attributes=0x2020};
+        files[7]=files[7] with{Attributes=0x120};
         files[500]=files[500] with{Attributes=WorkspaceTree.ReadOnly|WorkspaceTree.Archive};
         var manifest=new WorkspaceManifest(first+limit,names,files);
         var encoded=manifest.Encode();

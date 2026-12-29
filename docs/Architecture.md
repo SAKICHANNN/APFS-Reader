@@ -136,6 +136,31 @@ to folders, fixed transaction images or device recovery. The optional
 [second reader](../CONTRIBUTING.md#independent-apfs-readback) checks each
 file mode in the exported local drive.
 
+### Temporary files and indexing
+
+A local drive accepts
+[Temporary and Not content indexed](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants)
+on regular files. A folder can carry the indexing hint. An app can write a
+draft, flush it, clear Temporary and replace an existing document. Temporary
+alone never authorizes deletion. A separate
+[delete-on-close request](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
+takes effect through the normal cleanup callback. Replaying a journal
+retains committed bytes if the deletion never committed.
+
+Standalone images preserve these hints in one application-specific
+[inline APFS extended attribute](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=82)
+named `APFSReader.WindowsFileHints`. Its 12-byte value starts with the eight
+ASCII bytes `APFSWIN1` followed by a little-endian unsigned 32-bit mask.
+The allowed bits are `0x100` for Temporary on files and `0x2000` for the
+indexing hint. A zero mask omits the attribute entirely. Unknown markers,
+other attributes and unexpected combinations cannot be silently dropped
+when saving a standalone image.
+
+Only image editing interprets this attribute. The hints do not change the
+journal's flush rules and do not guarantee that an indexing service will
+exclude the contents. Other APFS readers may ignore or remove these hints.
+Fixed transaction layouts retain their earlier attribute restrictions.
+
 ### Inspecting a disconnected local drive
 
 `LocalDrives.OpenReadOnly` takes a workspace path and the latest trusted

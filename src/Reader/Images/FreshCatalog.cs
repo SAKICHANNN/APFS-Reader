@@ -1,12 +1,13 @@
 using System.Globalization;
 using System.Text;
+using Apfs.Mount;
 using static System.Buffers.Binary.BinaryPrimitives;
 namespace Apfs.Reader.Images;
 
 // Plain directories and singly linked, uncompressed files. Times are UTC
 // nanoseconds since 1970. Neither names nor the data plan are host paths.
 internal sealed record FreshItem(ulong Id,ulong Parent,string Name,bool Folder,long Length,
-    ulong Created,ulong Modified,ulong Changed,ulong Accessed,bool Hidden=false,bool ReadOnly=false);
+    ulong Created,ulong Modified,ulong Changed,ulong Accessed,bool Hidden=false,bool ReadOnly=false,uint FileHints=0);
 
 internal sealed record FreshCatalog(ImageTreeRecord[] Records,ImageTreeRecord[] Extents,
     Dictionary<ulong,ulong> DataStarts,ulong DataBlocks,ulong NextObjectId,ulong Files,ulong Directories)
@@ -106,6 +107,8 @@ internal sealed record FreshCatalog(ImageTreeRecord[] Records,ImageTreeRecord[] 
                nodes.Count>MaxItems || nodes.ContainsKey(item.Id))throw Invalid("目录项编号无效或重复。请核对原镜像和工作区。");
             if(item.Hidden && !standalone)throw Invalid("此卷的提交格式不支持隐藏属性。");
             if(item.ReadOnly && (!standalone || item.Folder))throw Invalid("仅独立镜像中的普通文件支持只读属性。");
+            if(item.FileHints!=0 && (!standalone || !WindowsFileHints.Valid(item.FileHints,item.Folder)))
+                throw Invalid("Unsupported Windows file attributes for this image.");
             var node=Checked(item);
             remaining-=node.Key.Length-13;
             if(remaining<0)throw Invalid("全部名称的 UTF-8 编码总长超过 16 MiB。请缩短名称或分批复制。");
@@ -148,6 +151,19 @@ internal sealed record FreshCatalog(ImageTreeRecord[] Records,ImageTreeRecord[] 
             if(pages>MaxBlocks-blocks || pages>endLimit-firstDataBlock-blocks)
                 throw Invalid("文件占用的数据块超过镜像可寻址范围。请保留原镜像和工作区，分批复制文件。");
             catalog.Add(new(Key(3,item.Id),Inode(node,pages*Block)));
+            if(item.FileHints!=0)
+            {
+                // APFS_TYPE_XATTR follows the inode and precedes data stream records.
+                int count=Encoding.UTF8.GetByteCount(WindowsFileHints.Name)+1;
+                var key=Key(4,item.Id,10+count);
+                Put16(key,8,count);
+                Encoding.UTF8.GetBytes(WindowsFileHints.Name,key.AsSpan(10));
+                byte[] value=new byte[4+WindowsFileHints.Length];
+                Put16(value,0,2); // XATTR_DATA_EMBEDDED
+                Put16(value,2,WindowsFileHints.Length);
+                WindowsFileHints.Write(value.AsSpan(4),item.FileHints,item.Folder);
+                catalog.Add(new(key,value));
+            }
             if(pages!=0)
             {
                 // One unencrypted run per nonempty file. File extents use

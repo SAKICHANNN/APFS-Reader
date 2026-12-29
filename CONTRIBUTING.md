@@ -147,7 +147,7 @@ generated file digests before passing the bytes to the second reader.
 | --- | --- |
 | Two checkpoints | The published hierarchy, empty file, note and 65,539-byte payload |
 | Shared directory hashes | 4,103 entries, exact lookup of both pairs, child folders, file data and nanosecond timestamps |
-| Exported local drive | All 32,768 entries after deletion, replacement, write and rename, including two 240-unit names and a read-only file. File modes are checked on every entry. |
+| Exported local drive | All 32,768 entries after deletion, replacement, write and rename, including two 240-unit names and a read-only file. File modes and extended attribute counts are checked on every entry, including three Windows file hints. |
 
 Every path, parent, type, file length and payload is compared against
 the generator's expected values. This checks container length. Individual

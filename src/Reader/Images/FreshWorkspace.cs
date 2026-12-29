@@ -184,22 +184,23 @@ internal static class FreshWorkspace
         Need(name.IsNormalized(),"的 Unicode 名称在重新打开后会改变。请在工作区中改名，使用 NFC 形式或更简单的名称。",name);
     }
 
-    internal static FreshItem Describe(Entry e)=>Describe(e,false);
-    static FreshItem Describe(Entry e,bool standaloneAttributes)
+    internal static FreshItem Describe(Entry e)=>Describe(e,null);
+    static FreshItem Describe(Entry e,Catalog? standalone)
     {
         Need(!e.Renamed && !e.NeedsNameReview,"的名称在 Windows 中无法原样显示。请保留原镜像，单独复制所需文件。",e.Name);
-        Need(e.Inode!=null && !e.UsesCompression && e.Attributes.Count==0 &&
+        uint hints=standalone==null || e.Attributes.Count==0?0:WindowsFileHints.Read(standalone,e);
+        Need(e.Inode!=null && !e.UsesCompression && (e.Attributes.Count==0 || hints!=0) &&
             e.Problem==null && e.MissingBranches==0 && (e.IsFolder || e.Readable && e.VisibleNames==1),
             "无法作为普通文件或文件夹完整保存。请保留原镜像并核对链接、压缩和附加属性。",e.Name);
         if(e.Parent!=null)Component(e.Name);
         var i=e.Inode!;
-        bool readOnly=standaloneAttributes && !e.IsFolder && e.Parent!=null && i.Mode==WorkspaceTree.ReadOnlyFileMode;
+        bool readOnly=standalone!=null && !e.IsFolder && e.Parent!=null && i.Mode==WorkspaceTree.ReadOnlyFileMode;
         Need(i.Owner==1000 && i.Group==1000 && (readOnly || i.Mode==(e.IsFolder?0x41ed:0x81a4)) &&
-            (i.BsdFlags==0 || standaloneAttributes && e.Parent!=null && i.BsdFlags==InodeInfo.HiddenFlag) &&
+            (i.BsdFlags==0 || standalone!=null && e.Parent!=null && i.BsdFlags==InodeInfo.HiddenFlag) &&
             i.WriteGeneration==0 && i.ReferenceCount==(e.IsFolder?e.Children.Count:1),
             "的权限、所有者或链接信息不符合本程序的标准卷格式。请保留原镜像，单独复制所需文件。",e.Name);
         return new(e.ObjectId,e.Parent?.ObjectId??1,e.Name,e.IsFolder,e.Length,
-            i.Created.Word,i.Modified.Word,i.Changed.Word,i.Accessed.Word,i.IsHidden,readOnly);
+            i.Created.Word,i.Modified.Word,i.Changed.Word,i.Accessed.Word,i.IsHidden,readOnly,hints);
     }
 
     // Prove byte equality to this writer's canonical layout, including the
@@ -221,7 +222,7 @@ internal static class FreshWorkspace
         }
         FreshImage Rebuild()
         {
-            var entries=byId.Values.Select(e=>Describe(e,standaloneAttributes)).ToArray();
+            var entries=byId.Values.Select(e=>Describe(e,standaloneAttributes?c:null)).ToArray();
             // A layout failure here concerns the original, not the requested
             // destination capacity. Keep entry-specific diagnostics above.
             try{return new(mib,container,c.Volume.Uuid,c.Volume.Name,root.Created,entries,Read);}
@@ -327,7 +328,8 @@ internal static class FreshWorkspace
                 result.Add(new(id,row.Id,n.Name,n.Folder,n.Length,
                     Nanoseconds(i.Creation,old?.Created,n.Name,"创建时间"),Nanoseconds(i.Write,old?.Modified,n.Name,"修改时间"),
                     Nanoseconds(i.Change,old?.Changed,n.Name,"属性更改时间"),Nanoseconds(i.Access,old?.Accessed,n.Name,"访问时间"),
-                    (i.Attributes&WorkspaceTree.Hidden)!=0,(i.Attributes&WorkspaceTree.ReadOnly)!=0));
+                    (i.Attributes&WorkspaceTree.Hidden)!=0,(i.Attributes&WorkspaceTree.ReadOnly)!=0,
+                    i.Attributes&WindowsFileHints.Mask));
             }
         }
         return result;
@@ -358,7 +360,7 @@ internal static class FreshWorkspace
         foreach(var entry in c.Root.Descendants())
         {
             cancel.ThrowIfCancellationRequested();
-            Need(index<items.Count && Describe(entry,true)==items[index++],"的目录记录或时间与另存计划不一致。"+Keep,entry.Name);
+            Need(index<items.Count && Describe(entry,c)==items[index++],"的目录记录或时间与另存计划不一致。"+Keep,entry.Name);
             if(entry.IsFolder)continue;
             var live=tree.Find(entry.Path);
             Need(live?.Key==files[entry.ObjectId].Key,"的路径与工作区不一致。请检查路径长度和文件名。",entry.Name);

@@ -76,10 +76,33 @@ internal static partial class Suite
                     lab.Fs.SetBasicInfo(edit.Node,edit.Desc,3,0,0,0,0,out file)==0 && file.FileAttributes==3,
                     "edit then combine Hidden with ReadOnly");
                 lab.Close(edit);
+                var disposable=lab.New(@"\scratch.tmp",0x100,OnClose);
+                Require(lab.Put(disposable,[12,18])==0 &&
+                    lab.Fs.GetFileInfo(disposable.Node,disposable.Desc,out file)==0 && file.FileAttributes==0x120,
+                    "temporary copy with a separate delete request");
+                lab.Close(disposable,CleanupDelete);
+                Require(lab.Tree.Find(@"\scratch.tmp")==null,"delete-on-close completed");
+                var prior=lab.New(@"\document.txt");
+                Require(lab.Put(prior,[1,2,3])==0,"starting document");
+                lab.Close(prior);
+                var draft=lab.New(@"\draft.tmp",0x102);
+                Require(lab.Put(draft,[9,8,7,6])==0 && lab.Fs.Flush(draft.Node,draft.Desc,out _)==0 &&
+                    lab.Fs.SetBasicInfo(draft.Node,draft.Desc,0x80,0,0,0,0,out _)==0 &&
+                    lab.Fs.Rename(draft.Node,draft.Desc,@"\draft.tmp",@"\document.txt",true)==0,
+                    "clear temporary status and replace a document");
+                lab.Close(draft);
+                var retained=lab.New(@"\keep.tmp",0x2102);
+                Require(lab.Put(retained,[7,5,3])==0 && lab.Fs.Flush(retained.Node,retained.Desc,out _)==0,
+                    "flush a retained temporary file");
+                lab.Close(retained);
+                var folderHint=lab.New(@"\offline",0x2000,Directory);
+                lab.Close(folderHint);
                 long generation=lab.Tree.Generation;
+                Require(lab.Fs.SetBasicInfo(folder.Node,folder.Desc,0x110,0,0,0,0,out _)==STATUS_NOT_SUPPORTED,
+                    "temporary applies only to regular files");
                 Require(lab.Fs.SetBasicInfo(folder.Node,folder.Desc,0x13,0,0,0,0,out _)==STATUS_NOT_SUPPORTED,
                     "ReadOnly directories are outside the local image format");
-                foreach(uint unsupported in new uint[]{4,5,6,7,0x102,0x2002})
+                foreach(uint unsupported in new uint[]{4,5,6,7,0x106,0x2006})
                     Require(lab.Fs.SetBasicInfo(hidden.Node,hidden.Desc,unsupported,0,0,0,0,out _)==STATUS_NOT_SUPPORTED,
                         "other flags cannot piggyback on Hidden");
                 lab.Close(hidden);
@@ -101,6 +124,14 @@ internal static partial class Suite
                 after=lab.Log.Fingerprint!;
                 Require(after!=before && FreshWorkspace.MeasureLocal(lab.Tree,generation,lab.Log.FileBytes,default).Length==
                     16L<<20,"measurement can include peers");
+                // Simulate losing the application before the cleanup callback.
+                // There is no committed deletion to replay. This is an internal
+                // journal observation, never a clean disconnect receipt.
+                var interrupted=lab.New(@"\interrupted.tmp",0x100,OnClose);
+                Require(lab.Put(interrupted,[0,17,33,71])==0 &&
+                    lab.Fs.Flush(interrupted.Node,interrupted.Desc,out _)==0 &&
+                    lab.Tree.Find(@"\interrupted.tmp")!.DeletePending,"application did not reach cleanup");
+                after=lab.Log.Fingerprint!;
             }
             using(var saved=OpenChecked(after))
             {
@@ -120,6 +151,24 @@ internal static partial class Suite
                     saved.Fs.Open(@"\locked.jpg",0,W,out _,out _,out _,out _)==STATUS_ACCESS_DENIED &&
                     catalog.Find("locked.jpg")!.Inode is {Mode:0x8124,IsHidden:true},"replay and export protected file");
                 saved.Close(locked);
+                var temp=saved.Open(@"\keep.tmp",R);
+                var doc=saved.Open(@"\document.txt",R);
+                Require(saved.Fs.GetFileInfo(temp.Node,temp.Desc,out file)==0 && file.FileAttributes==0x2122 &&
+                    saved.Bytes(temp).SequenceEqual(new byte[]{7,5,3}) &&
+                    saved.Bytes(doc).SequenceEqual(new byte[]{9,8,7,6}) &&
+                    saved.Tree.Find(@"\offline")!.Info.Attributes==0x2010 &&
+                    catalog.Find("draft.tmp")==null && catalog.Find("scratch.tmp")==null &&
+                    catalog.Find("keep.tmp")!.Attributes.Count==1 && catalog.Find("offline")!.Attributes.Count==1 &&
+                    catalog.Find("document.txt")!.Attributes.Count==0,
+                    "temporary does not imply deletion and cleared hints leave no metadata");
+                saved.Close(temp);
+                saved.Close(doc);
+                var retained=saved.Open(@"\interrupted.tmp",R);
+                Require(saved.Fs.GetFileInfo(retained.Node,retained.Desc,out file)==0 && file.FileAttributes==0x120 &&
+                    saved.Bytes(retained).SequenceEqual(new byte[]{0,17,33,71}) &&
+                    WindowsFileHints.Read(catalog,catalog.Find("interrupted.tmp")!)==0x100,
+                    "uncommitted delete intent must not remove a flushed temporary file on replay");
+                saved.Close(retained);
                 foreach(var (name,payload) in samples)
                 {
                     var h=saved.Open("\\"+name,R);

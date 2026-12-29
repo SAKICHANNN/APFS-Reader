@@ -88,6 +88,7 @@ def check_directory(root, kind):
     total = len(remaining)
     seen = {root.identifier}
     folders = [(root, "")]
+    hints = {"z" * 234 + "📷.jpg": 0x2100, "IMG_000006.jpg": 0x2000, "IMG_000007.jpg": 0x100}
     payload, lookups = 0, 0
     while folders:
         parent, prefix = folders.pop()
@@ -110,6 +111,12 @@ def check_directory(root, kind):
                 if kind == "local":
                     mode = 0o444 if path == "旅行.jpg" else 0o644
                     require(stat.S_IMODE(entry.file_mode) == mode, f"Wrong file permissions at {path}")
+                    require(entry.number_of_extended_attributes == int(path in hints), f"Attribute count at {path}")
+                    if path in hints:
+                        hint = entry.get_extended_attribute_by_name("APFSReader.WindowsFileHints")
+                        require(hint is not None and hint.size == 12 and
+                                hint.read(12) == b"APFSWIN1" + hints.pop(path).to_bytes(4, "little"),
+                                f"Wrong Windows file hints at {path}")
                 if content:
                     require(entry.read(len(content)) == content, f"Wrong file data at {path}")
                     payload += len(content)
@@ -122,6 +129,7 @@ def check_directory(root, kind):
                     require(found.read(len(content)) == content, f"Wrong lookup payload at {path}")
                 lookups += 1
     require(not remaining, f"{len(remaining)} entries missing from {kind}")
+    require(kind != "local" or not hints, "Expected Windows file hints missing")
     return total, payload, lookups
 
 

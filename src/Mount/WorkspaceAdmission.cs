@@ -54,11 +54,12 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
     {
         if(folder)
         {
-            if(standalone)attrs&=~Hidden;
+            if(standalone)attrs&=~(Hidden|WindowsFileHints.NotIndexed);
             return (attrs&~Archive)==WorkspaceTree.Directory;
         }
         if(attrs is Normal or Archive)return true;
-        return standalone && (attrs&(ReadOnly|Hidden))!=0 && (attrs&~(ReadOnly|Hidden|Archive))==0;
+        const uint optional=ReadOnly|Hidden|WindowsFileHints.Mask;
+        return standalone && (attrs&optional)!=0 && (attrs&~(optional|Archive))==0;
     }
 
     internal static void Metadata(WorkspaceContent value,bool standalone=false)

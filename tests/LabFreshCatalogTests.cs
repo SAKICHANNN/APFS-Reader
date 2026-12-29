@@ -77,6 +77,26 @@ internal static partial class Suite
             U16(Inode(flagged with{ReadOnly=true}),80)==0x8124,"regular 0644 and 0444 modes");
         readOnly[80]|=0x80;
         Require(visible.SequenceEqual(readOnly),"only owner write permission changes on disk");
+        var hinted=plain with{FileHints=0x2100};
+        Reject<InvalidDataException>(()=>Build([hinted]),"no Windows hints in transaction catalog");
+        Reject<InvalidDataException>(()=>Inode(plain with{FileHints=4}),"no system flag in private data");
+        Reject<InvalidDataException>(()=>Inode(Item(16,2,"dir",folder:true) with{FileHints=0x100}),
+            "no temporary directory");
+        var record=FreshCatalog.Build([hinted],200,stamp,standalone:true).Records
+            .Single(r=>U64(r.Key)==((4UL<<60)|16));
+        Require(U16(record.Key,8)==record.Key.Length-10 &&
+            record.Key.AsSpan(10).SequenceEqual("APFSReader.WindowsFileHints\0"u8) &&
+            record.Value.AsSpan().SequenceEqual(new byte[]{2,0,12,0,65,80,70,83,87,73,78,49,0,33,0,0}),
+            "exact APFS inline attribute key and value");
+        Require(WindowsFileHints.Decode(record.Value.AsSpan(4),false)==0x2100 &&
+            WindowsFileHints.Decode(record.Value.AsSpan(4),true)==0 &&
+            WindowsFileHints.Decode(record.Value.AsSpan(5),false)==0,"hint length and target kind");
+        foreach(int index in new[]{4,11,12,15})
+        {
+            var altered=record.Value.ToArray();
+            altered[index]^=1;
+            Require(WindowsFileHints.Decode(altered.AsSpan(4),false)==0,"ignore unknown marker version or bits");
+        }
         RoundTrip(ImageTreeKind.ExtentRef,empty.Extents);
 
         FreshItem[] input=[Item(16,2,"Dir",folder:true),Item(17,18,"é.txt",1),
