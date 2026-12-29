@@ -27,13 +27,7 @@ public static class WorkspaceRecovery
     static WorkspaceRecoveryResult Inspect(DriveRequest request,string workspace,string destination,
         string? expectedWorkspace,bool publish,CancellationToken cancel,IProgress<ScanProgress>? progress)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        cancel.ThrowIfCancellationRequested();
-        if(request.Device!=null || request.CreateWorkspace || request.Workspace!=null && request.Workspace!=workspace ||
-            request.Letter!=null || request.Images==null || request.Images.Length>1)
-            throw new ArgumentException("恢复副本只接受当前卷的单个本地平面镜像或内置示例及已卸载的工作区。");
-        var choice=(request with{Workspace=workspace}).Validate(true);
-        WorkspaceFileGuard.CheckPath(workspace);
+        var choice=Offline(request,workspace,cancel);
         WorkspaceFileGuard.CheckPath(destination);
         if(destination.Equals(workspace,StringComparison.OrdinalIgnoreCase) ||
             choice.Images.Contains(destination,StringComparer.OrdinalIgnoreCase))
@@ -44,13 +38,7 @@ public static class WorkspaceRecovery
         using var pin=WorkspaceFileGuard.Examine(workspace);
         if(pin.Stream.CanWrite)throw new IOException("原工作区必须只读打开。");
         using var session=choice.Demo?Session.Demo(cancel):Session.Image(choice.Images.Single(),cancel);
-        var (_,_,volume)=choice.SelectVolume(session,cancel);
-        var catalog=session.Read(volume,null,cancel,progress);
-        if(choice.ExpectedVolumeXid is {} xid && xid!=catalog.Volume.Xid)
-            throw new IOException("所选卷的版本已变化，请重新选择。");
-        if(session.CheckSpace(cancel,progress) is not {Complete:true,Consistent:true,BlockedStreams:0,CountMismatches:0} ||
-            catalog.NeedsAttention || catalog.Allocations is not {Complete:true,Conflicts:0,Unchecked:0})
-            throw new InvalidDataException("无法确认完整的来源目录和空间分配，未恢复工作区。");
+        var catalog=CheckSource(choice,session,cancel,progress);
         string identity=session.WorkspaceIdentity(cancel,progress);
         using var log=new WorkspaceLog(pin.Stream,identity,false,cancel);
         if(log.Generation==0)throw new InvalidDataException("工作区尚无完整的目录提交，不能恢复。");
@@ -73,6 +61,31 @@ public static class WorkspaceRecovery
             cancel.ThrowIfCancellationRequested();
         }
         return result;
+    }
+
+    internal static DriveRequest Offline(DriveRequest request,string workspace,CancellationToken cancel)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancel.ThrowIfCancellationRequested();
+        if(request.Device!=null || request.CreateWorkspace || request.Workspace!=null && request.Workspace!=workspace ||
+            request.Letter!=null || request.Images==null || request.Images.Length>1)
+            throw new ArgumentException("恢复副本只接受当前卷的单个本地平面镜像或内置示例及已卸载的工作区。");
+        var choice=(request with{Workspace=workspace}).Validate(true);
+        WorkspaceFileGuard.CheckPath(workspace);
+        return choice;
+    }
+
+    internal static Catalog CheckSource(DriveRequest choice,Session session,CancellationToken cancel,
+        IProgress<ScanProgress>? progress)
+    {
+        var (_,_,volume)=choice.SelectVolume(session,cancel);
+        var catalog=session.Read(volume,null,cancel,progress);
+        if(choice.ExpectedVolumeXid is {} xid && xid!=catalog.Volume.Xid)
+            throw new IOException("所选卷的版本已变化，请重新选择。");
+        if(session.CheckSpace(cancel,progress) is not {Complete:true,Consistent:true,BlockedStreams:0,CountMismatches:0} ||
+            catalog.NeedsAttention || catalog.Allocations is not {Complete:true,Conflicts:0,Unchecked:0})
+            throw new InvalidDataException("无法确认完整的来源目录和空间分配，未恢复工作区。");
+        return catalog;
     }
 
     // Reuse the mount's directory, link and range checks. An active reference
@@ -114,18 +127,19 @@ public static class WorkspaceRecovery
     // superseded block and metadata bytes, which normal replay need not read.
     // Never guess at a partial seal, a resumed gap or an unidentified fragment.
     internal static (string Original,string Prefix) Scan(FileStream file,WorkspaceLog log,long keep,CancellationToken cancel,
-        IProgress<ScanProgress>? progress)
+        IProgress<ScanProgress>? progress,WorkspaceLog? earlier=null)
     {
         if(!log.Owns(file) || file.CanWrite || log.Faulted || log.FileBytes!=file.Length ||
-            keep!=log.FileBytes-log.RecoveredTailBytes)
+            keep!=log.FileBytes-log.RecoveredTailBytes || earlier!=null &&
+            (!earlier.IsEarlierViewOf(log) || earlier.Faulted || earlier.RecoveredTailBytes!=0 || keep!=file.Length))
             throw new InvalidDataException(Unknown);
-        return ScanRecords(file,log.Generation,keep,cancel,progress);
+        return ScanRecords(file,log.Generation,keep,cancel,progress,earlier);
     }
 
     // Structural scan only. The caller must first authenticate the header,
     // seal chain and retained boundary on this same handle with WorkspaceLog.
     internal static (string Original,string Prefix) ScanRecords(Stream file,long expectedGeneration,long keep,
-        CancellationToken cancel,IProgress<ScanProgress>? progress)
+        CancellationToken cancel,IProgress<ScanProgress>? progress,WorkspaceLog? earlier=null)
     {
         static void Need(bool ok)
         {
@@ -133,6 +147,11 @@ public static class WorkspaceRecovery
         }
         long total=file.Length;
         Need(keep>=3*Page && keep%Page==0 && keep<=total && expectedGeneration>0);
+        // Also hash the requested earlier prefix during this same sequential
+        // pass. Continue through the newest commit and require both boundaries.
+        long selected=earlier?.FileBytes??keep;
+        long selectedNumber=earlier?.Generation??expectedGeneration;
+        if(earlier!=null)Need(selected>=3*Page && selected<keep && selectedNumber>0 && selectedNumber<expectedGeneration);
         using var all=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var data=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] page=new byte[Page],pending=new byte[Body];
@@ -208,11 +227,12 @@ public static class WorkspaceRecovery
                 }
                 at+=n;
                 if(at%(16<<20)==0 || at==total)progress?.Report(new("核对工作区提交链和未提交尾部",at,total));
-                if(at==keep)
+                if(at==selected)
                 {
-                    Need(previous==keep-Page && generation==expectedGeneration && left==0 && metadata==0);
+                    Need(previous==selected-Page && generation==selectedNumber && left==0 && metadata==0);
                     prefix=Convert.ToHexString(all.GetCurrentHash());
                 }
+                if(at==keep)Need(previous==keep-Page && generation==expectedGeneration && left==0 && metadata==0);
             }
             Need(prefix.Length==64 && previous==keep-Page && file.Length==total);
             cancel.ThrowIfCancellationRequested();
@@ -231,13 +251,16 @@ internal sealed partial class FreshImageFile
 
     // This constructor can only create an exclusive, non-revisable .partial
     // for the workspace suffix. The image constructors retain their own guard.
-    FreshImageFile(string target,WorkspaceRecoveryResult plan,WorkspaceFileGuard.SourceExclusion? exclusion)
+    FreshImageFile(string target,CopyPlan plan,WorkspaceFileGuard.SourceExclusion? exclusion)
     {
         length=plan.TargetBytes;
         try{guard=exclusion==null?WorkspaceFileGuard.StageRecovery(target,length):
             WorkspaceFileGuard.StageRecoveryAwayFrom(target,length,exclusion);}
         catch{digest.Dispose();throw;}
     }
+
+    sealed record CopyPlan(string SourceId,long Generation,long SourceBytes,long TargetBytes,
+        string SourceSha256,string TargetSha256,int Blocks,long PayloadBytes);
 
     internal static void PublishRecovery(string destination,WorkspaceRecoveryResult plan,Session session,
         FileStream source,WorkspaceLog log,CancellationToken cancel,IProgress<ScanProgress>? progress,
@@ -251,7 +274,35 @@ internal sealed partial class FreshImageFile
             lease==null && log.RecoveredTailBytes<=0 || log.RecoveredTailBytes!=plan.RecoveredTailBytes ||
             plan.TargetBytes!=source.Length-log.RecoveredTailBytes)
             throw new IOException("原工作区状态或恢复边界异常。");
-        var stamp=original?.RecoveryStamp();
+        PublishChecked(destination,new(plan.SourceId,plan.Generation,plan.SourceBytes,plan.TargetBytes,
+            plan.SourceSha256,plan.TargetSha256,plan.Blocks,plan.PayloadBytes),session,source,log,cancel,progress,
+            lease,original,null);
+    }
+
+    internal static void PublishEarlier(string destination,WorkspaceVersion version,Session session,
+        WorkspaceFileGuard original,WorkspaceLog log,WorkspaceLog earlier,CancellationToken cancel,
+        IProgress<ScanProgress>? progress)
+    {
+        cancel.ThrowIfCancellationRequested();
+        var source=original.Stream;
+        if(session.Device!=null || source.CanWrite || !log.Owns(source) || source.Length!=version.SourceBytes ||
+            log.Faulted || log.RecoveredTailBytes!=0 || log.SourceIdentity!=version.SourceId ||
+            log.Generation!=version.CurrentGeneration || !earlier.IsEarlierViewOf(log) || earlier.Faulted ||
+            earlier.SourceIdentity!=version.SourceId || earlier.Generation!=version.Generation ||
+            earlier.Generation<=0 || earlier.Generation>=log.Generation || earlier.RecoveredTailBytes!=0 ||
+            earlier.FileBytes!=version.TargetBytes || earlier.FileBytes>=source.Length)
+            throw new IOException("The selected workspace version no longer matches its source.");
+        PublishChecked(destination,new(version.SourceId,version.Generation,version.SourceBytes,version.TargetBytes,
+            version.SourceSha256,version.TargetSha256,version.Blocks,version.PayloadBytes),session,source,log,cancel,progress,
+            null,original,earlier);
+    }
+
+    static void PublishChecked(string destination,CopyPlan plan,Session session,FileStream source,
+        WorkspaceLog log,CancellationToken cancel,IProgress<ScanProgress>? progress,IndexedPartition? lease,
+        WorkspaceFileGuard? original,WorkspaceLog? earlier)
+    {
+        if(earlier!=null)original!.VerifyLocalHistory();
+        var stamp=lease==null?null:original?.RecoveryStamp();
         using var stage=new FreshImageFile(destination,plan,lease?.Exclusion);
         var buffer=new byte[1<<20];
         const string warning="请保留原件。不要使用未通过核对的 .partial 文件。";
@@ -289,6 +340,7 @@ internal sealed partial class FreshImageFile
             if(receipt.Generation!=plan.Generation || receipt.Bytes!=plan.TargetBytes ||
                 WorkspaceRecovery.Review(session.Catalog!,copy,receipt.Bytes,cancel,progress)!=(plan.Blocks,plan.PayloadBytes))
                 throw new IOException("恢复副本中的提交编号、目录或数据块不一致。");
+            earlier?.VerifyCommitted(cancel);
             log.VerifyCommitted(cancel);
             if(lease==null && session.WorkspaceIdentity(cancel,progress)!=plan.SourceId)
                 throw new IOException("来源镜像或目录映射发生变化。");
@@ -296,6 +348,7 @@ internal sealed partial class FreshImageFile
             if(lease!=null && (session.IndexedWorkspaceIdentity(lease,cancel)!=plan.SourceId ||
                 original!.RecoveryStamp()!=stamp))
                 throw new IOException("分区索引、目录或工作区原件已变化。");
+            if(earlier!=null)original!.VerifyLocalHistory();
             stage.Commit(cancel);
         }
         catch(OperationCanceledException e) when(cancel.IsCancellationRequested)

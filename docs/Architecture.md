@@ -107,6 +107,31 @@ These limits concern the local changes file. They do not raise the
 capacity of a new APFS image, change the native import profile or enable
 writes to a physical disk.
 
+## Earlier workspace versions
+
+`WorkspaceHistory.Preview` checks a closed local workspace against a single
+flat image. It requires complete file allocation information. The bundled
+demo lacks those records. The physical drive, device receipt and new volume
+workflows have their own rules and cannot use this operation.
+
+Each successful filesystem change can add a commit. A single application
+save may produce many commits. The most recent earlier commit could still
+hold an unfinished file. The journal does not record a save time or prove
+that an older document was complete. Inspect recovered files before use.
+
+The reader walks the commit chain again, opens a bounded read-only view on
+the same handle and checks both directory states. It checks the records
+through the latest commit, including data that newer versions replaced. The
+preview identifies the entire journal and the selected prefix by SHA-256.
+
+`WorkspaceHistory.SaveAs` requires a fresh match to that preview and a new
+`.apfswork` name. It reads the whole source again, copies the selected prefix,
+checks the copy and replays it before a non-replacing rename. An interruption
+can leave a `.partial` file. Keep the original workspace and image. The copy
+still depends on the image and can contain older, deleted data. Compacting a
+workspace can discard its history. A torn final write needs the separate
+interrupted-workspace recovery path.
+
 ## Checks you can use
 
 - A **catalog** (`.apfsindex`) is a searchable directory listing. It can expose private names and cannot serve file bytes.

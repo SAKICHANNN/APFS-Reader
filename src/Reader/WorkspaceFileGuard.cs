@@ -159,6 +159,15 @@ internal sealed partial class WorkspaceFileGuard:IDisposable
 
     internal static WorkspaceFileGuard Open(string path,bool create)=>new(path,create);
     internal static WorkspaceFileGuard Examine(string path)=>new(path,false,inspect:true);
+
+    readonly (string Path,LocalStamp Stamp)? inspectedWorkspace;
+    internal void VerifyLocalHistory()
+    {
+        if(inspectedWorkspace is not {} original || destination!=null || Stream.CanWrite || !Stream.CanRead ||
+            Confirm(handle,original.Path,false,original.Stamp.Key.Volume)!=original.Stamp)
+            throw new IOException("The original workspace is no longer available at the same location.");
+        OnlyDataStream(handle);
+    }
     internal static WorkspaceFileGuard StageImage(string target,long bytes)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytes);
@@ -306,6 +315,8 @@ internal sealed partial class WorkspaceFileGuard:IDisposable
                 throw new IOException("工作区文件已变化，不能继续打开。");
             OnlyDataStream(opened);
             destination?.Verify();
+            if(inspect && exclude==null && !receipt && indexPartitionBytes==null &&
+                current.EndsWith(".apfswork",StringComparison.OrdinalIgnoreCase))inspectedWorkspace=(current,after);
             if(imageBytes.HasValue)image=new(parent,parts[^1],current,after.Key,imageBytes.Value);
             handle=opened;
             Stream=new FileStream(handle,inspect?FileAccess.Read:FileAccess.ReadWrite,1,false);

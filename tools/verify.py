@@ -215,6 +215,7 @@ def main():
         test("volume-choice")
         test("mount-labels")
         test("workspace-history")
+        test("workspace-versions")
         python("check-help",exe)
         check("offline-start","--offline-start")
         check("english-home","--english-home")
