@@ -23,7 +23,7 @@ public sealed class ReceiptFolder:IDisposable
         catch{Dispose();throw;}
     }
 
-    void Write(string name,NativeVolumeReceipt? volume,DeviceWorkspaceReceipt? device,CancellationToken cancel)
+    void Write(string name,object receipt,CancellationToken cancel)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         // Require one literal component. Absolute paths, drive-relative names,
@@ -34,16 +34,24 @@ public sealed class ReceiptFolder:IDisposable
             ObjectDisposedException.ThrowIf(parents.Count==0,this);
             cancel.ThrowIfCancellationRequested();
             string path=Path.Join(directory,name);
-            if(volume!=null)WorkspaceFileGuard.SaveReceipt(path,volume,cancel,identity);
-            else WorkspaceFileGuard.SaveDeviceReceipt(path,device!,cancel,identity);
+            switch(receipt)
+            {
+                case NativeVolumeReceipt volume:WorkspaceFileGuard.SaveReceipt(path,volume,cancel,identity);break;
+                case DeviceWorkspaceReceipt device:WorkspaceFileGuard.SaveDeviceReceipt(path,device,cancel,identity);break;
+                case ImageWorkspaceReceipt image:WorkspaceFileGuard.SaveImageCheck(path,image,cancel,identity);break;
+                default:throw new InvalidOperationException();
+            }
         }
     }
 
     public void SaveNew(string name,NativeVolumeReceipt receipt,CancellationToken cancel=default)=>
-        Write(name,receipt??throw new ArgumentNullException(nameof(receipt)),null,cancel);
+        Write(name,receipt??throw new ArgumentNullException(nameof(receipt)),cancel);
 
     public void SaveNew(string name,DeviceWorkspaceReceipt receipt,CancellationToken cancel=default)=>
-        Write(name,null,receipt??throw new ArgumentNullException(nameof(receipt)),cancel);
+        Write(name,receipt??throw new ArgumentNullException(nameof(receipt)),cancel);
+
+    public void SaveNew(string name,ImageWorkspaceReceipt receipt,CancellationToken cancel=default)=>
+        Write(name,receipt??throw new ArgumentNullException(nameof(receipt)),cancel);
 
     public void Dispose()
     {

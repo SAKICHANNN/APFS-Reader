@@ -23,7 +23,12 @@ if(args is ["device-service"]){await Suite.DeviceServiceTests();return 0;}
 if(args is ["device-recovery"]){Suite.DeviceRecoveryMemoryTests();Suite.DeviceRecoveryTests();return 0;}
 if(args is ["indexed-drive"]){await Suite.IndexedDriveTests();return 0;}
 if(args is ["device-journal"]){Suite.DeviceJournalTests();return 0;}
-if(args is ["receipt-folder"]){Suite.ReceiptFolderChecks();return 0;}
+if(args is ["receipt-folder"])
+{
+    Suite.ReceiptFolderChecks();
+    Suite.ImageCheckFileTests();
+    return 0;
+}
 if(args is ["device-workspace"]){await Suite.DeviceWorkspaceTests();return 0;}
 if(args is ["indexed-session"]){await Suite.IndexedSessionTests();return 0;}
 if(args is ["partition-index-ntfs"]){Suite.TestPartitionFileNtfs();return 0;}

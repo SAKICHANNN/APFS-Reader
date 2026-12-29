@@ -120,6 +120,16 @@ later edits. Without an independently retained value, a clean but older
 journal can be internally consistent. Keep the latest trusted record away
 from the workspace.
 
+An `.apfscheck` file stores this expected journal digest. The canonical
+192-byte ASCII record has three CRLF-terminated lines. The first names
+format version 1. The second is `WorkspaceSHA256=` and 64 uppercase
+hexadecimal digits. The third is `Check=` followed by the SHA-256 of the
+first two lines including their line endings. No filenames, directory
+paths, volume identifiers or contents appear in the file. This checksum
+detects accidental changes. It cannot establish who created the file or
+whether a newer version exists. Select only an independently kept record.
+A record is never a backup of the edits themselves.
+
 ### What a successful edit commits
 
 A local write appends file data and a complete manifest or a delta against
