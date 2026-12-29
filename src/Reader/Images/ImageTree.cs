@@ -34,8 +34,8 @@ internal sealed partial class ImageTree
     internal int PageCount=>levels.Sum(level=>level.Length);
 
     internal static ImageTree Plan(ImageTreeKind kind,IEnumerable<ImageTreeRecord> records,
-        uint longestKey=0,uint longestValue=0)
-        =>new(kind,records.Select(Copy).ToArray(),longestKey,longestValue,true);
+        uint longestKey=0,uint longestValue=0,bool standalone=false)
+        =>new(kind,records.Select(Copy).ToArray(),longestKey,longestValue,true,standalone);
 
     ImageTree(ImageTreeKind kind)
     {
@@ -44,8 +44,10 @@ internal sealed partial class ImageTree
         records=[];
     }
 
-    ImageTree(ImageTreeKind kind,ImageTreeRecord[] rows,uint longestKey,uint longestValue,bool sort):this(kind)
+    ImageTree(ImageTreeKind kind,ImageTreeRecord[] rows,uint longestKey,uint longestValue,bool sort,
+        bool standalone):this(kind)
     {
+        Need(!standalone || kind==ImageTreeKind.Catalog,"standalone directory policy");
         records=rows;
         Need(longestKey<=MaxKey && longestValue<=Size,"high water marks");
         foreach(var row in rows)
@@ -59,7 +61,19 @@ internal sealed partial class ImageTree
         }
         if(sort)Array.Sort(rows,(a,b)=>Compare(a.Key,b.Key));
         for(int i=1;i<rows.Length;i++)
-            Need(Compare(rows[i-1].Key,rows[i].Key)<0,"duplicate, colliding or unordered key");
+        {
+            var a=rows[i-1].Key;
+            var b=rows[i].Key;
+            Need(Compare(a,b)<0,"duplicate or unordered key");
+            if(kind==ImageTreeKind.Catalog && U64(a,0)>>60==9 && U64(a,0)==U64(b,0) &&
+                U32(a,8)>>10==U32(b,8)>>10)
+            {
+                // Only standalone images opt in. All members of a tied
+                // bucket must already be NFC. Never normalize during sorting:
+                // equivalence classes may be interleaved in UTF-8 byte order.
+                Need(standalone && Canonical(a) && Canonical(b),"ambiguous directory names");
+            }
+        }
         if(!sort)Need(longestKey>=LongestKey && longestValue>=LongestValue,"short footer maxima");
         LongestKey=Math.Max(longestKey,LongestKey);
         LongestValue=Math.Max(longestValue,LongestValue);
@@ -149,6 +163,16 @@ internal sealed partial class ImageTree
         }
     }
 
+    static bool Canonical(ReadOnlySpan<byte> key)=>Utf8.GetString(key[12..^1]).IsNormalized();
+
+    // Directory keys in a single parent. The length includes the NUL and
+    // is not a sort key. Compare stored UTF-8 bytes only after the hash.
+    internal static int DirectoryOrder(ReadOnlySpan<byte> a,ReadOnlySpan<byte> b)
+    {
+        int order=(U32(a,8)>>10).CompareTo(U32(b,8)>>10);
+        return order!=0?order:a[12..].SequenceCompareTo(b[12..]);
+    }
+
     int Compare(ReadOnlySpan<byte> a,ReadOnlySpan<byte> b)
     {
         ulong left=U64(a,0),right=U64(b,0);
@@ -160,9 +184,7 @@ internal sealed partial class ImageTree
         {
             4=>a[10..].SequenceCompareTo(b[10..]),
             5 or 8=>U64(a,8).CompareTo(U64(b,8)),
-            // Reject equal normalized names and genuine 22-bit collisions.
-            // Never guess a secondary Unicode order on a collision.
-            9=>(U32(a,8)>>10).CompareTo(U32(b,8)>>10),
+            9=>DirectoryOrder(a,b),
             _=>0
         };
     }

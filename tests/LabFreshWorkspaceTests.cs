@@ -70,8 +70,10 @@ internal static partial class Suite
                 RejectFresh(()=>FreshWorkspace.Export(s,tree),"safe clipping",prefix+"…”","缩短","240");
                 tree.Rename(file,@"\13976149490633136",false);
                 tree.Create(@"\30014987371679333",false,0);
-                RejectFresh(()=>FreshWorkspace.Export(s,tree),"distinct directory name hashes collide",
-                    "13976149490633136","30014987371679333","冲突","改名");
+                using var exported=FreshWorkspace.Export(s,tree);
+                var siblings=InspectFresh(exported);
+                Require(siblings.Root.Children.Select(e=>e.Name).SequenceEqual(
+                    new[]{"13976149490633136","30014987371679333"}),"both distinct colliding names survive export");
             }
             using(var log=Log(id,"folder-flags"))
             {

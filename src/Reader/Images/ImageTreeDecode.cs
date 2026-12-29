@@ -6,7 +6,7 @@ internal sealed partial class ImageTree
     // An OMAP resolver must verify mapping XIDs before selecting these bytes.
     // PageCount on the result is the compact rebuild cost, not pages.Count.
     internal static ImageTree Decode(ImageTreeKind kind,ulong rootOid,ulong maxXid,
-        IReadOnlyDictionary<ulong,byte[]> pages)
+        IReadOnlyDictionary<ulong,byte[]> pages,bool standalone=false)
     {
         var format=new ImageTree(kind);
         var seen=new HashSet<ulong>();
@@ -53,7 +53,7 @@ internal sealed partial class ImageTree
 
         Walk(rootOid,null,maxXid,null);
         Need(seen.Count==pages.Count && (ulong)rows.Count==keys,"unreachable pages or leaf count");
-        return new ImageTree(kind,rows.ToArray(),longestKey,longestValue,false);
+        return new ImageTree(kind,rows.ToArray(),longestKey,longestValue,false,standalone);
     }
 
     ImageTreeRecord[] ReadNode(ReadOnlySpan<byte> b,bool leaf,bool root)

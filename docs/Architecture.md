@@ -127,6 +127,25 @@ local disk space, and the usual input and output verification. An explicit
 size is never increased. Omitting a size in `Save` or `SaveSparse` keeps
 the source size as before.
 
+### Distinct names with the same directory hash
+
+The directory hash uses 22 bits. A shared value is possible even for
+unrelated names in the same folder. The
+[Apple File System Reference](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=79)
+describes the packed length and hash fields. For the secondary order,
+we use the stored UTF-8 bytes, consistent with
+[Linux APFS key comparison](https://github.com/linux-apfs/linux-apfs-rw/blob/9b5630a00531b96db73a3fee9dcae1011ed24ff6/key.c#L58-L70)
+and [APFS-FUSE directory comparison](https://github.com/sgan81/apfs-fuse/blob/66b86bd525e8cb90f9012543be89b1f092b75cf3/ApfsLib/ApfsDir.cpp#L770-L784)
+and its [byte comparison](https://github.com/sgan81/apfs-fuse/blob/66b86bd525e8cb90f9012543be89b1f092b75cf3/ApfsLib/Util.cpp#L282-L297).
+This is an implementation choice based on those readers.
+
+Only the new standalone catalog writer opts in. Names sharing a hash
+must be distinct and already in Unicode NFC. Exact duplicates and
+canonical aliases are refused. Earlier transaction layouts keep the
+stricter admission rule. The `standalone-names` test includes unequal
+UTF-8 lengths, multiple folders, independent payloads and a multi-page
+catalog. Local readback cannot establish macOS interoperability.
+
 ### Sparse images on NTFS
 
 A new, empty starter file can leave its unused tail unallocated. The

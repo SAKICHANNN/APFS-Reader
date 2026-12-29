@@ -84,7 +84,8 @@ internal sealed record FreshCatalog(ImageTreeRecord[] Records,ImageTreeRecord[] 
         }
     }
 
-    internal static FreshCatalog Build(IEnumerable<FreshItem> entries,ulong firstDataBlock,ulong stamp)
+    internal static FreshCatalog Build(IEnumerable<FreshItem> entries,ulong firstDataBlock,ulong stamp,
+        bool standalone=false)
     {
         // Callers reserve the complete contiguous data interval and all
         // metadata separately. Every exclusive end must fit a signed byte offset.
@@ -114,18 +115,19 @@ internal sealed record FreshCatalog(ImageTreeRecord[] Records,ImageTreeRecord[] 
         Connect(nodes);
 
         // Apple File System Reference (2020-06-22), pp. 73–80, 102–111.
-        // Emit directly in ImageTree order: ID, kind, then the 22-bit drec hash.
+        // Use the same directory order in the planner and its on-disk index.
         var catalog=new List<ImageTreeRecord>();
         var extents=new List<ImageTreeRecord>();
         var starts=new Dictionary<ulong,ulong>();
         ulong blocks=0;
         void Children(List<Node> children)
         {
-            children.Sort((a,b)=>a.Hash.CompareTo(b.Hash));
+            children.Sort((a,b)=>ImageTree.DirectoryOrder(a.Key,b.Key));
             Node? previous=null;
             foreach(var child in children)
             {
-                if(previous?.Hash==child.Hash)
+                if(previous?.Hash==child.Hash && (!standalone || previous.Item.Name==child.Item.Name ||
+                    !previous.Item.Name.IsNormalized() || !child.Item.Name.IsNormalized()))
                     throw Invalid($"{Shown(previous.Item.Name)}与{Shown(child.Item.Name)}在同一目录中发生名称冲突。"+
                         "请在工作区中给其中一项改名，或将它移到其他文件夹。");
                 previous=child;

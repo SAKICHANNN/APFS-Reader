@@ -83,7 +83,7 @@ internal sealed partial class FreshImage:ISource
         Check(first<blocks && first<Chunk && cibs<=5,"卷容量与块布局不符");
         var set=entries.Take(MaxItems+1).ToArray();
         Check(set.Length<=MaxItems && set.All(e=>e!=null),"目录清单有缺失或超过 10 万项");
-        var records=FreshCatalog.Build(set,(ulong)first,created);
+        var records=FreshCatalog.Build(set,(ulong)first,created,standalone:true);
         RequireRoom(records.DataBlocks<(ulong)(blocks-first));
         cursor=first;
         foreach(var file in set.Where(e=>!e.Folder && e.Length>0).OrderBy(e=>e.Id))
@@ -95,7 +95,7 @@ internal sealed partial class FreshImage:ISource
         Check((ulong)(cursor-first)==records.DataBlocks && records.DataStarts.Count==bodies.Count,
             "文件数据块数量不符");
 
-        var catalog=ImageTree.Plan(ImageTreeKind.Catalog,records.Records);
+        var catalog=ImageTree.Plan(ImageTreeKind.Catalog,records.Records,standalone:true);
         var physical=Reserve(catalog.PageCount);
         var ids=Enumerable.Range(0,catalog.PageCount)
             .Select(i=>i==0?CatalogId:FirstNodeId+(ulong)(i-1)).ToArray();
