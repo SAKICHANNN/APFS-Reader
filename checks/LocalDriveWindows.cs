@@ -1,0 +1,144 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Apfs.Desktop;
+using Apfs.Reader;
+
+namespace Apfs.DesktopTests;
+
+internal static partial class Program
+{
+    // No picker, mount operation or device scan. Only the checks are real files.
+    static async Task LocalDriveWindows()
+    {
+        var folder=Directory.CreateDirectory(Path.Combine("artifacts","scratch","local-ui-"+Guid.NewGuid().ToString("N")));
+        string Work(string name)=>Path.Combine(folder.FullName,name+".apfswork");
+        string workspace=Work("Studio"),changed=Work("雪山 2");
+        string check=Path.Combine(folder.FullName,"My saved check.apfscheck");
+        string digest=new('B',64);
+        var end=new DriveStatus
+        {
+            SessionId=Guid.NewGuid(),HostPid=158,StartedUtc=DateTimeOffset.UtcNow,Letter='U',
+            SourceKind="image",SourceName="Studio.starter.apfs",ContainerId=Guid.NewGuid(),VolumeId=Guid.NewGuid(),
+            VolumeName="Studio",VolumeSerialNumber=21,VolumeXid=1,Partition=1,Checkpoint=1,
+            ReadOnly=false,WorkspaceName="Studio.apfswork",WorkspaceGeneration=1,LocalDrive=true,
+            WorkspaceBytes=12288,WorkspaceFreeBytes=3L<<30,Capacity=4<<20,WorkspaceSha256=digest
+        };
+        ImageWorkspaceReceipt.Capture(end).SaveNew(check);
+
+        async Task Render(LocalDriveDialog dialog,string name,double width=558,double height=590,bool end=false)
+        {
+            var root=(FrameworkElement)dialog.Content;
+            var size=new Size(width,height);
+            void Layout()
+            {
+                root.Measure(size);
+                root.Arrange(new Rect(size));
+                root.UpdateLayout();
+            }
+            Layout();
+            if(end)dialog.Viewport.ScrollToEnd();else dialog.Viewport.ScrollToTop();
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Layout();
+            Need(!dialog.IsVisible && PresentationSource.FromVisual(root)==null &&
+                dialog.Viewport.ScrollableWidth==0 && dialog.Viewport.ViewportHeight>=50,
+                "bounded local drive view "+name);
+            foreach(var button in new[]{dialog.Apply,dialog.Back})
+            {
+                var at=button.TranslatePoint(new(),root);
+                Need(button.Focusable && KeyboardNavigation.GetIsTabStop(button) && at.X>=0 && at.Y>=0 &&
+                    at.X+button.ActualWidth<=width+1 && at.Y+button.ActualHeight<=height+1,
+                    "visible footer "+name);
+            }
+            await CenterSnap(dialog,"local-"+name);
+        }
+
+        foreach(var lang in new[]{"en","zh"})
+        {
+            UiLanguage.Start(["--lang",lang],CultureInfo.CurrentUICulture);
+            int paths=0;
+            var create=new LocalDriveDialog(false,_=>null,preview:path=>
+            {
+                Interlocked.Increment(ref paths);
+                if(path==changed)throw new IOException();
+            });
+            try
+            {
+                Need(!create.Apply.IsEnabled && create.Confirm.IsChecked==false &&
+                    create.CheckField.Visibility==Visibility.Collapsed &&
+                    AutomationProperties.GetName(create.FullPath)==create.Destination.Text,"no implicit permission");
+                create.LabelInput.Text="Studio";
+                create.FullPath.Text=workspace;
+                Need(create.StarterName.Text=="Studio.starter.apfs" && create.ChangesName.Text=="Studio.apfswork" &&
+                    !create.Apply.IsEnabled && paths==0,"show only the two new names");
+                create.Confirm.IsChecked=true;
+                Need(create.Apply.IsEnabled && await create.CheckSelection()==new LocalDrivePlan(workspace,"Studio",null) &&
+                    paths==1 && create.Plan==null,"preflight is inert before explicit open");
+                await Render(create,lang+"-new");
+                create.LabelInput.Text="bad/name";
+                Need(create.Confirm.IsChecked==false && !create.Apply.IsEnabled,"label edits reset consent");
+                create.LabelInput.Text="Studio";
+                create.FullPath.Text=changed;
+                create.Confirm.IsChecked=true;
+                Need(await create.CheckSelection()==null && paths==2 && create.Confirm.IsChecked==false &&
+                    create.Status.Visibility==Visibility.Visible,"advisory failure cannot become a plan");
+                await Render(create,lang+"-small",410,330,true);
+                create.ApplyContrast(true);
+                await Render(create,lang+"-contrast",478,509);
+                create.ApplyContrast(false);
+                create.FullPath.Text=workspace+":stream";
+                create.Confirm.IsChecked=true;
+                Need(create.Selection()==null && create.Pair.Visibility==Visibility.Collapsed,"invalid input cannot retain names");
+            }
+            finally{create.Close();}
+
+            var resume=new LocalDriveDialog(true,path=>path==changed?digest:null,workspace);
+            try
+            {
+                Need(resume.PickCheck.IsEnabled && !resume.Apply.IsEnabled && resume.NameField.Visibility==Visibility.Collapsed,
+                    "resume expects a retained check");
+                await resume.LoadCheck(check);
+                resume.Confirm.IsChecked=true;
+                Need(await resume.CheckSelection()==new LocalDrivePlan(workspace,null,digest) &&
+                    resume.CheckHint.Text.Contains(Path.GetFileName(check)),"typed check retained for this path");
+                await Render(resume,lang+"-resume");
+                await resume.LoadCheck(Path.Combine(folder.FullName,"missing.apfscheck"));
+                resume.Confirm.IsChecked=true;
+                Need(resume.Selection()==null,"a failed replacement never reuses the previous check");
+                resume.FullPath.Text=changed;
+                Need(resume.Confirm.IsChecked==false && !resume.PickCheck.IsEnabled,"remembered path binds the check");
+                resume.Confirm.IsChecked=true;
+                Need(resume.Selection()==new LocalDrivePlan(changed,null,digest),"remembered selection");
+                await Render(resume,lang+"-known",410,340,true);
+                resume.FullPath.Text=workspace;
+                var pending=resume.LoadCheck(check);
+                resume.FullPath.Text=Work("Other");
+                await pending;
+                resume.Confirm.IsChecked=true;
+                Need(resume.Selection()==null && resume.PickCheck.IsEnabled,"ignore a late check for another path");
+            }
+            finally{resume.Close();}
+        }
+
+        using var release=new ManualResetEventSlim();
+        var started=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slow=new LocalDriveDialog(false,_=>null,preview:_=>{started.TrySetResult();release.Wait();});
+        slow.FullPath.Text=workspace;
+        slow.Confirm.IsChecked=true;
+        var validation=slow.CheckSelection();
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Need(!slow.Fields.IsEnabled && slow.Back.IsEnabled && !slow.Apply.IsEnabled,"pending preflight can close");
+            slow.Close();
+        }
+        finally{release.Set();}
+        Need(await validation==null && slow.Plan==null && !slow.FixedImage &&
+            folder.GetFiles().Select(f=>f.FullName).SequenceEqual(new[]{check}),"a closed dialog cannot start a drive");
+        await LocalDriveHome(workspace,end);
+        Console.WriteLine("PASS  local drive creation, bilingual layouts, saved checks, stale selection and cancellation");
+    }
+}

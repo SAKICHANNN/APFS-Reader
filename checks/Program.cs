@@ -133,6 +133,7 @@ internal static partial class Program
         }
         if(args is ["--device-workspace-dialog"]){await DeviceDialogChecks();return;}
         if(args is ["--live-home"]){await CenterExternal.LiveHome();return;}
+        if(args is ["--local-drive-ui"]){await LocalDriveWindows();return;}
         if(args is ["--english-setup"]){await EnglishSetup();return;}
         if(args is ["--english-browser"]){await EnglishBrowser();return;}
         if(args is ["--english-home"]){await EnglishHome();return;}

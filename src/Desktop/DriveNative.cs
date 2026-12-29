@@ -147,6 +147,7 @@ public partial class DriveCenter
         try
         {
             if(MountRuntime.Version==null)throw new IOException(DriveText.EditRequiresRuntime);
+            if(Everyday && await LocalEntry(true))return;
             var dialog=ResumeDialog();
             if(dialog.ShowDialog()!=true || dialog.ResumePlan is not {} plan)return;
             await StartVolume(dialog.Destination,dialog.SizeMiB,dialog.VolumeLabel,dialog.Letter,plan,
@@ -161,6 +162,7 @@ public partial class DriveCenter
         try
         {
             if(MountRuntime.Version==null)throw new IOException(DriveText.CreateRequiresRuntime);
+            if(Everyday && await LocalEntry(false))return;
             var dialog=new NewVolumeDialog(Everyday?null:SelectedLetter(),NativeVolumes.CapacityBytes,
                 NativeVolumes.Preview,unverified,simple:Everyday){Owner=this};
             if(dialog.ShowDialog()!=true)return;

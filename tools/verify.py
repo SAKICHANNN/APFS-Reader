@@ -233,6 +233,7 @@ def main():
         check("offline-start","--offline-start")
         check("english-home","--english-home")
         check("english-setup","--english-setup")
+        check("local-drive-ui","--local-drive-ui")
         check("english-browser","--english-browser")
         if args.profile=="build":
             test("sample")

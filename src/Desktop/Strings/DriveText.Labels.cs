@@ -146,13 +146,13 @@ public static partial class DriveText
     public static string NewLocal => UiLanguage.English ? "New drive" : "新建本机盘";
     public static string NewLocalHint =>
         UiLanguage.English ?
-            "Create a writable image on this PC. This experimental feature leaves external disks unchanged. Keep independent originals." :
-            "在电脑上新建可编辑的磁盘文件，不会改动外接硬盘。实验功能，请另留原件。";
+            "Open a local drive for editing or create a fixed-size APFS image. Keep independent originals." :
+            "新建本地编辑盘或固定容量的 APFS 镜像。实验功能，请另留原件。";
     public static string ResumeLocal => UiLanguage.English ? "Resume drive" : "继续编辑本机盘";
     public static string ResumeLocalHint =>
         UiLanguage.English ?
-            "Check a saved local image and edit a new version. The original file stays unchanged." :
-            "核对上次保存的本机盘，另存一个可编辑的新版本。原文件不会改变。";
+            "Reopen the workspace with its saved check, or continue from an APFS image." :
+            "使用上次的核对记录继续编辑本地盘，或基于已有的 APFS 镜像创建新版本。";
     public static string VerificationWarning => UiLanguage.English ? "Drive verification notice" : "盘符核实提醒";
     public static string ConfirmedList => UiLanguage.English ? "Verified background drives" : "已核实的后台盘符";
     public static string Explorer => UiLanguage.English ? "Explorer" : "资源管理器";

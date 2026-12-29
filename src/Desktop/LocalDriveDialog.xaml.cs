@@ -1,0 +1,267 @@
+using System.ComponentModel;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Apfs.Core;
+using Apfs.Reader;
+using Microsoft.Win32;
+
+namespace Apfs.Desktop;
+
+internal sealed record LocalDrivePlan(string Workspace,string? Label,string? Expected)
+{
+    internal bool Create=>Label!=null;
+}
+
+public partial class LocalDriveDialog:Window
+{
+    readonly bool resume;
+    readonly Func<string,string?> known;
+    readonly Action<string> preview;
+    CancellationTokenSource? operation;
+    bool initialized,closed;
+    long revision;
+    string? selectedCheck,checkName;
+    internal LocalDrivePlan? Plan {get;private set;}
+    internal bool FixedImage {get;private set;}
+
+    internal LocalDriveDialog(bool resume,Func<string,string?> known,string workspace="",Action<string>? preview=null)
+    {
+        this.resume=resume;
+        this.known=known;
+        this.preview=preview??LocalDrives.Preview;
+        InitializeComponent();
+        var work=SystemParameters.WorkArea;
+        MinWidth=Math.Min(MinWidth,Math.Max(400,work.Width-18));
+        MinHeight=Math.Min(MinHeight,Math.Max(320,work.Height-18));
+        Width=Math.Clamp(work.Width-52,MinWidth,Math.Max(MinWidth,Width));
+        Height=Math.Clamp(work.Height-65,MinHeight,Math.Max(MinHeight,Height));
+        Title=Heading.Text=resume?LocalDriveText.Resume:SetupText.NewLocal;
+        Intro.Text=LocalDriveText.Intro(resume);
+        NameField.Visibility=resume?Visibility.Collapsed:Visibility.Visible;
+        CheckField.Visibility=resume?Visibility.Visible:Visibility.Collapsed;
+        LabelInput.Text=SetupText.MyFilesLabel;
+        LabelCaption.Text=SetupText.DriveName;
+        Destination.Text=LocalDriveText.Destination(resume);
+        Pick.Content=LocalDriveText.Pick(resume);
+        PathHint.Text=LocalDriveText.PathHint(resume);
+        Fixed.Content=LocalDriveText.Alternative(resume);
+        Apply.Content=resume?LocalDriveText.Open:SetupText.CreateOpen;
+        AutomationProperties.SetName(FullPath,Destination.Text);
+        AutomationProperties.SetName(LabelInput,LabelCaption.Text);
+        if(resume)FullPath.Text=workspace;
+        Loaded+=(_,_)=>{if(ReadyForCheck)PickCheck.Focus();else Pick.Focus();};
+        Closed+=(_,_)=>{
+            closed=true;
+            operation?.Cancel();
+            SystemParameters.StaticPropertyChanged-=SystemChanged;
+        };
+        initialized=true;
+        ApplyContrast(SystemParameters.HighContrast);
+        Refresh();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        SystemParameters.StaticPropertyChanged+=SystemChanged;
+        ApplyContrast(SystemParameters.HighContrast);
+    }
+
+    void SystemChanged(object? sender,PropertyChangedEventArgs e)
+    {
+        if(!closed && e.PropertyName==nameof(SystemParameters.HighContrast))ApplyContrast(SystemParameters.HighContrast);
+    }
+
+    internal void ApplyContrast(bool high)
+    {
+        foreach(string key in new[]{"Ink","Muted","Amber","Accent","Rule","Paper"})
+        {
+            if(high)Resources[key]=key=="Paper"?SystemColors.WindowBrush:SystemColors.WindowTextBrush;
+            else Resources.Remove(key);
+        }
+        Resources["Sheet"]=high?SystemColors.WindowBrush:Brushes.White;
+        Resources["IconTile"]=high?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(227,237,255));
+        foreach(var c in new Control[]{FullPath,LabelInput,Pick,PickCheck,Fixed,Confirm,Apply,Back})
+        {
+            if(high)c.Style=new Style(c.GetType());
+            else if(c==Apply || c==Fixed)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
+            else c.ClearValue(StyleProperty);
+        }
+    }
+
+    void Edited(object sender,RoutedEventArgs e)
+    {
+        if(!initialized || closed)return;
+        revision++;
+        selectedCheck=checkName=null;
+        Confirm.IsChecked=false;
+        Refresh();
+    }
+
+    void Consent(object sender,RoutedEventArgs e)
+    {
+        if(initialized && !closed)Refresh();
+    }
+
+    void Say(string message="",bool warning=false)
+    {
+        Status.SetResourceReference(TextBlock.ForegroundProperty,warning?"Amber":"Muted");
+        Status.Text=message;
+        Status.Visibility=message.Length==0?Visibility.Collapsed:Visibility.Visible;
+    }
+
+    string? Companion()
+    {
+        if(FullPath.Text.Length==0)return null;
+        try{return LocalDrives.StarterPath(FullPath.Text);}
+        catch(Exception e) when(e is IOException or ArgumentException or InvalidDataException or NotSupportedException)
+        {return null;}
+    }
+
+    string? NameWarning()
+    {
+        if(resume)return null;
+        string label=LabelInput.Text;
+        if(string.IsNullOrWhiteSpace(label) || label!=label.Trim() || WindowsNames.HasDisplayControl(label) ||
+            label.AsSpan().ContainsAny('/','\\',':') || Encoding.UTF8.GetByteCount(label)>255)
+            return SetupText.NameHint;
+        return null;
+    }
+
+    bool ReadyForCheck=>resume && operation==null && !closed && Companion()!=null && known(FullPath.Text)==null;
+
+    internal LocalDrivePlan? Selection()
+    {
+        if(!initialized || closed || operation!=null || Confirm.IsChecked!=true ||
+            Companion()==null || NameWarning()!=null)return null;
+        string workspace=FullPath.Text;
+        if(!resume)return new(workspace,LabelInput.Text,null);
+        string? digest=known(workspace)??selectedCheck;
+        if(digest is not {Length:64} || !digest.All(char.IsAsciiHexDigit) || digest.All(c=>c=='0'))return null;
+        return new(workspace,null,digest);
+    }
+
+    void Refresh()
+    {
+        if(closed)return;
+        string? starter=Companion();
+        Pair.Visibility=starter==null?Visibility.Collapsed:Visibility.Visible;
+        ChangesName.Text=starter==null?"":DriveCenter.Label(Path.GetFileName(FullPath.Text));
+        StarterName.Text=starter==null?"":DriveCenter.Label(Path.GetFileName(starter));
+        PickCheck.IsEnabled=ReadyForCheck;
+        CheckHint.Text=resume && starter!=null && known(FullPath.Text)!=null?LocalDriveText.Known:
+            checkName==null?LocalDriveText.CheckHint:LocalDriveText.CheckSelected(checkName);
+        Apply.IsEnabled=Selection()!=null;
+        if(operation==null)Say(FullPath.Text.Length!=0 && starter==null?
+            LocalDriveText.PathProblem:NameWarning()??"",true);
+    }
+
+    void PickClick(object sender,RoutedEventArgs e)
+    {
+        if(operation!=null || closed)return;
+        try
+        {
+            FileDialog dialog=resume?new OpenFileDialog{CheckFileExists=true,Multiselect=false}:
+                new SaveFileDialog{AddExtension=true,DefaultExt=".apfswork",OverwritePrompt=false,CreatePrompt=false,
+                    CreateTestFile=false,FileName=SetupText.MyFilesLabel+".apfswork"};
+            dialog.Title=LocalDriveText.PickTitle(resume);
+            dialog.DereferenceLinks=false;
+            dialog.AddToRecent=false;
+            dialog.Filter=LocalDriveText.Filter;
+            if(dialog.ShowDialog(this)==true)FullPath.Text=dialog.FileName;
+        }
+        catch(Exception){Say(LocalDriveText.PathProblem,true);}
+    }
+
+    async void CheckClick(object sender,RoutedEventArgs e)
+    {
+        if(!ReadyForCheck)return;
+        try
+        {
+            var picker=new OpenFileDialog{CheckFileExists=true,Multiselect=false,AddToRecent=false,
+                DereferenceLinks=false,Title=LocalDriveText.CheckTitle,Filter=LocalDriveText.RecordFilter};
+            if(picker.ShowDialog(this)==true)await LoadCheck(picker.FileName);
+        }
+        catch(Exception){Say(LocalDriveText.CheckProblem,true);}
+    }
+
+    internal async Task LoadCheck(string path)
+    {
+        if(!ReadyForCheck)return;
+        long started=++revision;
+        Confirm.IsChecked=false;
+        selectedCheck=checkName=null;
+        using var cancel=new CancellationTokenSource();
+        operation=cancel;
+        Fields.IsEnabled=false;
+        Refresh();
+        Say(LocalDriveText.Reading);
+        bool failed=false;
+        try
+        {
+            var record=await Task.Run(()=>ImageWorkspaceReceipt.Load(path,cancel.Token),cancel.Token);
+            if(!closed && started==revision)
+            {
+                selectedCheck=record.WorkspaceSha256;
+                checkName=DriveCenter.Label(Path.GetFileName(path));
+            }
+        }
+        catch(Exception){failed=true;}
+        finally
+        {
+            operation=null;
+            if(!closed)
+            {
+                Fields.IsEnabled=true;
+                Refresh();
+                if(failed && started==revision)Say(LocalDriveText.CheckProblem,true);
+            }
+        }
+    }
+
+    // Recheck all fields after the non-writing placement test. The writer
+    // independently pins both paths and creates new names at publication.
+    internal async Task<LocalDrivePlan?> CheckSelection()
+    {
+        if(Selection() is not {} plan)return null;
+        if(!plan.Create)return plan;
+        long started=revision;
+        using var cancel=new CancellationTokenSource();
+        operation=cancel;
+        Fields.IsEnabled=Apply.IsEnabled=false;
+        Say(LocalDriveText.Checking);
+        bool failed=false;
+        try{await Task.Run(()=>preview(plan.Workspace),cancel.Token);}
+        catch(Exception){failed=true;}
+        finally
+        {
+            operation=null;
+            if(!closed)
+            {
+                Fields.IsEnabled=true;
+                if(failed)Confirm.IsChecked=false;
+                Refresh();
+                if(failed && started==revision)Say(LocalDriveText.Problem,true);
+            }
+        }
+        return !failed && !closed && started==revision && Selection()==plan?plan:null;
+    }
+
+    async void ApplyClick(object sender,RoutedEventArgs e)
+    {
+        if(await CheckSelection() is not {} selection || closed)return;
+        Plan=selection;
+        DialogResult=true;
+    }
+
+    void FixedClick(object sender,RoutedEventArgs e)
+    {
+        if(closed || operation!=null)return;
+        FixedImage=true;
+        DialogResult=true;
+    }
+}

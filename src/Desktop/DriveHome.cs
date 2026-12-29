@@ -308,6 +308,7 @@ public partial class DriveCenter
         HomeOps.Reveal(current.Root);
         string hint=DriveCard.ReviewHint(current);
         Say(DriveText.AskedExplorer(current.Letter)+
-            (hint!=""?hint:current.ReadOnly?DriveText.BrowseCopy:DriveText.FinishFirst),hint!="");
+            (hint!=""?hint:current.ReadOnly?DriveText.BrowseCopy:
+                current.LocalDrive?LocalDriveText.Finish:DriveText.FinishFirst),hint!="");
     }
 }
