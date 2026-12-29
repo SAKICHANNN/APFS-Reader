@@ -106,6 +106,13 @@ a new filename on a fixed local NTFS drive and a free drive letter.
 Create a small document from Explorer, rename it and save. Close the document
 and detach the drive before opening the same workspace again.
 
+When you disconnect an image workspace, leave the drive manager open.
+If it receives a complete record, it checks the same workspace against
+that record the next time you connect. Look for the message above the
+workspace selector. A mismatch stops the connection before editing.
+Keep both copies and check which one you want. The in-memory record
+lasts only while that drive manager is open.
+
 Keep the original source, the .apfswork file and all associated receipts.
 The workspace stores changes. It needs the same source to reconstruct the
 view. Save a separate verified copy of important edited documents too.

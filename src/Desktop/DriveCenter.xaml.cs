@@ -188,6 +188,7 @@ public partial class DriveCenter:Window
     {
         ClearRecovery();
         logPath=null;createLog=false;
+        LocalHint.Text=DriveText.FullRead;
         LogName.Text=DriveText.SelectWorkspace;
         LogName.ToolTip=null;
         LogActions.Visibility=Visibility.Collapsed;
@@ -492,18 +493,18 @@ public partial class DriveCenter:Window
     {
         if(pendingRecovery!=null || Sources.SelectedItem is not DriveChoice selected || SelectedLetter() is not char c ||
             selected.Review && AllowRisk.IsChecked!=true)return;
-        bool edit=LocalChanges.IsChecked==true;
-        if(edit && (logPath==null || selected.Review))throw new IOException(DriveText.SelectLocal);
-        var request=selected.Request with {ResourceStreams=Streams.IsChecked==true,CheckSpace=ReviewSpace.IsChecked==true,
-            Workspace=edit?logPath:null,CreateWorkspace=edit && createLog,
-            Letter=c,AllowPartial=selected.Review && AllowRisk.IsChecked==true};
+        var plan=PlanConnection(c);
         Say(DriveText.PreparingDrive(c));
         var owner=running;
         var progress=new Progress<string>(p=>{if(owner==running && !cancel.IsCancellationRequested)Say(p);});
-        var drive=await Task.Run(()=>DriveController.StartAsync(request,cancel,progress),cancel);
+        var drive=await Task.Run(()=>plan.Start(cancel,progress),cancel);
         string outcome=drive.ReadOnly?DriveText.Connected(drive.Letter):
             DriveText.WorkspaceConnected(drive.Letter,Label(drive.WorkspaceName??""));
-        if(edit){SelectLog(logPath!,false);StartedImage(drive);}
+        if(plan.Request.Workspace is {} file)
+        {
+            StartedImage(drive,plan);
+            if(ReferenceEquals(selected,Sources.SelectedItem) && logPath==file)SelectLog(file,false);
+        }
         try
         {
             await Populate(CancellationToken.None);

@@ -204,6 +204,10 @@ public static partial class DriveText
         UiLanguage.English ?
             "Disconnect first to export a supported app-created volume and its local edits to a separate APFS image." :
             "先卸载，再将本程序创建的标准新卷和工作区另存为独立的 APFS 镜像。";
+    internal static string CheckBeforeOpen =>
+        UiLanguage.English ?
+            "The app will check the entire workspace against your saved version before you can edit it." :
+            "已保留版本记录。允许编辑前，程序会核对整个工作区，确认与记录一致。";
     internal static string ExportDigest =>
         UiLanguage.English ?
             "The last saved digest is available. The entire workspace will be checked before export." :

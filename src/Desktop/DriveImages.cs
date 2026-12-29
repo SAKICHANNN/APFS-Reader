@@ -6,7 +6,7 @@ namespace Apfs.Desktop;
 
 public partial class DriveCenter
 {
-    readonly Dictionary<Guid,ImageInputs> localSessions=[];
+    readonly Dictionary<Guid,(DriveStatus Start,ImageInputs Inputs)> localSessions=[];
     readonly Dictionary<string,ImageInputs> closedLogs=new(StringComparer.OrdinalIgnoreCase);
 
     sealed record ImageLog(string Image,string File,Guid Volume,long Generation,string Digest)
@@ -35,35 +35,64 @@ public partial class DriveCenter
         string image=request.Images[0];
         if(!Path.IsPathFullyQualified(image) || !image.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase))
             return null;
-        if(closedLogs.TryGetValue(logPath,out var bound) &&
-            image.Equals(bound.Image,StringComparison.OrdinalIgnoreCase))return bound;
-        return new(image,logPath);
+        return new(image,logPath,ExpectedEdits);
+    }
+
+    // A verified journal includes the source identity. A rename of the
+    // selected image must not disable checking the same workspace file.
+    string? ExpectedEdits=>LocalChanges.IsChecked==true && !createLog && logPath!=null &&
+        Sources.SelectedItem is DriveChoice{Request.Images.Length:1} &&
+        closedLogs.TryGetValue(logPath,out var saved)?saved.Expected:null;
+
+    internal sealed record ConnectionPlan(DriveRequest Request,string? Expected)
+    {
+        internal Task<DriveStatus> Start(CancellationToken cancel,IProgress<string> progress)=>
+            Expected==null?DriveController.StartAsync(Request,cancel,progress):
+                DriveController.ReopenImageWorkspaceAsync(Request,Expected,cancel,progress);
+    }
+
+    internal ConnectionPlan PlanConnection(char letter)
+    {
+        if(Sources.SelectedItem is not DriveChoice selected)throw new IOException(DriveText.SelectLocal);
+        bool edit=LocalChanges.IsChecked==true;
+        if(edit && (logPath==null || selected.Review))throw new IOException(DriveText.SelectLocal);
+        var request=selected.Request with {ResourceStreams=Streams.IsChecked==true,CheckSpace=ReviewSpace.IsChecked==true,
+            Workspace=edit?logPath:null,CreateWorkspace=edit && createLog,
+            Letter=letter,AllowPartial=selected.Review && AllowRisk.IsChecked==true};
+        return new(request,ExpectedEdits);
     }
 
     void RefreshImageAction()
     {
         var pair=CurrentImage();
+        LocalHint.Text=ExpectedEdits==null?DriveText.FullRead:DriveText.CheckBeforeOpen;
         EarlierLog.Visibility=SaveImage.Visibility=pair==null?Visibility.Collapsed:Visibility.Visible;
         SaveImage.ToolTip=pair?.Expected==null?
             DriveText.ExportHintDisconnected:
             DriveText.ExportDigest;
     }
 
-    void StartedImage(DriveStatus status)
+    internal void StartedImage(DriveStatus status,ConnectionPlan plan)
     {
-        if(!status.ReadOnly && CurrentImage() is {} pair)
-        {
-            closedLogs.Remove(pair.Workspace);
-            localSessions[status.SessionId]=pair with{Expected=null};
-        }
+        // Keep the previously trusted value until we receive a clean
+        // disconnect for this exact session, including its volume identity.
+        if(status is not {SourceKind:"image",ReadOnly:false} ||
+            plan.Request is not {Images:[string image],Workspace:string file} ||
+            Path.GetFileName(file)!=status.WorkspaceName || Path.GetFileName(image)!=status.SourceName)return;
+        if(plan.Request.CreateWorkspace)closedLogs.Remove(file);
+        localSessions[status.SessionId]=(status,new(image,file));
+        RefreshImageAction();
     }
 
     internal bool RememberFinal(DriveStatus status)
     {
-        if(status.ReadOnly || status.WorkspaceSha256 is not {Length:64} digest ||
-            !digest.All(char.IsAsciiHexDigit) || !localSessions.Remove(status.SessionId,out var pair))
-            return false;
-        closedLogs[pair.Workspace]=pair with{Expected=digest};
+        if(!localSessions.TryGetValue(status.SessionId,out var owned) ||
+            !DriveController.SameConnection(owned.Start,status) || !NativeImages.HasImageWorkspaceReceipt(status) ||
+            status.Errors!=0 || status.WorkspaceSha256 is not {} digest ||
+            status.WorkspaceGeneration<owned.Start.WorkspaceGeneration ||
+            status.WorkspaceBytes<owned.Start.WorkspaceBytes)return false;
+        localSessions.Remove(status.SessionId);
+        closedLogs[owned.Inputs.Workspace]=owned.Inputs with{Expected=digest};
         RefreshImageAction();
         return true;
     }

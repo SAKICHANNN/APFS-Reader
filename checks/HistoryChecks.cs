@@ -75,6 +75,7 @@ internal static partial class Program
         }
 
         UiLanguage.Start(["--lang","en"],CultureInfo.CurrentUICulture);
+        ReconnectPlans(image,source,workSha);
         var center=new DriveCenter(new("Test","Offline",request),
             list:_=>Task.FromResult<IReadOnlyList<DriveStatus>>([]),letters:()=>[]);
         try
