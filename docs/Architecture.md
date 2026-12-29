@@ -91,6 +91,13 @@ the data described by the remaining manifest space. Many long names
 can make that last constraint significant. Earlier edits use additional
 space on the PC. Export also requires space for a separate file.
 
+Call `LocalDrives.CheckSpace` to get the caller's NTFS allowance and
+the estimated free space shown by a new Windows drive. Both unused
+names, the folder identity and its ability to accept files are checked
+through one pinned path. The estimate accounts for journal framing,
+the empty pair and the logical limit. A shortfall returns zero usable
+bytes. No test file is created and no space is reserved.
+
 Creation checks for at least 166 MiB plus 21 pages of 4 KiB each.
 This covers the 4 MiB starter, journal header, one empty file commit,
 a framed 64 KiB write, a final publication unit and the live writer’s

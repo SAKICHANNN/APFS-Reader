@@ -223,6 +223,12 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
 
     static void CheckVacantImage(string parent,string name,List<SafeFileHandle> parents,long size)
     {
+        CheckUnusedName(parent,name,parents);
+        FreshImageFile.RequireRoom(AvailableBytes(parents[^1]),size);
+    }
+
+    static void CheckUnusedName(string parent,string name,List<SafeFileHandle> parents)
+    {
         CheckImageParent(parents[^1]);
         if(WindowsInput.RequireLocal(Path.Combine(parent,name)[4..],false,true,true))
             throw new IOException(name.EndsWith(ReceiptSuffix,StringComparison.OrdinalIgnoreCase) ||
@@ -230,7 +236,6 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
                 "同名凭证已存在，未覆盖。请重试或换个文件夹。":name.EndsWith(".apfsidx",StringComparison.OrdinalIgnoreCase)?
                 "同名索引已经存在，不能覆盖。请使用新的文件名。":name.EndsWith(".apfswork",StringComparison.OrdinalIgnoreCase)?
                 "目标工作区已经存在，不能覆盖。":"目标镜像已经存在，不能覆盖。");
-        FreshImageFile.RequireRoom(AvailableBytes(parents[^1]),size);
     }
 
     // Advisory before disconnecting an editable drive. The publisher repeats
@@ -256,16 +261,34 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
     static void PreviewFile(string path,string[] parts,long bytes)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytes);
+        _=InspectLocation(path,parts,bytes);
+    }
+
+    // Derive the second name here. Check both prospective siblings and
+    // caller-specific free space through one set of pinned NTFS parents.
+    internal static long InspectLocalPair(string path)
+    {
+        string[] parts=CheckPath(path);
+        var companion=CheckImagePath(LocalDrives.StarterPath(path));
+        return InspectLocation(path,parts,null,companion[^1]);
+    }
+
+    static long InspectLocation(string path,string[] parts,long? bytes,string? companion=null)
+    {
         var held=new List<SafeFileHandle>();
         try
         {
             var (parent,_)=PinParents(path,parts,held);
-            CheckVacantImage(parent,parts[^1],held,bytes);
+            CheckUnusedName(parent,parts[^1],held);
+            if(companion!=null)CheckUnusedName(parent,companion,held);
+            long available=AvailableBytes(held[^1]);
+            if(bytes.HasValue)FreshImageFile.RequireRoom(available,bytes.Value);
             // Ask NTFS for FILE_ADD_FILE on this exact directory, with no
             // test file and no grant of access beyond the caller's own token.
             using var access=Relative(held[^1],"",Mode.Destination);
             if(WindowsInput.Stamp(access,true).Key!=WindowsInput.Stamp(held[^1],true).Key)
                 throw new IOException("目标目录身份已变化。");
+            return available;
         }
         finally{for(int i=held.Count-1;i>=0;i--)held[i].Dispose();}
     }

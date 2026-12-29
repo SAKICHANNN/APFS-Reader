@@ -53,6 +53,21 @@ internal static partial class Suite
             long available=afterStarter;
             var tree=new WorkspaceTree(source,log,()=>available-log.FileBytes);
             tree.Bind(LocalPolicy());
+            var fs=new WorkspaceFileSystem(tree,75,new MountCounters(),e=>throw new Exception(e));
+            Reject<ArgumentOutOfRangeException>(()=>LocalDrives.EstimateSpace(-1),"negative host space");
+            foreach(long host in new long[]{0,minimum-1,minimum,minimum+4095,minimum+4096,1L<<30,
+                16L<<30,WideSize,(34L<<30)+minimum,long.MaxValue})
+            {
+                available=host-starter;
+                var forecast=LocalDrives.EstimateSpace(host);
+                Require(forecast.HostFreeBytes==host && forecast.CanCreate==(host>=minimum),
+                    "check selected host availability");
+                Require(fs.GetVolumeInfo(out var volume)==0 && forecast.InitialFreeBytes==
+                    (forecast.CanCreate?(long)volume.FreeSize:0),"estimate matches the empty drive");
+                if(host==WideSize)Require(forecast.InitialFreeBytes<host,"framing and snapshot reduce usable space");
+                if(host==long.MaxValue)Require(forecast.InitialFreeBytes==WideSize,"logical drive limit");
+            }
+            available=afterStarter;
             var file=tree.Create(@"\first",false,0,Page);
             var block=new byte[Page];
             new Random(902).NextBytes(block);

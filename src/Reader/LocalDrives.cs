@@ -7,6 +7,12 @@ namespace Apfs.Reader;
 /// <summary>Both files are required. This digest describes only the initial empty workspace.</summary>
 public sealed record CreatedLocalDrive(ImageResult Starter,string Workspace,string InitialWorkspaceSha256);
 
+/// <summary>Advisory space on the host and on a newly opened local drive.</summary>
+public sealed record LocalDriveSpace(long HostFreeBytes,long InitialFreeBytes)
+{
+    public bool CanCreate=>HostFreeBytes>=LocalDrives.MinimumFreeBytes;
+}
+
 /// <summary>
 /// A small, immutable APFS starter and a separate growing journal. Keep the
 /// pair together. Export a new standalone image to share the current contents.
@@ -39,13 +45,26 @@ public static partial class LocalDrives
         return path;
     }
 
+    /// <summary>Check both names and query the selected NTFS folder without creating a file.
+    /// An estimate never authorizes a later write. Space may change at any time.</summary>
+    public static LocalDriveSpace CheckSpace(string workspace)=>
+        EstimateSpace(WorkspaceFileGuard.InspectLocalPair(workspace));
+
+    internal static LocalDriveSpace EstimateSpace(long available)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(available);
+        if(available<MinimumFreeBytes)return new(available,0);
+        // Match the initial volume query before any names or writes. Leave
+        // the starter, journal header, snapshot and publication unit out.
+        long room=available-starterBytes-Header-WorkspaceTree.SnapshotReserve(wide:true)-Header;
+        return new(available,Math.Min(CapacityBytes,WorkspaceTree.JournalPayload(room)));
+    }
+
     /// <summary>Check two unused local names without creating test files.</summary>
     public static void Preview(string workspace)
     {
-        string path=StarterPath(workspace);
-        long required=MinimumFreeBytes-FreshImageFile.ReserveBytes;
-        WorkspaceFileGuard.PreviewWorkspace(workspace,required);
-        WorkspaceFileGuard.PreviewImage(path,required);
+        var space=CheckSpace(workspace);
+        FreshImageFile.RequireRoom(space.HostFreeBytes,MinimumFreeBytes-FreshImageFile.ReserveBytes);
     }
 
     /// <summary>

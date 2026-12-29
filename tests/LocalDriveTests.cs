@@ -30,6 +30,9 @@ internal static partial class Suite
             Path.Combine(dir,"café.2.starter.apfs"),"deterministic companion name");
         foreach(string bad in new[]{"studio.apfswork",path,workspace+":other",Path.Combine(dir,"..","also.apfswork")})
             Reject<IOException>(()=>LocalDrives.StarterPath(bad),"ambiguous drive location");
+        var room=LocalDrives.CheckSpace(workspace);
+        Require(room is {CanCreate:true,InitialFreeBytes:>0 and <=LocalDrives.CapacityBytes} &&
+            room.InitialFreeBytes<room.HostFreeBytes,"non-writing space estimate for this folder");
         LocalDrives.Preview(workspace);
         Reject<OperationCanceledException>(()=>LocalDrives.Create(workspace,cancel:new(true)),"pre-cancel");
         Reject<ArgumentException>(()=>LocalDrives.Create(workspace,"bad/label"),"invalid label");
@@ -54,6 +57,8 @@ internal static partial class Suite
         string old=Work("taken"),taken=LocalDrives.StarterPath(Work("existing"));
         Compete(old);
         Compete(taken);
+        Reject<IOException>(()=>LocalDrives.CheckSpace(old),"occupied journal rejects space check");
+        Reject<IOException>(()=>LocalDrives.CheckSpace(Work("existing")),"occupied starter rejects space check");
         Reject<IOException>(()=>LocalDrives.Create(old),"occupied journal");
         Reject<IOException>(()=>LocalDrives.Create(Work("existing")),"occupied starter");
         Kept(old);
