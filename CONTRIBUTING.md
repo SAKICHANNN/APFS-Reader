@@ -74,8 +74,9 @@ checks or `workspace-dense` for the continuous transfer after building
 and fetching fixtures.
 
 The `workspace-wide` group checks the 16 and 32 MiB metadata boundaries
-in memory. It examines the exact delta instructions when a revision crosses
-the boundary in either direction and rejects incomplete copies. Run it after
+in memory. It compares independent page-table vectors up to 524,288 records,
+checks transitions in both directions and rejects incomplete copies.
+The vectors exercise table capacity without allocating a 32 GiB file. Run it after
 a Release build from the checkout root. No driver attachment is needed.
 
 ```powershell

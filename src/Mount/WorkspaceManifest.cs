@@ -46,13 +46,15 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
     const int DataBytes=20;
     internal const int BlockBytes=52;
     const ulong NewKey=1UL<<63;
-    // Small tables retain the original byte-for-byte encoding. A larger
-    // per-file count gets an explicit version so older readers reject it.
-    // The field widths, log records and total metadata limit are unchanged.
+    // Keep v1 and v2 byte-for-byte for all inputs that fit. Only a
+    // larger local table or envelope requires v3. All three profiles
+    // use the same fields and one canonical tag for a given input.
     static ReadOnlySpan<byte> Signature=>"APFSMAN1"u8;
     static ReadOnlySpan<byte> Extended=>"APFSMAN2"u8;
+    static ReadOnlySpan<byte> Wide=>"APFSMAN3"u8;
+    internal static bool IsWide(ReadOnlySpan<byte> body)=>body.StartsWith(Wide);
     internal static bool HasSignature(ReadOnlySpan<byte> body)=>
-        body.StartsWith(Signature) || body.StartsWith(Extended);
+        body.StartsWith(Signature) || body.StartsWith(Extended) || IsWide(body);
     static readonly UTF8Encoding Utf8=new(false,true);
 
     // v1 的准确编码长度。删除标记仍有固定表头，文件即使为空也有数据描述。
@@ -79,6 +81,26 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
     {
         if(next<NewKey || names<0 || contents<0 ||
             Envelope+(long)names*NameBytes+(long)contents*ContentBytes>length)throw Invalid();
+    }
+
+    // Only a local drive can need the wider envelope. Limit allocation
+    // before decoding any strings. A local drive starts empty, so it has
+    // exactly one name per non-root body and cannot inherit an old key.
+    static void WideCounts(int names,int contents)
+    {
+        if(names is <1 or >BlankVolumeAdmission.StandaloneItems ||
+            contents<names || contents>names+1)throw Invalid();
+    }
+
+    static void WideShape(WorkspaceName[] names,WorkspaceContent[] contents)
+    {
+        WideCounts(names.Length,contents.Length);
+        if(contents.Length>names.Length && contents[0].Key!=1)throw Invalid();
+        foreach(var name in names)
+            if(name.Key<NewKey || name.Parent!=1 && name.Parent<NewKey || name.Deleted || !name.Portable)
+                throw Invalid();
+        // Pair has checked equality of all new keys. A source key
+        // other than root would have to displace a required new body.
     }
 
     static void CheckName(WorkspaceName item,ulong previous,ulong next)
@@ -194,28 +216,31 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         }
         previous=0;
         int blocks=0;
-        bool extended=false;
+        bool extended=false,wide=false;
         foreach(var item in contents)
         {
             if(item.Data is {} data)
             {
-                if(data.BlockCount>WorkspaceData.MaxBlocks)throw Invalid();
+                if(data.BlockCount>WorkspaceData.WideBlocks)throw Invalid();
+                wide|=data.BlockCount>WorkspaceData.MaxBlocks;
                 extended|=data.BlockCount>WorkspaceData.LegacyBlocks;
                 size+=DataBytes+(long)BlockBytes*data.BlockCount;
             }
-            if(size>Limit)throw new InvalidDataException("本地工作区清单超过 16 MiB 上限。");
+            if(size>WideLimit)throw Invalid();
             CheckContent(item,previous,NextKey,encoding:true);
             blocks+=item.Data?.BlockCount??0;
             previous=item.Key;
         }
-        if(size>Limit)throw new InvalidDataException("本地工作区清单超过 16 MiB 上限。");
+        if(size>WideLimit)throw Invalid();
         Pair(names,contents);
+        wide|=size>Limit;
+        if(wide)WideShape(names,contents);
         bool reuse=target!=null;
         if(reuse && (expected!=size || target!.Length<expected))throw Invalid();
         byte[] result=target??new byte[size];
         int bodyLength=(int)size-32;
         Span<byte> body=result.AsSpan(0,bodyLength);
-        (extended?Extended:Signature).CopyTo(body);
+        (wide?Wide:extended?Extended:Signature).CopyTo(body);
         BinaryPrimitives.WriteUInt64LittleEndian(body[8..],NextKey);
         BinaryPrimitives.WriteInt32LittleEndian(body[16..],names.Length);
         BinaryPrimitives.WriteInt32LittleEndian(body[20..],contents.Length);
@@ -323,11 +348,12 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
 
     internal static WorkspaceManifest Decode(byte[] input)
     {
-        if(input is not {Length:>=Envelope and <=Limit} || !HasSignature(input))
+        if(input is not {Length:>=Envelope and <=WideLimit} || !HasSignature(input))
             throw Invalid();
-        bool extended=input.AsSpan().StartsWith(Extended);
-        int blockLimit=extended?WorkspaceData.MaxBlocks:WorkspaceData.LegacyBlocks;
-        bool largeTable=false;
+        bool wide=IsWide(input),extended=input.AsSpan().StartsWith(Extended);
+        if(!wide && input.Length>Limit)throw Invalid();
+        int blockLimit=wide?WorkspaceData.WideBlocks:extended?WorkspaceData.MaxBlocks:WorkspaceData.LegacyBlocks;
+        bool largeTable=false,needsWide=input.Length>Limit;
         var body=input.AsSpan(0,input.Length-32);
         if(!SHA256.HashData(body).AsSpan().SequenceEqual(input.AsSpan(^32)))
             throw new InvalidDataException("本地工作区清单摘要不匹配。");
@@ -335,6 +361,7 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
         ulong next=reader.Number();
         int nameCount=reader.Count(),contentCount=reader.Count();
         Header(next,nameCount,contentCount,input.Length);
+        if(wide)WideCounts(nameCount,contentCount);
         var names=new WorkspaceName[nameCount];
         ulong previous=0;
         for(int i=0;i<names.Length;i++)
@@ -367,6 +394,7 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
                     (long)count*BlockBytes+(contents.Length-i-1L)*ContentBytes>reader.Remaining)
                     throw Invalid();
                 largeTable|=count>WorkspaceData.LegacyBlocks;
+                needsWide|=count>WorkspaceData.MaxBlocks;
                 var pages=new SortedDictionary<long,WorkspaceChunk>();
                 long last=-1;
                 for(int j=0;j<count;j++)
@@ -379,7 +407,7 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
                     ranges.Add(Range(chunk));
                     last=number;
                 }
-                data=new(length,limit,pages);
+                data=WorkspaceData.FromPages(length,limit,pages,wide);
             }
             var item=new WorkspaceContent(key,attrs,created,access,write,change,data);
             CheckContent(item,previous,next,encoding:false);
@@ -387,8 +415,9 @@ internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,Wor
             previous=key;
         }
         // Require one canonical representation for a given page table.
-        if(reader.Remaining!=0 || largeTable!=extended)throw Invalid();
+        if(reader.Remaining!=0 || needsWide!=wide || (!wide && largeTable!=extended))throw Invalid();
         Pair(names,contents);
+        if(wide)WideShape(names,contents);
         CheckRanges(CollectionsMarshal.AsSpan(ranges));
         return new(next,names,contents);
     }

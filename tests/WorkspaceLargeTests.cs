@@ -53,9 +53,12 @@ internal static partial class Suite
             var v2=log.Metadata!;
             Require(v2.AsSpan().StartsWith("APFSMAN2"u8) && v2.Length==v1.Length+52 &&
                 WorkspaceManifest.HasSignature(v2) && WorkspaceManifest.HasSignature(v1) &&
-                !WorkspaceManifest.HasSignature("APFSMAN3"u8) && !WorkspaceManifest.HasSignature("APFSMAN"u8),
+                WorkspaceManifest.HasSignature("APFSMAN3"u8) &&
+                !WorkspaceManifest.HasSignature("APFSMAN4"u8) && !WorkspaceManifest.HasSignature("APFSMAN"u8),
                 "canonical large table and recovery snapshot markers");
             RejectWrongVersion(v2,'1');
+            RejectWrongVersion(v2,'3');
+            RejectWrongVersion(v2,'4');
             var extended=WorkspaceManifest.Decode(v2);
             Require(extended.Encode().AsSpan().SequenceEqual(v2),"stable v2 encoding");
             log.VerifyCommitted();

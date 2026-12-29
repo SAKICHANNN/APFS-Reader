@@ -13,10 +13,11 @@ internal sealed partial record WorkspaceData(long Length,long SourceLimit,Sorted
 {
     internal const int Page=65536;
     // Count local overrides, not inherited pages or zero-filled holes.
-    // At the largest table, 262,144 x 52 bytes leaves 3 MiB of the
-    // existing 16 MiB manifest for other files and metadata.
+    // Ordinary data and JSON inputs keep the existing 16 GiB budget.
+    // A v3 local manifest can describe twice as many page overrides.
     internal const int LegacyBlocks=1<<16;
     internal const int MaxBlocks=1<<18;
+    internal const int WideBlocks=1<<19;
     public long Length {get;}=Length;
     public long SourceLimit {get;}=SourceLimit;
     readonly ImmutableSortedDictionary<long,WorkspaceChunk> pages=Freeze(Blocks);
@@ -33,6 +34,15 @@ internal sealed partial record WorkspaceData(long Length,long SourceLimit,Sorted
 
     WorkspaceData(long length,long limit,ImmutableSortedDictionary<long,WorkspaceChunk> index)
         :this(length,limit,new SortedDictionary<long,WorkspaceChunk>())=>pages=index;
+
+    // The binary reader and repacker know the manifest profile. Keep
+    // the general constructor and JSON limit independent from that path.
+    internal static WorkspaceData FromPages(long length,long limit,SortedDictionary<long,WorkspaceChunk> input,bool wide)
+    {
+        if(!wide || input.Count<=MaxBlocks)return new(length,limit,input);
+        if(input.Count>WideBlocks)throw new InvalidDataException("The local file has too many page records.");
+        return new(length,limit,input.ToImmutableSortedDictionary());
+    }
 
     internal static WorkspaceData Original(long sourceLength)
     {

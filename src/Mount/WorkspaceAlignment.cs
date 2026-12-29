@@ -49,7 +49,7 @@ internal struct WorkspaceAlignment
                     case 1:
                         if(room<FileSize(0))return false;
                         int count=ReadInt32LittleEndian(input[(Start+FileSize(0)-4)..]);
-                        if(count is <0 or >WorkspaceData.MaxBlocks)return false;
+                        if(count is <0 or >WorkspaceData.WideBlocks)return false;
                         end=Start+FileSize(count);
                         break;
                     default:return false;
