@@ -20,7 +20,8 @@ public partial class LocalDriveDialog:Window
 {
     readonly bool resume;
     readonly Func<string,string?> known;
-    readonly Action<string> preview;
+    readonly Func<string,LocalDriveSpace> preview;
+    LocalDriveSpace? room;
     CancellationTokenSource? operation;
     internal ComputerCheckOperations CheckOps {get;init;}=ComputerCheckOperations.Local;
     bool initialized,closed,invalidCheck,fromComputer;
@@ -31,20 +32,21 @@ public partial class LocalDriveDialog:Window
     internal LocalDrivePlan? Plan {get;private set;}
     internal bool FixedImage {get;private set;}
 
-    internal LocalDriveDialog(bool resume,Func<string,string?> known,string workspace="",Action<string>? preview=null,
+    internal LocalDriveDialog(bool resume,Func<string,string?> known,string workspace="",Func<string,LocalDriveSpace>? preview=null,
         bool starter=false,bool selected=false)
     {
         this.resume=resume;
         this.known=known;
-        this.preview=preview??LocalDrives.Preview;
+        this.preview=preview??LocalDrives.CheckSpace;
         InitializeComponent();
         var work=SystemParameters.WorkArea;
         MinWidth=Math.Min(MinWidth,Math.Max(400,work.Width-18));
         MinHeight=Math.Min(MinHeight,Math.Max(320,work.Height-18));
         Width=Math.Clamp(work.Width-52,MinWidth,Math.Max(MinWidth,Width));
-        Height=Math.Clamp(work.Height-65,MinHeight,Math.Max(MinHeight,starter?804:resume?768:684));
+        Height=Math.Clamp(work.Height-65,MinHeight,Math.Max(MinHeight,starter?804:resume?768:728));
         Title=Heading.Text=resume?LocalDriveText.Resume:SetupText.NewLocal;
         Intro.Text=LocalDriveText.Intro(resume);
+        SpaceButton.Visibility=resume?Visibility.Collapsed:Visibility.Visible;
         NameField.Visibility=resume?Visibility.Collapsed:Visibility.Visible;
         CheckField.Visibility=resume?Visibility.Visible:Visibility.Collapsed;
         LabelInput.Text=SetupText.MyFilesLabel;
@@ -110,10 +112,10 @@ public partial class LocalDriveDialog:Window
         }
         Resources["Sheet"]=high?SystemColors.WindowBrush:Brushes.White;
         Resources["IconTile"]=high?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(227,237,255));
-        foreach(var c in new Control[]{FullPath,LabelInput,Pick,UseComputer,PickCheck,ViewOnly,CopyImage,Fixed,Confirm,KeepHere,Apply,Back})
+        foreach(var c in new Control[]{FullPath,LabelInput,Pick,SpaceButton,UseComputer,PickCheck,ViewOnly,CopyImage,Fixed,Confirm,KeepHere,Apply,Back})
         {
             if(high)c.Style=new Style(c.GetType());
-            else if(c==Apply || c==Fixed || c==CopyImage || c==ViewOnly)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
+            else if(c==Apply || c==Fixed || c==SpaceButton || c==CopyImage || c==ViewOnly)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
             else c.ClearValue(StyleProperty);
         }
     }
@@ -122,6 +124,7 @@ public partial class LocalDriveDialog:Window
     {
         if(!initialized || closed)return;
         revision++;
+        room=null;
         invalidCheck=fromComputer=false;
         KeepHere.IsChecked=false;
         selectedCheck=checkName=null;
@@ -166,7 +169,7 @@ public partial class LocalDriveDialog:Window
         if(!initialized || closed || invalidCheck || operation!=null || Confirm.IsChecked!=true ||
             Companion()==null || NameWarning()!=null)return null;
         string workspace=FullPath.Text;
-        if(!resume)return new(workspace,LabelInput.Text,null,KeepHere.IsChecked==true);
+        if(!resume)return room is {CanCreate:false}?null:new(workspace,LabelInput.Text,null,KeepHere.IsChecked==true);
         string? digest=known(workspace)??selectedCheck;
         if(digest is not {Length:64} || !digest.All(char.IsAsciiHexDigit) || digest.All(c=>c=='0'))return null;
         return new(workspace,null,digest,KeepHere.IsChecked==true);
@@ -200,6 +203,10 @@ public partial class LocalDriveDialog:Window
     {
         if(closed)return;
         string? starter=Companion();
+        SpaceButton.IsEnabled=!resume && starter!=null && operation==null;
+        SpaceSummary.Text=room is {CanCreate:true}?LocalDriveText.Available(room):"";
+        SpaceSummary.Visibility=SpaceSummary.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
+        SpaceSummary.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
         Pair.Visibility=starter==null?Visibility.Collapsed:Visibility.Visible;
         ChangesName.Text=starter==null?"":DriveCenter.Label(Path.GetFileName(FullPath.Text));
         StarterName.Text=starter==null?"":DriveCenter.Label(Path.GetFileName(starter));
@@ -211,11 +218,12 @@ public partial class LocalDriveDialog:Window
         CheckHint.Text=resume && starter!=null && known(FullPath.Text)!=null?LocalDriveText.Known:
             fromComputer?LocalDriveText.FromComputer:checkName==null?LocalDriveText.CheckHint:LocalDriveText.CheckSelected(checkName);
         Apply.IsEnabled=Selection()!=null;
-        if(operation==null)Say(FullPath.Text.Length!=0 && starter==null?
+        if(operation==null)Say(room is {CanCreate:false}?LocalDriveText.Available(room):
+            FullPath.Text.Length!=0 && starter==null?
             LocalDriveText.PathProblem:NameWarning()??"",true);
     }
 
-    void PickClick(object sender,RoutedEventArgs e)
+    async void PickClick(object sender,RoutedEventArgs e)
     {
         if(operation!=null || closed || FullPath.IsReadOnly)return;
         try
@@ -227,8 +235,11 @@ public partial class LocalDriveDialog:Window
             dialog.DereferenceLinks=false;
             dialog.AddToRecent=false;
             dialog.Filter=resume?LocalDriveText.PairFilter:LocalDriveText.Filter;
-            if(dialog.ShowDialog(this)==true)
+            if(dialog.ShowDialog(this)==true && !closed)
+            {
                 FullPath.Text=resume?DriveCenter.MatchingWorkspace(dialog.FileName)??dialog.FileName:dialog.FileName;
+                if(!resume)await CheckLocation();
+            }
         }
         catch(Exception){Say(LocalDriveText.PathProblem,true);}
     }
@@ -289,32 +300,47 @@ public partial class LocalDriveDialog:Window
         }
     }
 
-    // Recheck all fields after the non-writing placement test. The writer
-    // independently pins both paths and creates new names at publication.
-    internal async Task<LocalDrivePlan?> CheckSelection()
+    async void SpaceClick(object sender,RoutedEventArgs e)=>await CheckLocation();
+
+    internal async Task<bool> CheckLocation()
     {
-        if(Selection() is not {} plan)return null;
-        if(!plan.Create)return plan;
+        if(closed || resume || operation!=null || Companion()==null)return false;
+        string path=FullPath.Text;
         long started=revision;
         using var cancel=new CancellationTokenSource();
         operation=cancel;
         Fields.IsEnabled=Apply.IsEnabled=false;
+        room=null;
+        Refresh();
         Say(LocalDriveText.Checking);
-        bool failed=false;
-        try{await Task.Run(()=>preview(plan.Workspace),cancel.Token);}
-        catch(Exception){failed=true;}
+        LocalDriveSpace? result=null;
+        try{result=await Task.Run(()=>preview(path),cancel.Token);}
+        catch(Exception){result=null;}
         finally
         {
             operation=null;
             if(!closed)
             {
                 Fields.IsEnabled=true;
-                if(failed)Confirm.IsChecked=false;
+                if(started==revision)
+                {
+                    room=result;
+                    if(room is not {CanCreate:true})Confirm.IsChecked=false;
+                }
                 Refresh();
-                if(failed && started==revision)Say(LocalDriveText.Problem,true);
+                if(started==revision && room==null)Say(LocalDriveText.Problem,true);
             }
         }
-        return !failed && !closed && started==revision && Selection()==plan?plan:null;
+        return !closed && started==revision && room is {CanCreate:true};
+    }
+
+    // Always recheck on Create. A number previously shown alongside
+    // the location cannot authorize opening or creating either file.
+    internal async Task<LocalDrivePlan?> CheckSelection()
+    {
+        if(Selection() is not {} plan)return null;
+        if(!plan.Create)return plan;
+        return await CheckLocation() && Selection()==plan?plan:null;
     }
 
     async void ApplyClick(object sender,RoutedEventArgs e)

@@ -62,10 +62,14 @@ internal static partial class Program
             UiLanguage.Start(["--lang",lang],CultureInfo.CurrentUICulture);
             await LocalItemCards(lang,end with{WorkspaceSha256=null});
             int paths=0;
+            var good=new LocalDriveSpace(10L<<30,9L<<30);
+            var low=new LocalDriveSpace(65L<<20,0);
+            LocalDriveSpace space=good;
             var create=new LocalDriveDialog(false,_=>null,preview:path=>
             {
                 Interlocked.Increment(ref paths);
                 if(path==changed)throw new IOException();
+                return space;
             });
             try
             {
@@ -76,16 +80,38 @@ internal static partial class Program
                 create.FullPath.Text=workspace;
                 Need(create.StarterName.Text=="Studio.starter.apfs" && create.ChangesName.Text=="Studio.apfswork" &&
                     !create.Apply.IsEnabled && paths==0,"show only the two new names");
+                Need(create.SpaceButton.IsEnabled && await create.CheckLocation() && paths==1 &&
+                    create.SpaceSummary.Text==LocalDriveText.Available(good) &&
+                    create.SpaceSummary.Text.Contains("9 GB") && create.SpaceSummary.Text.Contains("10 GB") &&
+                    !create.Apply.IsEnabled && create.Selection()==null,"space estimate grants no permission");
                 create.Confirm.IsChecked=true;
                 Need(create.Apply.IsEnabled && await create.CheckSelection()==new LocalDrivePlan(workspace,"Studio",null) &&
-                    paths==1 && create.Plan==null,"preflight is inert before explicit open");
-                await Render(create,lang+"-new");
+                    paths==2 && create.Plan==null,"creation repeats the space check");
+                await Render(create,lang+"-new",558,680);
+                space=low;
+                Need(await create.CheckSelection()==null && paths==3 && create.Confirm.IsChecked==false &&
+                    create.SpaceSummary.Visibility==Visibility.Collapsed && create.Status.Visibility==Visibility.Visible &&
+                    create.Status.Text==LocalDriveText.Available(low) && create.Status.Text.Contains("65 MB") &&
+                    create.Status.Text.Contains(DriveSpace.Format(LocalDrives.MinimumFreeBytes,true)),
+                    "new shortfall revokes consent and reports host minimum");
+                create.Confirm.IsChecked=true;
+                Need(!create.Apply.IsEnabled && create.Selection()==null,"insufficient result blocks stale consent");
+                await Render(create,lang+"-short-space",410,330);
+                double warning=create.Status.TranslatePoint(new(),(FrameworkElement)create.Content).Y;
+                Need(warning>0 && create.Status.ActualHeight>0 &&
+                    warning+create.Status.ActualHeight<create.Apply.TranslatePoint(new(),(FrameworkElement)create.Content).Y,
+                    "low space stays visible above the buttons at compact height");
+                create.Confirm.IsChecked=false;
+                space=good;
+                Need(await create.CheckLocation() && paths==4 && !create.Apply.IsEnabled &&
+                    create.SpaceSummary.Text==LocalDriveText.Available(good),"recheck after making room");
                 create.LabelInput.Text="bad/name";
                 Need(create.Confirm.IsChecked==false && !create.Apply.IsEnabled,"label edits reset consent");
                 create.LabelInput.Text="Studio";
                 create.FullPath.Text=changed;
                 create.Confirm.IsChecked=true;
-                Need(await create.CheckSelection()==null && paths==2 && create.Confirm.IsChecked==false &&
+                Need(await create.CheckSelection()==null && paths==5 && create.Confirm.IsChecked==false &&
+                    create.SpaceSummary.Visibility==Visibility.Collapsed &&
                     create.Status.Visibility==Visibility.Visible,"advisory failure cannot become a plan");
                 await Render(create,lang+"-small",410,330,true);
                 create.ApplyContrast(true);
@@ -128,6 +154,8 @@ internal static partial class Program
             };
             try
             {
+                Need(resume.SpaceButton.Visibility==Visibility.Collapsed && !await resume.CheckLocation() &&
+                    resume.SpaceSummary.Visibility==Visibility.Collapsed,"resume cannot query creation space");
                 Need(resume.PickCheck.IsEnabled && !resume.Apply.IsEnabled && resume.NameField.Visibility==Visibility.Collapsed,
                     "resume expects a retained check");
                 Need(reads==0 && resume.KeepHere.IsChecked==false && !resume.KeepHere.IsEnabled &&
@@ -180,9 +208,29 @@ internal static partial class Program
             finally{resume.Close();}
         }
 
+        using var moved=new ManualResetEventSlim();
+        var running=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stale=new LocalDriveDialog(false,_=>null,preview:_=>
+        {
+            running.TrySetResult();
+            moved.Wait();
+            return new(20L<<30,18L<<30);
+        });
+        stale.FullPath.Text=workspace;
+        var estimate=stale.CheckLocation();
+        try
+        {
+            await running.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            stale.FullPath.Text=changed;
+            moved.Set();
+            Need(!await estimate && stale.SpaceSummary.Visibility==Visibility.Collapsed &&
+                stale.SpaceButton.IsEnabled && !stale.Apply.IsEnabled,"late estimate stays on its original path");
+        }
+        finally{moved.Set();stale.Close();}
+
         using var release=new ManualResetEventSlim();
         var started=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var slow=new LocalDriveDialog(false,_=>null,preview:_=>{started.TrySetResult();release.Wait();});
+        var slow=new LocalDriveDialog(false,_=>null,preview:_=>{started.TrySetResult();release.Wait();return new(10L<<30,9L<<30);});
         slow.FullPath.Text=workspace;
         slow.Confirm.IsChecked=true;
         var validation=slow.CheckSelection();

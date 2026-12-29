@@ -180,6 +180,10 @@ Create a drive on your PC
 
 1. On Home choose New drive (新建本机盘). Give it a name and choose a
    new .apfswork filename on a fixed local NTFS drive. Check both names.
+   After you choose a location, the window estimates how much room the
+   new drive will have. If you type a path, choose Check space (检查空间).
+   Use it again if available space changes. This check creates no files.
+   The app checks again when you choose Create and open.
 2. Keep the .starter.apfs and .apfswork files together. The starter stays
    empty. The workspace contains your files and earlier changes. Keep an
    independent backup of both. Neither file alone is the full drive.

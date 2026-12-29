@@ -46,7 +46,12 @@
             <TextBox x:Name="LabelInput" AutomationProperties.AutomationId="DriveName" TextChanged="Edited"/>
           </Border>
         </StackPanel>
-        <TextBlock x:Name="Destination" Style="{StaticResource Caption}"/>
+        <DockPanel>
+          <Button x:Name="SpaceButton" DockPanel.Dock="Right" Click="SpaceClick"
+                  Content="{x:Static word:LocalDriveText.CheckSpace}" Style="{StaticResource Flat}"
+                  AutomationProperties.AutomationId="CheckLocalSpace" MinHeight="32" Margin="8,0,0,2"/>
+          <TextBlock x:Name="Destination" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+        </DockPanel>
         <Grid>
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <Border Style="{StaticResource InputShell}" Background="{DynamicResource Sheet}" Padding="10,7" Height="Auto" MinHeight="38">
@@ -57,6 +62,8 @@
                   Tag="&#xE8E5;" Click="PickClick" AutomationProperties.AutomationId="ChooseWorkspace"/>
         </Grid>
         <TextBlock Style="{StaticResource Hint}" x:Name="PathHint" Margin="0,5,0,0"/>
+        <TextBlock x:Name="SpaceSummary" Visibility="Collapsed" TextWrapping="Wrap" FontSize="13"
+                   Margin="0,6,0,0" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
         <StackPanel x:Name="CheckField" Margin="0,15,0,0" Visibility="Collapsed">
           <TextBlock Style="{StaticResource Caption}" Text="{x:Static word:LocalDriveText.CheckTitle}"/>
           <WrapPanel Margin="0,6,0,0">

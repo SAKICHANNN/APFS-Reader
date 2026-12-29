@@ -95,6 +95,20 @@ public static class LocalDriveText
         (En?"Resume a saved APFS image…":"继续编辑已有的 APFS 镜像…"):
         (En?"Create a fixed-size APFS image instead…":"改用固定容量的 APFS 镜像…");
     public static string Pair=>En?"Keep these files together":"这两个文件需一起保留";
+    public static string CheckSpace=>En?"Check space":"检查空间";
+    internal static string Available(LocalDriveSpace space)
+    {
+        string free=DriveSpace.Format(space.HostFreeBytes);
+        if(!space.CanCreate)
+        {
+            string need=DriveSpace.Format(LocalDrives.MinimumFreeBytes,required:true);
+            return En?$"Only {free} free here. Choose a location with at least {need} free.":
+                $"此处仅剩 {free}。请选择至少有 {need} 可用空间的位置。";
+        }
+        string room=DriveSpace.Format(space.InitialFreeBytes);
+        return En?$"About {room} available on the new drive. This location has {free} free.":
+            $"新盘预计可用 {room}。保存位置剩余 {free}。";
+    }
     public static string Limit=>En?
         $"Up to {DriveSpace.Format(LocalDrives.CapacityBytes)} for {LocalDrives.MaxEntries:N0} files and folders. Available space depends on this PC and earlier edits.":
         $"文件和文件夹合计最多 {LocalDrives.MaxEntries:N0} 项，容量上限 {DriveSpace.Format(LocalDrives.CapacityBytes)}。可用空间取决于电脑余量和历次改动。";
