@@ -49,6 +49,7 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
     internal WorkspaceFileSystem(WorkspaceTree tree,uint serial,MountCounters counters,Action<string> stop,bool pending=false,
         Action<bool>? publish=null)
     {
+        tree.CheckWriteProfile();
         active=!pending;
         this.publish=publish;
         // A fitted local workspace has a quota but publishes only on export.

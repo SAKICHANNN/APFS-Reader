@@ -32,7 +32,7 @@ internal sealed partial class WorkspaceTree
                 return JournalPayload(room);
             long tail=StoredBytes%4096;
             if(tail!=0)room-=8192-tail;
-            long metadata=WorkspaceManifest.Limit-ManifestBytes;
+            long metadata=ManifestLimit-ManifestBytes;
             // A CanDelete probe alone must not change the estimate.
             foreach(var node in deleteChecks)
                 if(node.DeletePending && node.Linked && node.Parent!=null)
@@ -42,8 +42,8 @@ internal sealed partial class WorkspaceTree
             // update. A second file is needed above the per-file cap.
             int entry=WorkspaceManifest.NameBytes+255*3+WorkspaceManifest.FileSize(0)+WorkspaceManifest.ContentBytes;
             long rows=Math.Max(0,metadata-entry)/WorkspaceManifest.BlockBytes;
-            if(rows>WorkspaceData.MaxBlocks)
-                rows=Math.Max(WorkspaceData.MaxBlocks,(metadata-2*entry)/WorkspaceManifest.BlockBytes);
+            if(rows>FilePages)
+                rows=Math.Max(FilePages,(metadata-2*entry)/WorkspaceManifest.BlockBytes);
             return Math.Min(JournalPayload(room),rows*WorkspaceData.Page);
         }
     }

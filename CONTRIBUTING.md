@@ -83,6 +83,12 @@ a Release build from the checkout root. No driver attachment is needed.
 .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe workspace-wide
 ```
 
+Use `local-wide` with the same test executable to exercise the 32 GiB
+local admission policy. It checks the journal reserve, allocation hints,
+a sparse write past 16 GiB, replay and a nearly full 32 MiB manifest.
+The test uses the installed WinFsp interface without attaching a volume.
+Its backing stream shares repeated pages in memory.
+
 For a separate large import check, run the following after a Release build
 from the checkout root in a fresh PowerShell session. It requires a fixed
 NTFS checkout. Allow a few GiB of available RAM.

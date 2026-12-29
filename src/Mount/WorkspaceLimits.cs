@@ -8,7 +8,7 @@ internal sealed partial class WorkspaceTree
     int ManifestBytes=>log.MetadataSize switch
     {
         0 when log.Generation==0=>WorkspaceManifest.Envelope,
-        >=WorkspaceManifest.Envelope and <=WorkspaceManifest.Limit and var size=>size,
+        >=WorkspaceManifest.Envelope and <=WorkspaceManifest.WideLimit and var size=>size,
         _=>throw Invalid()
     };
 
@@ -43,10 +43,10 @@ internal sealed partial class WorkspaceTree
     // Creation and overwrite can specify a dense allocation before any
     // content is supplied. Test that request before publishing an empty
     // file. Ordinary EOF changes can still create holes beyond this limit.
-    internal static (int Blocks,long Bytes) AllocationCost(ulong allocation)
+    internal static (int Blocks,long Bytes) AllocationCost(ulong allocation,bool wide=false)
     {
         const int page=WorkspaceData.Page;
-        if(allocation>(ulong)WorkspaceData.MaxBlocks*page)
+        if(allocation>(ulong)(wide?WorkspaceData.WideBlocks:WorkspaceData.MaxBlocks)*page)
             throw new WorkspaceRefused(STATUS_FILE_TOO_LARGE);
         int full=(int)(allocation/page),tail=(int)(allocation%page);
         long records=full*WorkspaceData.LogPages(page)+(tail==0?0:WorkspaceData.LogPages(tail));
@@ -56,30 +56,30 @@ internal sealed partial class WorkspaceTree
     // Only the suffix beyond EOF must fit a dense append. Existing holes
     // and inherited source pages consume no additional rows. Rewriting the
     // last partial page costs a whole new record but can reuse its row.
-    internal static (int Blocks,long Bytes) GrowthCost(WorkspaceData data,ulong allocation)
+    internal static (int Blocks,long Bytes) GrowthCost(WorkspaceData data,ulong allocation,bool wide=false)
     {
         const int page=WorkspaceData.Page;
         ulong length=(ulong)data.Length;
         if(allocation<length)throw new ArgumentOutOfRangeException(nameof(allocation));
         if(allocation==length)return (data.BlockCount,0);
         long first=data.Length/page;
-        var (blocks,bytes)=AllocationCost(allocation-(ulong)first*page);
+        var (blocks,bytes)=AllocationCost(allocation-(ulong)first*page,wide);
         int replaced=length%page!=0 && data.PageIndex.ContainsKey(first)?1:0;
         return (data.BlockCount+blocks-replaced,bytes);
     }
 
     internal void CheckGrowth(Node node,ulong allocation)=>
-        CheckDataCost(node,GrowthCost(node.Info.Data!,allocation));
+        CheckDataCost(node,GrowthCost(node.Info.Data!,allocation,Wide));
 
     internal void CheckEmptyAllocation(Node node,ulong allocation)
     {
-        if(allocation!=0)CheckDataCost(node,AllocationCost(allocation));
+        if(allocation!=0)CheckDataCost(node,AllocationCost(allocation,Wide));
     }
 
     void CheckDataCost(Node node,(int Blocks,long Bytes) plan)
     {
         if(Failed || Catalog.Faulted)throw new WorkspaceRefused(STATUS_DEVICE_NOT_CONNECTED);
-        if(plan.Blocks>WorkspaceData.MaxBlocks)throw new WorkspaceRefused(STATUS_FILE_TOO_LARGE);
+        if(plan.Blocks>FilePages)throw new WorkspaceRefused(STATUS_FILE_TOO_LARGE);
         if(!FitsContent(node,WorkspaceManifest.FileSize(plan.Blocks)))throw new WorkspaceRefused(STATUS_DISK_FULL);
         CheckJournalRoom(plan.Bytes);
     }
@@ -113,8 +113,8 @@ internal sealed partial class WorkspaceTree
         ulong replacing=0,int bytes=0,Node? probe=null)
     {
         const int tomb=WorkspaceManifest.NameBytes,parentTouch=WorkspaceManifest.ContentBytes;
-        if(size>WorkspaceManifest.Limit)return false;
-        if(size+(long)deleteChecks.Count*(tomb+parentTouch)<=WorkspaceManifest.Limit)return true;
+        if(size>ManifestLimit)return false;
+        if(size+(long)deleteChecks.Count*(tomb+parentTouch)<=ManifestLimit)return true;
 
         // A successful pending delete cannot report a late quota failure in
         // Cleanup. Account for any order of close and charge a parent once.
@@ -148,7 +148,7 @@ internal sealed partial class WorkspaceTree
                     parents[parent]=needed;
                 }
             }
-            if(size>WorkspaceManifest.Limit)return false;
+            if(size>ManifestLimit)return false;
         }
         return true;
     }

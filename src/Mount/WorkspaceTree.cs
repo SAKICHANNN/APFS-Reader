@@ -45,7 +45,19 @@ internal sealed partial class WorkspaceTree
     internal long Generation=>log.Generation;
     // The final allocation unit must still be available when the manifest
     // is sealed. Count it only for publication, never as writable file data.
-    long CommitRoom=>Math.Max(0,Math.Max(0,available())-Reserve-18*1024*1024);
+    // Reserve two extra MiB above the maximum encoded snapshot for
+    // framing and the seal. Legacy workspaces keep their old headroom.
+    readonly bool requiresWide;
+    bool Wide=>admission is BlankVolumeAdmission{Wide:true};
+    int ManifestLimit=>Wide?WorkspaceManifest.WideLimit:WorkspaceManifest.Limit;
+    int FilePages=>Wide?WorkspaceData.WideBlocks:WorkspaceData.MaxBlocks;
+    long CommitRoom=>requiresWide && !Wide?0:
+        Math.Max(0,Math.Max(0,available())-Reserve-ManifestLimit-(2<<20));
+    internal void CheckWriteProfile()
+    {
+        if(requiresWide && !Wide)
+            throw new InvalidDataException("Use Resume drive with a large local drive and its matching check.");
+    }
     internal long FreeBytes=>Math.Max(0,CommitRoom-4096);
     IWorkspaceAdmission? admission;
     internal (long CapacityBytes,long RemainingBytes)? AdmissionSpace {get;private set;}
@@ -77,6 +89,8 @@ internal sealed partial class WorkspaceTree
 
     void BindCore(IWorkspaceAdmission policy)
     {
+        if(requiresWide && policy is not BlankVolumeAdmission{Wide:true})
+            throw new InvalidDataException("The workspace requires a large local drive.");
         long capacity=policy.CapacityBytes;
         var initial=CurrentManifest();
         long remaining=policy.Check(initial);
@@ -175,7 +189,12 @@ internal sealed partial class WorkspaceTree
             if(e.IsFolder)foreach(var child in e.Children)queue.Enqueue((child,n));
         }
         Root=nodes[1];
-        if(log.Metadata is byte[] bytes)Restore(WorkspaceManifest.Decode(bytes),cancel);
+        if(log.Metadata is byte[] bytes)
+        {
+            requiresWide=WorkspaceManifest.IsWide(bytes);
+            if(requiresWide && catalog.Root.Children.Count!=0)throw Invalid();
+            Restore(WorkspaceManifest.Decode(bytes),cancel);
+        }
         VerifyGraph(cancel);
         Catalog.Verify(true,cancel);
     }

@@ -178,19 +178,22 @@ internal sealed partial record WorkspaceData(long Length,long SourceLimit,Sorted
         return (blocks,bytes);
     }
 
-    internal WorkspaceData Write(WorkspaceLog log,WorkspaceBaseRead? source,long offset,ReadOnlySpan<byte> bytes)
+    internal WorkspaceData Write(WorkspaceLog log,WorkspaceBaseRead? source,long offset,ReadOnlySpan<byte> bytes,
+        bool wide=false)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
         if(bytes.IsEmpty)return this;
         if(offset>long.MaxValue-bytes.Length)throw new ArgumentOutOfRangeException(nameof(offset),"写入超出文件长度范围。");
         long end=offset+bytes.Length;
         long first=offset/Page,last=(end-1)/Page;
-        if(last-first+1>MaxBlocks-pages.Count)
+        int budget=wide?WideBlocks:MaxBlocks;
+        if(pages.Count>budget)throw new IOException("The file requires a larger local drive.");
+        if(last-first+1>budget-pages.Count)
         {
             int count=pages.Count;
             for(long i=first;i<=last;i++)
-                if(!pages.ContainsKey(i) && ++count>MaxBlocks)
-                    throw new IOException($"本地改动超过每个文件 {MaxBlocks} 个数据块的上限。");
+                if(!pages.ContainsKey(i) && ++count>budget)
+                    throw new IOException($"本地改动超过每个文件 {budget} 个数据块的上限。");
         }
 
         var index=pages.ToBuilder();

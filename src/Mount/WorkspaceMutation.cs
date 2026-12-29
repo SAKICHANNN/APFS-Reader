@@ -42,7 +42,7 @@ internal sealed partial class WorkspaceTree
         internal void CheckNewFile(ulong allocation)
         {
             if(allocation==0)return;
-            var plan=AllocationCost(allocation);
+            var plan=AllocationCost(allocation,tree.Wide);
             // The draft already includes this file's empty data header, its
             // directory entry and the parent update. Charge just the rows.
             if(!tree.Fits(size+(long)plan.Blocks*WorkspaceManifest.BlockBytes,paths,data))
@@ -274,7 +274,7 @@ internal sealed partial class WorkspaceTree
         {
             var data=node.Info.Data!;
             var source=Source(node);
-            if(copy==null)data=data.Write(log,source,offset,bytes);
+            if(copy==null)data=data.Write(log,source,offset,bytes,Wide);
             else
             {
                 const int window=1024*1024;
@@ -285,7 +285,7 @@ internal sealed partial class WorkspaceTree
                     // Otherwise two appends could be charged as one by WriteCost.
                     int n=Math.Min(count-pos,window-(int)((offset+pos)%WorkspaceData.Page));
                     copy(pos,scratch,n);
-                    data=data.Write(log,source,offset+pos,scratch.AsSpan(0,n));
+                    data=data.Write(log,source,offset+pos,scratch.AsSpan(0,n),Wide);
                     pos+=n;
                 }
             }

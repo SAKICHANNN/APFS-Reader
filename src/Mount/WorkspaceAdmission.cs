@@ -27,6 +27,7 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
     public long CapacityBytes {get;}
     readonly bool standalone;
     internal bool Standalone=>standalone;
+    internal bool Wide=>standalone && CapacityBytes>(long)WorkspaceData.MaxBlocks*WorkspaceData.Page;
 
     // A local drive exports to a fresh catalog. Windows still forbids
     // duplicate spellings in one parent, regardless of the APFS hash.
@@ -45,6 +46,8 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageBudget);
         CapacityBytes=(long)pageBudget*Page;
+        if(standalone && CapacityBytes>(long)WorkspaceData.WideBlocks*WorkspaceData.Page)
+            throw new ArgumentOutOfRangeException(nameof(pageBudget));
         this.standalone=standalone;
     }
 
