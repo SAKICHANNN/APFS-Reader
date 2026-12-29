@@ -141,12 +141,24 @@ public static class NativeImages
         string? expectedWorkspace=null,CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
         SaveCore(image,workspace,destination,null,expectedWorkspace,null,cancel,progress,sparse,fit:true);
 
+    /// <summary>
+    /// Save a detached local drive into a new fitted sparse image. Keep a
+    /// supplied check mandatory through publication. Passing null explicitly
+    /// requests an inspection copy with no proof that this is the latest
+    /// workspace. Neither route issues a new check or connects a drive.
+    /// </summary>
+    public static ImageResult SaveLocalCopy(string workspace,string destination,string? expectedWorkspace,
+        CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
+        SaveCore(LocalDrives.StarterPath(workspace),workspace,destination,null,expectedWorkspace,null,
+            cancel,progress,sparse:true,fit:true,localPair:true);
+
     static ImageResult SaveCore(string image,string workspace,string destination,int? sizeMiB,
         string? expectedWorkspace,DriveStatus? handoff,CancellationToken cancel,IProgress<ScanProgress>? progress,
-        bool sparse=false,bool fit=false)
+        bool sparse=false,bool fit=false,bool localPair=false)
     {
         cancel.ThrowIfCancellationRequested();
-        if(fit && (handoff is {LocalDrive:false} || sizeMiB!=null) ||
+        if(localPair && (!fit || !sparse || handoff!=null) ||
+            fit && (handoff is {LocalDrive:false} || sizeMiB!=null) ||
             handoff is {LocalDrive:true} && (!fit || !sparse))throw new InvalidOperationException();
         WorkspaceFileGuard.CheckImagePath(image);
         WorkspaceFileGuard.CheckPath(workspace);
@@ -188,6 +200,7 @@ public static class NativeImages
             throw new InvalidDataException("镜像、卷版本或工作区与本次卸载回执不一致，未另存。");
         Report(progress,cancel,"重放已提交的工作区，核对目录和来源格式");
         var tree=new WorkspaceTree(catalog,log,static ()=>0,cancel);
+        if(localPair)LocalDrives.CheckForExport(workspace,session,tree,cancel);
         // The caller's expected log digest binds the full source image and
         // selected volume through WorkspaceIdentity. A fresh export copies
         // only the current namespace and does not reuse any allocation history.

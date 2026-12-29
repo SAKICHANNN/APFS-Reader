@@ -45,10 +45,22 @@ public static partial class LocalDrives
         CancellationToken cancel)
     {
         CheckOpening(request,opening);
+        if(opening==null || tree.CommittedLog.Fingerprint!=opening)
+            throw new InvalidDataException("The workspace check does not match this drive.");
+        CheckPair(request,session,tree,cancel);
+    }
+
+    // A copy can be inspected without claiming continuity. It never
+    // authorizes the worker to serve the workspace or to append to it.
+    internal static void CheckForExport(string workspace,Session session,WorkspaceTree tree,CancellationToken cancel)=>
+        CheckPair(Connection(workspace),session,tree,cancel);
+
+    static void CheckPair(DriveRequest request,Session session,WorkspaceTree tree,CancellationToken cancel)
+    {
         cancel.ThrowIfCancellationRequested();
         var log=tree.CommittedLog;
         var catalog=tree.Catalog;
-        if(!request.LocalDrive || tree.Failed || opening==null || log.Fingerprint!=opening ||
+        if(!request.LocalDrive || tree.Failed ||
             log.RecoveredTailBytes!=0 || session.Failed || session.Device!=null ||
             session.Mount!=null || session.Catalog!=catalog || session.Layout.Count!=1 ||
             session.Active is not {} view || view.Partition.Start!=0 || view.Partition.Length!=starterBytes ||

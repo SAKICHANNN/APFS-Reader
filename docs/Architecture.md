@@ -87,6 +87,24 @@ units per name. The reported free space also accounts for the available
 space on the PC. A journal can grow larger than the logical file data
 as it records successive edits. Export requires additional space.
 
+### Copying a disconnected local drive
+
+`NativeImages.SaveLocalCopy` reads a closed local drive and creates a
+separate, automatically sized sparse APFS image. It checks the exact
+4 MiB starter format, the workspace binding, all committed records and the
+current directory against the local drive limits. A locked workspace, an
+incomplete tail or an unexpected starter stops the export. The publisher
+rereads the new image and checks both sources again before giving it the
+requested name.
+
+Supply the independently saved workspace digest to check that revision.
+A mismatch stops the operation. Passing `null` explicitly requests a
+**copy for inspection**. The copy shows what could be read from this pair.
+An internally consistent older workspace can pass all local checks. This
+mode cannot prove freshness, open an editable drive or issue a replacement
+`.apfscheck`. Keep the input files and compare the copy against a trusted
+backup before relying on it.
+
 ### Fitting a workspace into a standalone image
 
 `NativeImages.SaveFitted` selects the smallest supported image for a
