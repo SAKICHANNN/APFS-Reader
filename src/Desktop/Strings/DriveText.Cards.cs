@@ -41,6 +41,11 @@ public static partial class DriveText
         UiLanguage.English ?
             "Close your files, then choose Disconnect and save." :
             "关闭文件后点「卸载并保存」。";
+    internal static string ItemCount(int count,int limit) => UiLanguage.English ?
+        $"{count:N0} of {limit:N0} items" : $"已用 {count:N0} 项，共 {limit:N0} 项";
+    internal static string ItemLimit => UiLanguage.English ?
+        "File and folder limit reached. Save new items on another drive." :
+        "文件和文件夹数量已达上限。请将新文件存到其他盘。";
     internal static string LocalDriveHint => UiLanguage.English ?
         "Disconnect to keep editing later. Save a copy to share a standalone APFS image." :
         "断开后可继续编辑。想分享独立的 APFS 镜像，请选择另存。";

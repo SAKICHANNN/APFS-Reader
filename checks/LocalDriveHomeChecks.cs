@@ -8,6 +8,40 @@ namespace Apfs.DesktopTests;
 
 internal static partial class Program
 {
+    static async Task LocalItemCards(string language,DriveStatus active)
+    {
+        int limit=LocalDrives.MaxEntries;
+        var atLimit=active with{LocalItemCount=limit};
+        var window=new DriveCenter(list:_=>Task.FromResult<IReadOnlyList<DriveStatus>>([atLimit]),letters:()=>[])
+        {
+            ShowActivated=false,ShowInTaskbar=false,Opacity=0,WindowStartupLocation=WindowStartupLocation.Manual,
+            Width=760,Height=650,Left=-32000,Top=-32000
+        };
+        try
+        {
+            window.ShowHome(true);
+            window.Show();
+            await Until(()=>window.Actions.IsEnabled && window.Cards.Items.Count==1,"local drive inventory");
+            var full=(DriveCard)window.Cards.Items[0];
+            Need(full.Details.Contains(DriveText.ItemCount(limit,limit)) && full.DetailWrap==TextWrapping.Wrap &&
+                full.Warning==DriveText.ItemLimit && full.ShowWarning==Visibility.Visible &&
+                full.Warning.Contains(language=="en"?"limit":"上限") && DriveCard.ReviewHint(atLimit)=="" &&
+                full.ShowSave==Visibility.Visible,"item limit is distinct from a failed read or a blocked export");
+            var current=new DriveCard(active with{LocalItemCount=limit-1},true);
+            Need(current.Warning=="" && current.Details.Contains(DriveText.ItemCount(limit-1,limit)) &&
+                current.ShowSave==Visibility.Visible,"last item is still available");
+            var unknown=new DriveCard(active,true);
+            Need(unknown.DetailWrap==TextWrapping.NoWrap && !unknown.Details.Contains(limit.ToString("N0")) &&
+                unknown.Warning=="","legacy drive has no invented count");
+            var blocked=new DriveCard(atLimit with{Errors=1,Warning="Volume warning"});
+            Need(blocked.Warning.Contains(DriveText.ItemLimit) && blocked.Warning.Contains(DriveText.OperationsFailed) &&
+                blocked.Warning.Contains("Volume warning"),"limit preserves existing warnings");
+            window.Cards.BringIntoView();
+            await CenterSnap(window,"local-"+language+"-items");
+        }
+        finally{window.Close();}
+    }
+
     static async Task LocalDriveHome(string path,DriveStatus end)
     {
         var active=end with{WorkspaceGeneration=0,WorkspaceBytes=4096,WorkspaceSha256=null};

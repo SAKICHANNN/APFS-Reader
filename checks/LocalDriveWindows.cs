@@ -59,6 +59,7 @@ internal static partial class Program
         foreach(var lang in new[]{"en","zh"})
         {
             UiLanguage.Start(["--lang",lang],CultureInfo.CurrentUICulture);
+            await LocalItemCards(lang,end with{WorkspaceSha256=null});
             int paths=0;
             var create=new LocalDriveDialog(false,_=>null,preview:path=>
             {

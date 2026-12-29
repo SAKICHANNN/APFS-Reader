@@ -186,7 +186,10 @@ Create a drive on your PC
 3. Confirm and open the drive. The app chooses a free letter. Edit files
    in Windows as usual. The 16 GB limit in Windows includes file and
    folder overhead. Earlier edits take additional space on your PC.
+   Home shows the number of files and folders next to free space.
    A local drive supports up to 32,768 files and folders combined.
+   The top folder of the drive does not count. Older background sessions
+   may show free space alone.
    Long filenames also use space. At the item limit you can still edit
    existing files if space is available. Move or remove an item before
    adding another. Keep a separate copy of anything you need.

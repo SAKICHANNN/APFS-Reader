@@ -235,7 +235,8 @@ public static partial class DriveController
                 else if(command.Kind!="query")throw new InvalidDataException("不支持此盘符管理操作。");
                 using var responseTime=new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 var answer=save!=null?SaveAnswer(previous,status,save):
-                    new Message(detaching?"detached":"state",status.SessionId,Status:status);
+                    new Message(detaching?"detached":"state",status.SessionId,Status:status,
+                        Text:query?LocalDrives.Inventory(status):null);
                 await Send(control,answer,responseTime.Token).ConfigureAwait(false);
                 await AwaitAck(control,status.SessionId).ConfigureAwait(false);
                 if(detaching)return 0;

@@ -315,7 +315,7 @@
                           </Border>
                           <TextBlock Style="{DynamicResource DriveH2}" Text="{Binding Volume}" ToolTip="{Binding Volume}"/>
                         </DockPanel>
-                        <TextBlock Text="{Binding Details}" Style="{DynamicResource DriveNote}" TextWrapping="NoWrap"
+                        <TextBlock Text="{Binding Details}" Style="{DynamicResource DriveNote}" TextWrapping="{Binding DetailWrap}"
                                    TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}" Margin="0,3,0,0"/>
                       </StackPanel>
                     </DockPanel>

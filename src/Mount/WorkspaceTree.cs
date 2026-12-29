@@ -46,6 +46,7 @@ internal sealed partial class WorkspaceTree
     internal long FreeBytes=>Math.Max(0,CommitRoom-4096);
     IWorkspaceAdmission? admission;
     internal (long CapacityBytes,long RemainingBytes)? AdmissionSpace {get;private set;}
+    internal int? LocalItems=>admission is BlankVolumeAdmission{Standalone:true}?names.Count:null;
     internal long StoredBytes=>log.FileBytes;
     internal bool Failed {get=>field || log.Faulted;private set;}
     static ulong Time(DateTime? t)=>t.HasValue && t.Value.Year>=1601?(ulong)t.Value.ToFileTimeUtc():0;

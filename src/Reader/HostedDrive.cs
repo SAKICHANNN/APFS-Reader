@@ -64,8 +64,7 @@ internal sealed class HostedDrive
             DriveStatus? status=null;
             workspace.ReadState(()=>
             {
-                var now=initial!.SampleWorkspace(workspace.Counters,log!,
-                    initial.LocalDrive?LocalDrives.Remaining(workspace.Tree):workspace.Tree.ReportedFreeBytes);
+                var now=LocalDrives.Sample(initial!,workspace.Counters,log!,workspace.Tree);
                 status=native==null?now:NativeVolumes.Describe(now,native,workspace.Tree,false);
             },query);
             return status!;

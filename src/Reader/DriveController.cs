@@ -267,7 +267,7 @@ public static partial class DriveController
                 await peer.WaitForExitAsync(token).ConfigureAwait(false);
                 if(peer.ExitCode!=0)throw new IOException("后台进程未正常退出。请先核对盘符和设备状态。");
             }
-            return status;
+            return expected==null?LocalDrives.ReadInventory(status,answer.Text):status;
         }
         catch(OperationCanceledException) when(!cancel.IsCancellationRequested || expected!=null)
         {

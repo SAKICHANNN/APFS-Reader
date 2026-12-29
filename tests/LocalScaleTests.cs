@@ -60,7 +60,7 @@ internal static partial class Suite
         var tree=Open();
         long generation=log.Generation,length=log.FileBytes;
         string? fingerprint=log.Fingerprint;
-        Require(tree.Root.Children!.Count==limit && LocalDrives.Remaining(tree)==LocalDrives.CapacityBytes-limit*4096L,
+        Require(tree.LocalItems==limit && tree.Root.Children!.Count==limit && LocalDrives.Remaining(tree)==LocalDrives.CapacityBytes-limit*4096L,
             "charge every name once");
         var fs=new WorkspaceFileSystem(tree,44,new MountCounters(),message=>throw new Exception(message));
         Require(fs.Create(@"\overflow",0,3,0,[],0,out _,out _,out _,out _)==STATUS_DISK_FULL &&
@@ -70,6 +70,7 @@ internal static partial class Suite
         var edit=Stopwatch.StartNew();
         tree.Delete(tree.Find("\\"+Name(37))!);
         lengths.Add(log.FileBytes);
+        Require(tree.LocalItems==limit-1,"one entry available after unlink");
         var replacement=tree.Create(@"\replacement.raw",false,0);
         lengths.Add(log.FileBytes);
         tree.Write(replacement,0,[7,2,9,11,16,5,4]);
@@ -79,7 +80,7 @@ internal static partial class Suite
         edit.Stop();
         Console.WriteLine("RECORDS  "+string.Join(" ",lengths));
         Require(tree.Generation==generation+4 && !tree.Failed && log.Fingerprint!=fingerprint &&
-            tree.Root.Children.Count==limit,"replace and rename at the limit");
+            tree.Root.Children?.Count==limit,"replace and rename at the limit");
         log.VerifyCommitted(default);
         DirectoryLogChecks(dir,handle,stream,log,identity,lengths);
         var replay=Open();
@@ -109,6 +110,7 @@ internal static partial class Suite
         longLog.Commit(wide);
         var longTree=new WorkspaceTree(source,longLog,()=>32L<<30);
         LocalDrives.Bind(request,session,longTree,longLog.Fingerprint,default);
+        Require(longTree.LocalItems==limit && replay.LocalItems==limit,"counts across replay and wide names");
         long left=LocalDrives.Remaining(longTree);
         long upper=(WorkspaceManifest.Limit-wide.Length)/WorkspaceManifest.BlockBytes*(long)WorkspaceData.Page;
         var full=new WorkspaceFileSystem(longTree,45,new MountCounters(),message=>throw new Exception(message));

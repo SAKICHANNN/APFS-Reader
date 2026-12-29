@@ -91,7 +91,27 @@ internal static partial class Suite
                     log.Fingerprint==digest,"exact layout estimate without changing the journal");
                 return size;
             }
+            DriveStatus Inventory(int items)
+            {
+                var sampled=LocalDrives.Sample(status,new MountCounters(),log,tree);
+                var reply=Wire(new("state",sampled.SessionId,Status:sampled,Text:LocalDrives.Inventory(sampled)));
+                var received=LocalDrives.ReadInventory(reply.Status!,reply.Text);
+                Require(sampled.LocalItemCount==items && received==sampled && reply.Status!.LocalItemCount==null &&
+                    LocalDrives.ReadInventory(received,null).LocalItemCount==null && received.WorkspaceGeneration==log.Generation &&
+                    received.WorkspaceFreeBytes==LocalDrives.Remaining(tree),"inventory round trip without a new status field");
+                Require(DriveController.SameConnection(received,status) &&
+                    sampled.SampleWorkspace(new MountCounters(),log,0,true).LocalItemCount==null,
+                    "count is neither identity nor receipt");
+                return received;
+            }
             Space(cap);
+            var empty=Inventory(0);
+            Require(LocalDrives.Inventory(empty with{LocalDrive=false})==null &&
+                LocalDrives.ReadInventory(status with{LocalDrive=false},"local-items-v1/0").LocalItemCount==null,
+                "no local counts for other drives");
+            foreach(var invalid in new[]{"","1","local-items-v1/1","local-items-v1/01","local-items-v1/-1",
+                "local-items-v1/ 0","local-items-v1/0\0","local-items-v1/32769","local-items-v1/999999","local-items-v2/0"})
+                Reject<InvalidDataException>(()=>LocalDrives.ReadInventory(empty,invalid),"unavailable or invalid count");
             Require(Estimate(4L<<20).Prefix==4L<<20,"empty drive estimate");
             Reject<OperationCanceledException>(()=>FreshWorkspace.MeasureLocal(tree,0,4096,new(true)),"canceled estimate");
             var live=new WorkspaceFileSystem(tree,43,new MountCounters(),error=>throw new Exception(error),publish:_=>{});
@@ -104,6 +124,10 @@ internal static partial class Suite
             room=32L<<30;
             var node=tree.Create(@"\Movie.bin",false,0);
             Space(cap-4096);
+            var withFile=Inventory(1);
+            Require(LocalDrives.ReadInventory(withFile,"local-items-v1/32768").LocalItemCount==LocalDrives.MaxEntries,
+                "item cap included");
+            Reject<InvalidDataException>(()=>LocalDrives.ReadInventory(withFile,"local-items-v1/32769"),"over item cap");
             Reject<IOException>(()=>FreshWorkspace.MeasureLocal(tree,0,4096,default),"stale empty estimate");
             Reject<IOException>(()=>FreshWorkspace.MeasureLocal(tree,tree.Generation,4096,default),"wrong journal size");
             long before=tree.StoredBytes;
