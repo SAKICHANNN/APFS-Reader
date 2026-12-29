@@ -203,6 +203,7 @@ def main():
         test("map-budget")
         test("access-transition")
         test("volume-choice")
+        check("offline-start","--offline-start")
         if args.profile=="build":
             test("sample")
         else:

@@ -22,7 +22,8 @@ public partial class MainWindow:Window
     Target? selectedDevice;
     IReadOnlyList<Target> devices=[];
     IReadOnlyList<SkippedPartition> exclusions=[];
-    bool inventoryFailed;
+    bool inventoryFailed,inventoryDeferred;
+    internal Func<CancellationToken,DiscoveryReport> InspectDevices {get;init;}=Discovery.Inspect;
     bool refreshing,closing,closed,initialized,requireChoice;
     readonly CancellationTokenSource lifetime=new();
     readonly DispatcherTimer autoHide=new(){Interval=TimeSpan.FromSeconds(3.2)};
@@ -55,32 +56,19 @@ public partial class MainWindow:Window
         Height=Math.Max(MinHeight,Math.Min(786,work.Height-60));
         initialized=true;
     }
-    internal void OpenOfflineHome()
-    {
-        ShowDevices([]);
-        HomeSubtitle.Text="尚未检测设备。需要连接原盘时，请点击「重新检测」。";
-        EmptyDevices.Text="尚未检测设备";
-        DeviceBadge.Text="离线启动";
-        DeviceName.Text="设备清单尚未加载";
-        DeviceSpecs.Text="需要查看 APFS 设备时，请点击「重新检测」。";
-    }
+    internal void OpenOfflineHome()=>ShowDevices([],deferred:true);
 
     internal async Task InitializeAsync(string[] args)
     {
-        if(args is ["--index",_] || (args.Length==1 && IsIndex(args[0])))
-        {
-            OpenOfflineHome();
-            await OpenIndexAsync(args[^1]);
-            return;
-        }
-        ObserveDevices();
-        var detection=RefreshAsync();
-        if(args.Length==1 && args[0]=="--demo")await OpenImageAsync(DemoPath);
-        else if(args.Length==2 && args[0]=="--image")await OpenImageAsync(args[1]);
+        // Opening a file, the demo or a catalog never implies device access.
+        // Only an explicit refresh starts discovery and listens for hotplug.
+        OpenOfflineHome();
+        if(args is ["--index",_] || (args.Length==1 && IsIndex(args[0])))await OpenIndexAsync(args[^1]);
+        else if(args is ["--demo"])await OpenImageAsync(DemoPath);
+        else if(args is ["--image",var path])await OpenImageAsync(path);
         else if(args.Length>1 && IsSegmentSet(args))await OpenSegmentsAsync(args);
         else if(args.Length==1 && !args[0].StartsWith("--",StringComparison.Ordinal))await OpenImageAsync(args[0]);
         else if(args.Length!=0)Toast("请输入镜像或离线目录路径。分段 DMG 请一次传入全部文件。");
-        await detection;
     }
     void Toast(string message)
     {
@@ -98,7 +86,7 @@ public partial class MainWindow:Window
         if(showProgress)HomeSubtitle.Text="正在检测本机 APFS 分区…";
         try
         {
-            var found=await Task.Run(()=>Discovery.Inspect(lifetime.Token),lifetime.Token);
+            var found=await Task.Run(()=>InspectDevices(lifetime.Token),lifetime.Token);
             if(!closed && epoch==deviceEpoch)ShowDevices(found.Targets,skipped:found.Skipped);
             return !closed && epoch==deviceEpoch;
         }
@@ -114,8 +102,10 @@ public partial class MainWindow:Window
         }
         return false;
     }
-    internal void ShowDevices(IReadOnlyList<Target> found,string? error=null,IReadOnlyList<SkippedPartition>? skipped=null)
+    internal void ShowDevices(IReadOnlyList<Target> found,string? error=null,IReadOnlyList<SkippedPartition>? skipped=null,
+        bool deferred=false)
     {
+        inventoryDeferred=deferred;
         redetectRequired=false;
         inventoryFailed=error!=null;
         if(inventoryFailed)found=[];
@@ -136,7 +126,7 @@ public partial class MainWindow:Window
         var focused=Devices.Children.OfType<Button>().FirstOrDefault(b=>b.IsKeyboardFocused)?.DataContext as Target;
         Devices.Children.Clear();
         EmptyDevices.Visibility=VisibleIf(found.Count==0);
-        EmptyDevices.Text=inventoryFailed?"设备清单不可用":exclusions.Count>0?"没有可选的 APFS 分区":"没有检测到 APFS 分区";
+        EmptyDevices.Text=inventoryDeferred?"尚未检测设备":inventoryFailed?"设备清单不可用":exclusions.Count>0?"没有可选的 APFS 分区":"没有检测到 APFS 分区";
         foreach(var t in found)
         {
             var text=new StackPanel();
@@ -164,7 +154,8 @@ public partial class MainWindow:Window
             };
             Devices.Children.Add(b);
         }
-        HomeSubtitle.Text=error!=null?"无法读取 Windows 设备清单。镜像功能仍可使用。":
+        HomeSubtitle.Text=inventoryDeferred?"尚未检测设备。需要连接原盘时，请点击「重新检测」。":
+            error!=null?"无法读取 Windows 设备清单。镜像功能仍可使用。":
             exclusions.Count>0?$"可选 {found.Count} 个分区，另有 {exclusions.Count} 个暂未开放。":
             found.Count==0?"连接外置磁盘，或从本机打开镜像。":$"已检测到 {found.Count} 个 APFS 分区。选择来源后，以只读方式浏览文件。";
         HomeFoot.Text=error??"可将镜像、稀疏包或离线目录拖入窗口。打开和挂载都不会更改源盘。";
@@ -224,9 +215,11 @@ public partial class MainWindow:Window
         DeviceName.TextWrapping=excluded?TextWrapping.Wrap:TextWrapping.NoWrap;
         if(excluded){DeviceName.Text="检测到的 APFS 分区暂不可打开";DeviceBadge.Text="无法选择";}
         if(inventoryFailed){DeviceName.Text="设备清单不可用";DeviceBadge.Text="检测未完成";}
+        if(inventoryDeferred){DeviceName.Text="设备清单尚未加载";DeviceBadge.Text="离线启动";}
         if(redetectRequired){DeviceName.Text="请重新检测磁盘";DeviceBadge.Text="待重新检测";}
         DeviceName.ToolTip=DeviceName.Text;
-        DeviceSpecs.Text=choose?"从左侧选择分区，核对分区容量和标识前八位。":
+        DeviceSpecs.Text=inventoryDeferred?"需要查看 APFS 设备时，请点击「重新检测」。":
+            choose?"从左侧选择分区，核对分区容量和标识前八位。":
             excluded?"点击上方「未开放」查看各分区的原因。":
             inventoryFailed?"请稍后重新检测。详细信息见本页下方。":
             disk==null?"接入磁盘后，点击「重新检测」。":

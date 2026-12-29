@@ -4,17 +4,28 @@ APFS Reader for Windows
 Start with the built-in demo
 ----------------------------
 
-You can learn the controls without connecting a disk. Start APFSReader.exe.
-Choose the built-in demo (内置示例卷) and open it read-only (只读打开).
-Open a folder or select a file to see its details. F1 opens help.
+To try the app without a drive letter, start APFSReader.exe and choose
+Browse and verify (浏览与核对). Select the built-in demo (内置示例卷).
+Open a folder or select a file to see its details. F1 opens help here.
+You can also run the following command from the application folder.
 
-To see files in File Explorer, choose a free drive letter and select the
-read-only mount action (只读挂载). Wait for the drive to be ready. Press
-Ctrl+Enter on a selected item to reveal it in Explorer. Close files and
-unmount the demo (卸载) when finished.
+    .\APFSReader.exe --demo
+
+This starts the browser directly without scanning for devices. Use Refresh
+(重新检测) when you want to check for connected disks. A local image opened
+from the command line also starts without a device scan.
+
+To try File Explorer, open APFSReader.exe without arguments. Try demo
+(试用示例) on the home screen assigns a free drive letter and opens Explorer.
+The demo is read-only. Close files and unmount the demo (卸载) when finished.
+Closing the manager alone leaves the drive running in the background.
 
 Read a Mac disk
 ---------------
+
+Start on the home screen. Choose Find disks (查找硬盘) to see attached
+Mac disks. You can also inspect a source without assigning a drive letter
+from Browse and verify (浏览与核对) by selecting Refresh (重新检测).
 
 1. If Windows offers to initialize or format the disk, cancel. Do not run
    repair tools or allow a second driver to modify the source while reading.
@@ -27,7 +38,7 @@ Read a Mac disk
 5. For a normal copy, use Explorer and choose a separate destination.
    For an important copy, use the verified copy option below.
 
-For an image, use Ctrl+O. Select every part of a segmented DMG together.
+In Browse and verify, use Ctrl+O for an image. Select every part of a segmented DMG together.
 Use Ctrl+Shift+O to choose a .sparsebundle folder. A bundle has a separate
 stored-component digest (bundle-components-v1). Its logical sector digest
 can differ because missing bands are represented as zeroes. Keep all parts.

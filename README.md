@@ -43,11 +43,13 @@ $cli = ".\src\Cli\bin\Release\net10.0-windows\apfs.exe"
 & $cli stat --demo --json
 ```
 
-4. For the desktop app, run the command below. Choose the built-in demo and open it read-only. Press **F1** for help. Mounting is optional.
+4. Start the desktop demo without scanning devices or assigning a drive letter. Press **F1** for help.
 
 ```powershell
-.\src\Desktop\bin\Release\net10.0-windows\APFSReader.exe
+.\src\Desktop\bin\Release\net10.0-windows\APFSReader.exe --demo
 ```
+
+To use a drive letter, start the same app without `--demo`. The home screen's **Try demo** (试用示例) opens a read-only drive in Explorer. Close your files and unmount it in APFS Reader when finished. Closing the manager window alone leaves the drive available.
 
 ## What can I open?
 

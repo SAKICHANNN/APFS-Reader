@@ -9,6 +9,7 @@ public partial class MainWindow
     // Windows has coalesced the disk, partition, and volume announcements.
     readonly DispatcherTimer deviceDelay=new(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(1100)};
     HwndSource? announcements;
+    internal bool WatchingDevices=>announcements!=null;
     void ObserveDevices()
     {
         if(announcements!=null || closed)return;
