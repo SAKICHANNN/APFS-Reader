@@ -22,6 +22,7 @@ internal sealed class HostedDrive
     DriveStatus? initial;
     bool closed,drained;
     internal bool PhysicalOpenStarted {get;private set;}
+    internal string? OpeningImageDigest {get;private set;}
     internal Task<HelperExitStatus>? StartupHelperExit=>session?.HelperExit;
 
     internal Task Stopping=>workspace?.Stopping??drives!.Current.StopRequested;
@@ -61,8 +62,10 @@ internal sealed class HostedDrive
     }
 
     internal async Task Prepare(DriveRequest request,char letter,Target? liveDevice,
-        Func<string,Task> report,CancellationToken cancel,Func<VolumeOffer,Task<int>>? pick=null)
+        Func<string,Task> report,CancellationToken cancel,Func<VolumeOffer,Task<int>>? pick=null,
+        string? imageCheck=null)
     {
+        if(imageCheck!=null)imageCheck=ImageWorkspaceOpen.Normalize(request,imageCheck);
         await report(liveDevice==null?"正在打开只读来源…":"请在 Windows 提示时确认只读访问设备。").ConfigureAwait(false);
         if((request.Device!=null)!=(liveDevice!=null) || liveDevice!=null &&
             !DeviceJournal.Matches(request.Device!,liveDevice))
@@ -83,17 +86,23 @@ internal sealed class HostedDrive
         var opened=liveDevice!=null?await Session.PhysicalAsync(liveDevice,cancel).ConfigureAwait(false):
             request.Demo?Session.Demo(cancel):request.Images.Length>1?Session.SegmentedImage(request.Images,cancel):
                 Session.Image(request.Images.Single(),cancel);
-        await PrepareOpened(request,letter,opened,()=>Discovery.Inspect(),report,cancel,pick).ConfigureAwait(false);
+        await PrepareOpened(request,letter,opened,()=>Discovery.Inspect(),report,cancel,pick,imageCheck).ConfigureAwait(false);
     }
 
     // Ownership is transferred before the first cancellable step. The production
     // worker always supplies its own discovery function, never one from the client.
     internal async Task PrepareOpened(DriveRequest request,char letter,Session opened,Func<DiscoveryReport> inventory,
-        Func<string,Task> report,CancellationToken cancel,Func<VolumeOffer,Task<int>>? pick=null)
+        Func<string,Task> report,CancellationToken cancel,Func<VolumeOffer,Task<int>>? pick=null,
+        string? imageCheck=null)
     {
         if(closed || session!=null)throw new InvalidOperationException("后台会话已使用。");
         session=opened;
         request=request.Validate(true);
+        if(imageCheck!=null)
+        {
+            if(pick!=null)throw new ArgumentException("Unexpected read-only volume selection.");
+            imageCheck=ImageWorkspaceOpen.Normalize(request,imageCheck);
+        }
         var liveDevice=opened.Device;
         if((request.Device!=null)!=(liveDevice!=null) || liveDevice!=null &&
             !DeviceJournal.Matches(request.Device!,liveDevice) || request.Letter is {} requested && requested!=letter)
@@ -220,8 +229,10 @@ internal sealed class HostedDrive
                 warning=$"有 {Display.Size(log.RecoveredTailBytes)} 未完成记录。已打开上次完整提交。\n"+warning;
             if(deviceJournal==null)
             {
-                await report("正在读取完整工作区日志，建立卸载时用于比对的 SHA-256 指纹…").ConfigureAwait(false);
-                log.StartFingerprint(cancel);
+                await report(imageCheck==null?"正在读取完整工作区日志，建立卸载时用于比对的 SHA-256 指纹…":
+                    MountRuntime.EnglishLabels?"Checking your edits against the last saved version…":
+                    "正在核对工作区是否与上次保存的版本一致…").ConfigureAwait(false);
+                OpeningImageDigest=ImageWorkspaceOpen.Observe(log,imageCheck,cancel);
             }
             if(request.NativeTarget is {} path)
             {

@@ -18,6 +18,12 @@ public static partial class DriveController
     public static Task<DriveStatus> StartAsync(DriveRequest request,CancellationToken cancel=default,
         IProgress<string>? progress=null)=>StartCoreAsync(request,null,cancel,progress);
 
+    /// <summary>Reopen an existing image workspace only if every journal byte
+    /// matches the digest retained from a previous clean disconnect.</summary>
+    public static Task<DriveStatus> ReopenImageWorkspaceAsync(DriveRequest request,string expectedSha256,
+        CancellationToken cancel=default,IProgress<string>? progress=null)=>
+        StartCoreAsync(request,null,cancel,progress,expectedSha256??throw new ArgumentNullException(nameof(expectedSha256)));
+
     /// <summary>Read-only current contents. The callback also receives single-volume lists.
     /// The callback selects a zero-based row or returns null to decline.</summary>
     public static Task<DriveStatus> OpenReadOnlyAsync(DriveRequest request,ChooseReadOnlyVolume choose,
@@ -25,10 +31,11 @@ public static partial class DriveController
         StartCoreAsync(request,choose??throw new ArgumentNullException(nameof(choose)),cancel,progress);
 
     static async Task<DriveStatus> StartCoreAsync(DriveRequest request,ChooseReadOnlyVolume? choose,
-        CancellationToken cancel,IProgress<string>? progress)
+        CancellationToken cancel,IProgress<string>? progress,string? imageCheck=null)
     {
         cancel.ThrowIfCancellationRequested();
         request=request.Validate(false);
+        if(imageCheck!=null)imageCheck=ImageWorkspaceOpen.Normalize(request,imageCheck);
         if(choose!=null)VolumeOffer.CheckRequest(request);
         if(request.Letter is char c && !DriveLetters.Free(c))throw new IOException("盘符已被占用。");
         if(MountRuntime.Version==null)throw new NotSupportedException("请先安装 WinFsp x64 和 .NET 配套组件。");
@@ -58,7 +65,7 @@ public static partial class DriveController
             using var lifetime=CancellationTokenSource.CreateLinkedTokenSource(cancel);
             var token=lifetime.Token;
             lifetime.CancelAfter(TimeSpan.FromHours(1));
-            await Send(pipe,new(choose==null?"start":"open-current",nonce,Request:request),token).ConfigureAwait(false);
+            await Send(pipe,ImageWorkspaceOpen.Begin(nonce,request,choose!=null,imageCheck),token).ConfigureAwait(false);
             ReadOnlyVolume? selected=null;
             bool proven=request.Device==null;
             while(true)
@@ -93,7 +100,8 @@ public static partial class DriveController
                     proven=true;
                     continue;
                 }
-                if(message is not {Kind:"prepared",Status:{} status} || !proven || status.HostPid!=child.Id ||
+                if(!ImageWorkspaceOpen.Confirmed(message,imageCheck) || message.Status is not {} status ||
+                    !proven || status.HostPid!=child.Id ||
                     choose!=null && (selected==null || !selected.Matches(status) ||
                         status.SourceKind!=(request.Device==null?"image":"device")) ||
                     status.SessionId==Guid.Empty || request.Letter.HasValue && request.Letter!=status.Letter ||

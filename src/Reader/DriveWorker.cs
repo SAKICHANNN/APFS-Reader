@@ -49,10 +49,7 @@ public static partial class DriveController
                 try
                 {
                     var hello=await Receive(pipe,deadline.Token).ConfigureAwait(false);
-                    if(hello.Kind is not ("start" or "open-current") || hello.Id!=nonce || hello.Request==null ||
-                        hello.Offer!=null || hello.Selected!=null || hello.Key!=null || hello.Status!=null || hello.Text!=null)
-                        throw new InvalidDataException("后台启动请求无效。");
-                    var request=hello.Request.Validate(true);
+                    var request=ImageWorkspaceOpen.Parse(hello,nonce,out var imageCheck);
                     bool selecting=hello.Kind=="open-current";
                     if(selecting)VolumeOffer.CheckRequest(request);
                     if(request.NativeTarget!=null)OrdinaryPeer(manager);
@@ -77,12 +74,13 @@ public static partial class DriveController
                             pending=WatchCommit(pipe,preparation,listening.Token);
                             return index;
                         }
-                        await volume.Prepare(request,letter,device,Progress,preparation.Token,selecting?Pick:null)
+                        await volume.Prepare(request,letter,device,Progress,preparation.Token,selecting?Pick:null,imageCheck)
                             .ConfigureAwait(false);
                         var state=volume.Current();
                         control=Listen(Control(letter));
                         preparation.CancelAfter(TimeSpan.FromSeconds(state.DeviceWorkspace==null?15:185));
-                        await Send(pipe,new("prepared",state.SessionId,Status:state),preparation.Token).ConfigureAwait(false);
+                        await Send(pipe,new("prepared",state.SessionId,Status:state,Text:volume.OpeningImageDigest),
+                            preparation.Token).ConfigureAwait(false);
                         var decision=await pending.ConfigureAwait(false);
                         if(decision.Kind!="commit" || decision.Id!=state.SessionId ||
                             decision.Offer!=null || decision.Selected!=null)

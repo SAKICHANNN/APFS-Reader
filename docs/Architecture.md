@@ -103,6 +103,23 @@ write to a new file can skip all-zero windows. A nonzero write beyond
 the planned region stops publication. The live detach workflow retains its
 full-size preflight.
 
+### Checking a workspace before reconnecting
+
+`DriveController.ReopenImageWorkspaceAsync` takes the full workspace
+SHA-256 saved at a previous clean disconnect. The image host checks the
+same exclusive file handle it will use for editing. It checks the source
+identity, replays the directory, refuses any incomplete tail and compares
+the full journal digest before requesting a drive letter from WinFsp.
+The ordinary startup scan supplies this digest. The host keeps updating
+the running hash as it records new edits.
+
+The checked request has a distinct startup message. A host that cannot
+handle it must refuse the request. The manager requires a matching reply
+before confirming activation. This opening digest is never a receipt for
+later edits. Without an independently retained value, a clean but older
+journal can be internally consistent. Keep the latest trusted record away
+from the workspace.
+
 ### What a successful edit commits
 
 A local write appends file data and a complete manifest or a delta against
