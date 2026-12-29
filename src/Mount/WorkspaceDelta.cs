@@ -3,13 +3,18 @@ using System.Buffers.Binary;
 
 namespace Apfs.Mount;
 
-// A delta references a full checkpoint directly. Group 256-byte segments
+// A delta references a full checkpoint directly. Group equal-size segments
 // into runs of literals or copies. A copy can align with the start or end
 // of the checkpoint, or with a matching record under the directory seal.
 internal static class WorkspaceDelta
 {
     internal const int MaxBytes=1<<20,MaxRun=64;
-    const int Unit=256,Header=3;
+    const int Header=3;
+    // A run has a 16-bit segment count minus one. Choose from both
+    // lengths so a transition across the boundary is unambiguous even
+    // when the new image is smaller. Absolute offsets remain in bytes.
+    static int Segment(int source,int target)=>
+        Math.Max(source,target)<=WorkspaceManifest.Limit?256:512;
     const byte Literal=0,Same=1,Shifted=2,Aligned=3;
 
     readonly record struct Run(byte Kind,int Offset=0);
@@ -26,10 +31,10 @@ internal static class WorkspaceDelta
         return directory || !aligned?patch:Encode(source,target,budget);
     }
 
-    static Run Match(ReadOnlySpan<byte> source,ReadOnlySpan<byte> target,int at,
+    static Run Match(ReadOnlySpan<byte> source,ReadOnlySpan<byte> target,int at,int unit,
         bool directory,bool alignedCopy,ref WorkspaceAlignment rows)
     {
-        int n=Math.Min(Unit,target.Length-at);
+        int n=Math.Min(unit,target.Length-at);
         var part=target.Slice(at,n);
         if(at<=source.Length-n && part.SequenceEqual(source.Slice(at,n)))return new(Same);
         int shifted=at+source.Length-target.Length;
@@ -55,26 +60,27 @@ internal static class WorkspaceDelta
     {
         saved=0;
         aligned=false;
-        if(source.Length is <1 or >16*1024*1024 || target.Length is <1 or >16*1024*1024 || budget<Header)return null;
+        if(source.Length is <1 or >WorkspaceManifest.WideLimit || target.Length is <1 or >WorkspaceManifest.WideLimit || budget<Header)return null;
+        int unit=Segment(source.Length,target.Length);
         budget=Math.Min(budget,MaxBytes);
         var rows=directory?new WorkspaceAlignment(source,target):default;
         var output=new ArrayBufferWriter<byte>();
         for(int start=0;start<target.Length;)
         {
-            var run=Match(source,target,start,directory,aligned,ref rows);
+            var run=Match(source,target,start,unit,directory,aligned,ref rows);
             byte kind=run.Kind;
             int end;
             if(kind==Same)
             {
                 // Same-position copies always win. Compare contiguous bytes
                 // once, rounding down before a mismatched segment. Only the
-                // very last segment may have fewer than Unit bytes.
-                end=Math.Min(target.Length,start+Unit);
+                // very last segment can be shorter than one full unit.
+                end=Math.Min(target.Length,start+unit);
                 if(end<target.Length)
                 {
                     int equal=source[end..].CommonPrefixLength(target[end..]);
                     end+=equal;
-                    if(end!=target.Length)end-=equal%Unit;
+                    if(end!=target.Length)end-=equal%unit;
                 }
             }
             else
@@ -83,17 +89,17 @@ internal static class WorkspaceDelta
                 end=start;
                 do
                 {
-                    end=Math.Min(target.Length,end+Unit);
+                    end=Math.Min(target.Length,end+unit);
                     if(kind==Literal && end-start>budget-output.WrittenCount-Header)return null;
                 }
-                while(end<target.Length && Match(source,target,end,directory,aligned,ref rows)==run);
+                while(end<target.Length && Match(source,target,end,unit,directory,aligned,ref rows)==run);
             }
             int size=Header+(kind==Literal?end-start:kind==Aligned?4:0);
             if(size>budget-output.WrittenCount)return null;
             var record=output.GetSpan(size);
             record[0]=kind;
-            // 0..65535 表示 1..65536 段，最后一段允许不足 Unit 字节。
-            BinaryPrimitives.WriteUInt16LittleEndian(record[1..],checked((ushort)((end-start-1)/Unit)));
+            // Store the segment count minus one, including a partial tail.
+            BinaryPrimitives.WriteUInt16LittleEndian(record[1..],checked((ushort)((end-start-1)/unit)));
             if(kind==Literal)target[start..end].CopyTo(record[Header..]);
             if(kind==Aligned)
             {
@@ -111,9 +117,10 @@ internal static class WorkspaceDelta
 
     internal static byte[] Decode(ReadOnlySpan<byte> source,ReadOnlySpan<byte> patch,int length,bool directory=false)
     {
-        if(source.Length is <1 or >16*1024*1024 || length is <1 or >16*1024*1024 ||
+        if(source.Length is <1 or >WorkspaceManifest.WideLimit || length is <1 or >WorkspaceManifest.WideLimit ||
             patch.Length is <Header or >MaxBytes)throw Invalid();
         bool aligned=false;
+        int unit=Segment(source.Length,length);
         int previousOffset=0;
         var target=new byte[length];
         int at=0,previous=-1;
@@ -122,9 +129,9 @@ internal static class WorkspaceDelta
             if(patch.Length<Header)throw Invalid();
             int kind=patch[0],units=BinaryPrimitives.ReadUInt16LittleEndian(patch[1..])+1;
             if(kind>(directory?Aligned:Shifted) || kind==previous && kind!=Aligned ||
-                units>(length-at+Unit-1)/Unit)throw Invalid();
+                units>(length-at+unit-1)/unit)throw Invalid();
             patch=patch[Header..];
-            int n=Math.Min(units*Unit,length-at);
+            int n=Math.Min(units*unit,length-at);
             var output=target.AsSpan(at,n);
             if(kind==Literal)
             {

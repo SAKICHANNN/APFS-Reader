@@ -413,6 +413,7 @@ if(args.Length==1 && args[0]=="workspace-mount")
 }
 if(args is ["workspace-write-meter"]){Suite.MeasureWorkspaceWrites("artifacts");return 0;}
 if(args is ["workspace-dense"]){Suite.DenseWorkspace("artifacts");return 0;}
+if(args is ["workspace-wide"]){Suite.WideWorkspaceTests();return 0;}
 if(args is ["workspace-maintenance"])
 {
     Suite.WorkspaceRepackTests("artifacts");

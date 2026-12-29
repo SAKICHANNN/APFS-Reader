@@ -73,6 +73,15 @@ benchmark hardware. Run the `workspace-limits` group for compact boundary
 checks or `workspace-dense` for the continuous transfer after building
 and fetching fixtures.
 
+The `workspace-wide` group checks the 16 and 32 MiB metadata boundaries
+in memory. It examines the exact delta instructions when a revision crosses
+the boundary in either direction and rejects incomplete copies. Run it after
+a Release build from the checkout root. No driver attachment is needed.
+
+```powershell
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe workspace-wide
+```
+
 For a separate large import check, run the following after a Release build
 from the checkout root in a fresh PowerShell session. It requires a fixed
 NTFS checkout. Allow a few GiB of available RAM.

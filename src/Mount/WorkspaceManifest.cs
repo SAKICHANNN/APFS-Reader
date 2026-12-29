@@ -41,7 +41,8 @@ internal sealed record WorkspaceContent(ulong Key,uint Attributes,ulong Creation
 // 这里只核对容器，调用方仍须以当前源目录核对编号、硬链接组、继承长度与目录树。
 internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,WorkspaceContent[] Contents)
 {
-    internal const int Limit=16*1024*1024,Envelope=24+32,NameBytes=19,ContentBytes=45;
+    internal const int Limit=16*1024*1024,WideLimit=32*1024*1024;
+    internal const int Envelope=24+32,NameBytes=19,ContentBytes=45;
     const int DataBytes=20;
     internal const int BlockBytes=52;
     const ulong NewKey=1UL<<63;
