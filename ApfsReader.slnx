@@ -1,0 +1,30 @@
+<Solution>
+  <Folder Name="/checks/">
+    <Project Path="checks/Apfs.DesktopTests.csproj" />
+  </Folder>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Cli/">
+    <Project Path="src/Cli/Apfs.Cli.csproj" />
+  </Folder>
+  <Folder Name="/src/Core/">
+    <Project Path="src/Core/Apfs.Core.csproj" />
+  </Folder>
+  <Folder Name="/src/Desktop/">
+    <Project Path="src/Desktop/Apfs.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/src/Device/">
+    <Project Path="src/Device/Apfs.Device.csproj" />
+  </Folder>
+  <Folder Name="/src/Export/">
+    <Project Path="src/Export/Apfs.Export.csproj" />
+  </Folder>
+  <Folder Name="/src/Mount/">
+    <Project Path="src/Mount/Apfs.Mount.csproj" />
+  </Folder>
+  <Folder Name="/src/Reader/">
+    <Project Path="src/Reader/Apfs.Reader.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Apfs.Tests.csproj" />
+  </Folder>
+</Solution>

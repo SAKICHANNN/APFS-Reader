@@ -1,0 +1,51 @@
+<UserControl x:Class="Apfs.Desktop.EntryPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:Apfs.Desktop"
+    AutomationProperties.Name="文件与目录记录" MaxHeight="440" Focusable="False">
+  <UserControl.Resources>
+    <local:SourceLabel x:Key="ShowLabel"/>
+  </UserControl.Resources>
+  <Grid>
+    <Border Visibility="Hidden" Height="440" IsHitTestVisible="False"/>
+    <TabControl x:Name="Pages" SelectionChanged="PageChanged" SelectedIndex="0" KeyboardNavigation.TabNavigation="Local"
+                AutomationProperties.Name="选择记录页" ItemContainerStyle="{StaticResource InspectorTab}"
+                Template="{StaticResource InspectorPages}">
+      <TabItem Header="概览"><StackPanel x:Name="Overview"/></TabItem>
+      <TabItem Header="时间"><StackPanel x:Name="Times"/></TabItem>
+      <TabItem Header="路径与标识">
+        <StackPanel>
+          <StackPanel x:Name="NamesSection" Visibility="Collapsed">
+            <DockPanel Margin="0,4,0,8">
+              <Button DockPanel.Dock="Right" x:Name="Locate" Style="{StaticResource Flat}" Content="在目录中定位"
+                   Foreground="{StaticResource Accent}" Padding="7,3" MinHeight="28" Tag="&#xE8B7;" IsEnabled="False"/>
+              <TextBlock x:Name="NamesHeading" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"/>
+            </DockPanel>
+            <Border CornerRadius="7" Padding="1" BorderBrush="{StaticResource Rule}" BorderThickness="1">
+              <ListBox x:Name="Paths" AutomationProperties.Name="同一文件对象在当前目录树中的可见路径"
+                       VerticalContentAlignment="Center" Height="147" SelectionMode="Single" Padding="0" BorderThickness="0"
+                       ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto" VirtualizingPanel.IsVirtualizing="True"
+                       VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                       ItemContainerStyle="{StaticResource ReportRow}" SelectionChanged="NameSelected"
+                       MouseDoubleClick="NameDoubleClick" PreviewKeyDown="NameKey">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Height="48" VerticalAlignment="Center" ToolTip="{Binding Path,Converter={StaticResource ShowLabel}}">
+                      <TextBlock Text="{Binding Name,Converter={StaticResource ShowLabel}}" Style="{StaticResource ReportColumn}"
+                                 FontSize="14" Foreground="{StaticResource Ink}" Margin="0,4,0,1"/>
+                      <TextBlock Text="{Binding Parent.Path,Converter={StaticResource ShowLabel}}" Style="{StaticResource ReportColumn}" FontSize="12"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Border>
+            <TextBlock x:Name="NamesNote" Style="{StaticResource Note}" Margin="0,7,0,0"/>
+          </StackPanel>
+          <StackPanel x:Name="ObjectDetails"/>
+        </StackPanel>
+      </TabItem>
+      <TabItem Header="文件属性"><StackPanel x:Name="More"/></TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

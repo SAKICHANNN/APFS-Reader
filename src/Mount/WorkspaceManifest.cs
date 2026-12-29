@@ -1,0 +1,294 @@
+using System.Buffers;
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using Apfs.Core;
+
+namespace Apfs.Mount;
+
+internal sealed record WorkspaceName(ulong Key,ulong Parent,string Name,bool Folder,bool Deleted);
+internal sealed record WorkspaceContent(ulong Key,uint Attributes,ulong Creation,ulong Access,ulong Write,ulong Change,WorkspaceData? Data);
+
+// v1：小端、定宽整数。标识 / 下一编号 / 两个计数 / 按键排序的名称和内容 / SHA-256。
+// 名称是带 16 位字节长度的严格 UTF-8，不做 Unicode 归一化。摘要按原始 32 字节保存。
+// 这里只核对容器，调用方仍须以当前源目录核对编号、硬链接组、继承长度与目录树。
+internal sealed record WorkspaceManifest(ulong NextKey,WorkspaceName[] Names,WorkspaceContent[] Contents)
+{
+    internal const int Limit=16*1024*1024,Envelope=24+32,NameBytes=19,ContentBytes=45;
+    const int DataBytes=20,BlockBytes=52;
+    const ulong NewKey=1UL<<63;
+    static ReadOnlySpan<byte> Signature=>"APFSMAN1"u8;
+    static readonly UTF8Encoding Utf8=new(false,true);
+
+    // v1 的准确编码长度。删除标记仍有固定表头，文件即使为空也有数据描述。
+    internal static int SizeOf(WorkspaceName name)=>NameBytes+Utf8.GetByteCount(name.Name);
+    internal static int FileSize(int blocks)=>ContentBytes+DataBytes+BlockBytes*blocks;
+    internal static int SizeOf(WorkspaceContent item)=>item.Data is {} data?FileSize(data.BlockCount):ContentBytes;
+
+    internal static bool ValidName(string name)
+    {
+        if(string.IsNullOrEmpty(name) || name.Length>255 || name[^1] is '.' or ' ' ||
+            name.AsSpan().IndexOfAny("\"*/:<>?\\|")>=0 || WindowsNames.HasDisplayControl(name) ||
+            WindowsNames.Reserved(name))return false;
+        for(int i=0;i<name.Length;i++)
+        {
+            if(!char.IsSurrogate(name[i]))continue;
+            if(!char.IsSurrogatePair(name,i))return false;
+            i++;
+        }
+        return true;
+    }
+
+    static InvalidDataException Invalid()=>new("本地工作区清单格式、编号或记录边界无效。");
+    static void Header(ulong next,int names,int contents,int length)
+    {
+        if(next<NewKey || names<0 || contents<0 ||
+            Envelope+(long)names*NameBytes+(long)contents*ContentBytes>length)throw Invalid();
+    }
+
+    static void CheckName(WorkspaceName item,ulong previous,ulong next)
+    {
+        if(item.Key<=previous || item.Key>=next || item.Key==1)throw Invalid();
+        if(item.Deleted)
+        {
+            if(item.Key>=NewKey || item.Parent!=0 || item.Name!="")throw Invalid();
+        }
+        else if(item.Parent==0 || item.Parent>=next || !ValidName(item.Name))throw Invalid();
+    }
+
+    static void CheckContent(WorkspaceContent item,ulong previous,ulong next,bool encoding)
+    {
+        if(item.Key<=previous || item.Key>=next || (item.Key==1 && item.Data!=null))throw Invalid();
+        long available=item.Key>=NewKey?0:long.MaxValue;
+        // 编码时逐块校验与写入合并。解码仍在接收每份页表时完整校验。
+        if(encoding)item.Data?.ValidateLength(available);
+        else item.Data?.Validate(available);
+    }
+
+    // 新增项不能依赖源中不存在的名称或内容。源硬链接组的最小编号可能已删除，
+    // 其内容仍供其余链接共用，所以不能据此删除或拒绝整个内容记录。
+    static void Pair(WorkspaceName[] names,WorkspaceContent[] contents)
+    {
+        int i=0,j=0;
+        while(i<names.Length || j<contents.Length)
+        {
+            if(j==contents.Length || i<names.Length && names[i].Key<contents[j].Key)
+            {
+                if(names[i++].Key>=NewKey)throw Invalid();
+            }
+            else if(i==names.Length || contents[j].Key<names[i].Key)
+            {
+                if(contents[j++].Key>=NewKey)throw Invalid();
+            }
+            else if(names[i++].Folder!=(contents[j++].Data==null))throw Invalid();
+        }
+    }
+
+    // 物理位置按 4096 对齐。仅在内存中借用低 12 位存储占用页数 (1..17)。
+    // 只有通过 ValidateBlock 的区间才可参与比较；不同文件共享同一张区间表。
+    static long Range(WorkspaceChunk chunk)=>chunk.Offset|WorkspaceData.LogPages(chunk.Length);
+
+    static void CheckRanges(Span<long> ranges)
+    {
+        for(int i=1;i<ranges.Length;i++)
+            if(ranges[i]<ranges[i-1])
+            {
+                ranges.Sort();
+                break;
+            }
+        long end=0;
+        foreach(long range in ranges)
+        {
+            long offset=range&~4095L;
+            if(offset<end)throw new InvalidDataException("工作区清单中的数据块重复或重叠。");
+            end=checked(offset+(range&4095L)*4096);
+        }
+    }
+
+    internal byte[] Encode()
+    {
+        if(Names==null || Contents==null)throw Invalid();
+        Header(NextKey,Names.Length,Contents.Length,Limit);
+        if(Names.Any(x=>x==null) || Contents.Any(x=>x==null))throw Invalid();
+        var names=(WorkspaceName[])Names.Clone();
+        var contents=(WorkspaceContent[])Contents.Clone();
+        Array.Sort(names,static (a,b)=>a.Key.CompareTo(b.Key));
+        Array.Sort(contents,static (a,b)=>a.Key.CompareTo(b.Key));
+        long size=Envelope+names.Length*NameBytes+contents.Length*ContentBytes;
+        ulong previous=0;
+        foreach(var item in names)
+        {
+            CheckName(item,previous,NextKey);
+            previous=item.Key;
+            size+=Utf8.GetByteCount(item.Name);
+        }
+        previous=0;
+        int blocks=0;
+        foreach(var item in contents)
+        {
+            if(item.Data is {} data)size+=DataBytes+(long)BlockBytes*data.BlockCount;
+            if(size>Limit)throw new InvalidDataException("本地工作区清单超过 16 MiB 上限。");
+            CheckContent(item,previous,NextKey,encoding:true);
+            blocks+=item.Data?.BlockCount??0;
+            previous=item.Key;
+        }
+        if(size>Limit)throw new InvalidDataException("本地工作区清单超过 16 MiB 上限。");
+        Pair(names,contents);
+        byte[] result=new byte[size];
+        using var output=new MemoryStream(result,0,result.Length-32,true);
+        using var writer=new BinaryWriter(output,Utf8,true);
+        writer.Write(Signature);
+        writer.Write(NextKey);
+        writer.Write(names.Length);
+        writer.Write(contents.Length);
+        Span<byte> scratch=stackalloc byte[255*3];
+        foreach(var item in names)
+        {
+            writer.Write(item.Key);
+            writer.Write(item.Parent);
+            writer.Write((byte)((item.Folder?1:0)|(item.Deleted?2:0)));
+            int n=Utf8.GetBytes(item.Name,scratch);
+            writer.Write((ushort)n);
+            writer.Write(scratch[..n]);
+        }
+        long[]? rented=null;
+        Span<long> ranges=blocks<=128?stackalloc long[blocks]:(rented=ArrayPool<long>.Shared.Rent(blocks)).AsSpan(0,blocks);
+        try
+        {
+            WriteContents(writer,contents,ranges);
+            if(output.Position!=size-32)throw Invalid();
+            CheckRanges(ranges);
+        }
+        finally
+        {
+            if(rented!=null)
+            {
+                ranges.Clear();
+                ArrayPool<long>.Shared.Return(rented);
+            }
+        }
+        SHA256.HashData(result.AsSpan(0,result.Length-32),result.AsSpan(^32));
+        return result;
+    }
+
+    static void WriteContents(BinaryWriter writer,WorkspaceContent[] contents,Span<long> ranges)
+    {
+        Span<byte> row=stackalloc byte[BlockBytes];
+        int count=0;
+        foreach(var item in contents)
+        {
+            writer.Write(item.Key);
+            writer.Write(item.Attributes);
+            writer.Write(item.Creation);
+            writer.Write(item.Access);
+            writer.Write(item.Write);
+            writer.Write(item.Change);
+            writer.Write((byte)(item.Data==null?0:1));
+            if(item.Data is not {} data)continue;
+            writer.Write(data.Length);
+            writer.Write(data.SourceLimit);
+            writer.Write(data.BlockCount);
+            foreach(var (number,chunk) in data.PageIndex)
+            {
+                data.ValidateBlock(number,chunk,row[20..]);
+                ranges[count++]=Range(chunk);
+                BinaryPrimitives.WriteInt64LittleEndian(row,number);
+                BinaryPrimitives.WriteInt64LittleEndian(row[8..],chunk.Offset);
+                BinaryPrimitives.WriteInt32LittleEndian(row[16..],chunk.Length);
+                writer.Write(row);
+            }
+        }
+        if(count!=ranges.Length)throw Invalid();
+    }
+
+    ref struct Cursor(ReadOnlySpan<byte> bytes)
+    {
+        ReadOnlySpan<byte> rest=bytes;
+        internal int Remaining=>rest.Length;
+        internal ReadOnlySpan<byte> Take(int n)
+        {
+            if((uint)n>(uint)rest.Length)throw Invalid();
+            var value=rest[..n];
+            rest=rest[n..];
+            return value;
+        }
+        internal byte Flag()=>Take(1)[0];
+        internal int Count()=>BinaryPrimitives.ReadInt32LittleEndian(Take(4));
+        internal long Signed()=>BinaryPrimitives.ReadInt64LittleEndian(Take(8));
+        internal ulong Number()=>BinaryPrimitives.ReadUInt64LittleEndian(Take(8));
+        internal string Text()
+        {
+            int n=BinaryPrimitives.ReadUInt16LittleEndian(Take(2));
+            if(n>255*3)throw Invalid();
+            try{return Utf8.GetString(Take(n));}
+            catch(DecoderFallbackException){throw Invalid();}
+        }
+    }
+
+    internal static WorkspaceManifest Decode(byte[] input)
+    {
+        if(input is not {Length:>=Envelope and <=Limit} || !input.AsSpan(0,8).SequenceEqual(Signature))
+            throw Invalid();
+        var body=input.AsSpan(0,input.Length-32);
+        if(!SHA256.HashData(body).AsSpan().SequenceEqual(input.AsSpan(^32)))
+            throw new InvalidDataException("本地工作区清单摘要不匹配。");
+        var reader=new Cursor(body[8..]);
+        ulong next=reader.Number();
+        int nameCount=reader.Count(),contentCount=reader.Count();
+        Header(next,nameCount,contentCount,input.Length);
+        var names=new WorkspaceName[nameCount];
+        ulong previous=0;
+        for(int i=0;i<names.Length;i++)
+        {
+            ulong key=reader.Number(),parent=reader.Number();
+            byte flags=reader.Flag();
+            if(flags>3)throw Invalid();
+            var item=new WorkspaceName(key,parent,reader.Text(),(flags&1)!=0,(flags&2)!=0);
+            CheckName(item,previous,next);
+            names[i]=item;
+            previous=key;
+        }
+        if(contentCount*ContentBytes>reader.Remaining)throw Invalid();
+        var contents=new WorkspaceContent[contentCount];
+        List<long> ranges=[];
+        previous=0;
+        for(int i=0;i<contents.Length;i++)
+        {
+            ulong key=reader.Number();
+            uint attrs=BinaryPrimitives.ReadUInt32LittleEndian(reader.Take(4));
+            ulong created=reader.Number(),access=reader.Number(),write=reader.Number(),change=reader.Number();
+            byte kind=reader.Flag();
+            if(kind>1)throw Invalid();
+            WorkspaceData? data=null;
+            if(kind==1)
+            {
+                long length=reader.Signed(),limit=reader.Signed();
+                int count=reader.Count();
+                if(count is <0 or >65536 || count*BlockBytes+(contents.Length-i-1)*ContentBytes>reader.Remaining)
+                    throw Invalid();
+                var pages=new SortedDictionary<long,WorkspaceChunk>();
+                long last=-1;
+                for(int j=0;j<count;j++)
+                {
+                    long number=reader.Signed(),offset=reader.Signed();
+                    int n=reader.Count();
+                    if(number<=last)throw Invalid();
+                    var chunk=new WorkspaceChunk(offset,n,Convert.ToHexString(reader.Take(32)));
+                    pages.Add(number,chunk);
+                    ranges.Add(Range(chunk));
+                    last=number;
+                }
+                data=new(length,limit,pages);
+            }
+            var item=new WorkspaceContent(key,attrs,created,access,write,change,data);
+            CheckContent(item,previous,next,encoding:false);
+            contents[i]=item;
+            previous=key;
+        }
+        if(reader.Remaining!=0)throw Invalid();
+        Pair(names,contents);
+        CheckRanges(CollectionsMarshal.AsSpan(ranges));
+        return new(next,names,contents);
+    }
+}

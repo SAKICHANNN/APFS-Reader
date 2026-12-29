@@ -1,0 +1,121 @@
+using System.Windows;
+using Apfs.Reader;
+
+namespace Apfs.Desktop;
+
+// Neither top-level window owns the other. Closing the manager must not
+// bypass the browser's mount/transfer close guards, and a browser visit must
+// not discard the manager's receipts or unfinished workspace selection.
+internal sealed class DesktopWindows(Application app,Func<DriveCenter> manager,Func<MainWindow> browser)
+{
+    DriveCenter? center;
+    MainWindow? viewer;
+
+    internal static bool Handles(string[] args)=>args is [] or ["--drives"] or ["--browse"];
+
+    internal void Start(string[] args)
+    {
+        if(!Handles(args))throw new ArgumentException(nameof(args));
+        if(args.Length==0 || args[0]=="--drives")OpenManager(null,null,false,args.Length==0);
+        else OpenBrowser();
+    }
+
+    static void Present(Window window)
+    {
+        if(!window.IsVisible)window.Show();
+        if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;
+        if(window.ShowActivated)window.Activate();
+    }
+
+    internal void OpenBrowser()
+    {
+        if(viewer==null)
+        {
+            var next=browser();
+            next.OpenOfflineHome();
+            next.ManagedDrives=OpenManager;
+            next.Closed+=(_,_)=>
+            {
+                next.ManagedDrives=null;
+                viewer=null;
+                if(center!=null)app.MainWindow=center;
+            };
+            viewer=next;
+            if(center==null)app.MainWindow=next;
+        }
+        Present(viewer);
+    }
+
+    internal void OpenManager(DriveChoice? choice,char? prefer,bool resources)=>OpenManager(choice,prefer,resources,false);
+
+    void OpenManager(DriveChoice? choice,char? prefer,bool resources,bool home)
+    {
+        if(center==null)
+        {
+            var next=manager();
+            next.EnableBrowser(OpenBrowser);
+            next.ShowHome(home);
+            next.Closed+=(_,_)=>
+            {
+                center=null;
+                if(viewer!=null)app.MainWindow=viewer;
+            };
+            center=next;
+            if(viewer==null)app.MainWindow=next;
+        }
+        // Select before the Loaded inventory check. A busy window is only
+        // raised. A handoff is never queued and never connects anything.
+        if(choice!=null && !center.TrySelectFromBrowser(choice,prefer,resources))
+            viewer?.DriveSelectionDeferred();
+        Present(center);
+    }
+}
+
+public partial class MainWindow
+{
+    internal Action<DriveChoice?,char?,bool>? ManagedDrives {get;set;}
+    internal void DriveSelectionDeferred()=>
+        Toast("盘符管理中还有操作或工作区选择。请处理后再从浏览窗口选择卷。");
+}
+
+public partial class DriveCenter
+{
+    Action? browse;
+    DriveChoice? previousChoice;
+    char? unavailableLetter;
+
+    internal void EnableBrowser(Action open)
+    {
+        browse=open;
+        ExploreFiles.Visibility=ChangeView.Visibility=Visibility.Visible;
+    }
+
+    void OpenBrowserClick(object sender,RoutedEventArgs e)
+    {
+        if(running!=null || closing)return;
+        try{browse?.Invoke();}
+        catch(Exception error){Say(Display.Error(error),true);}
+    }
+
+    internal bool TrySelectFromBrowser(DriveChoice item,char? letter,bool resources)
+    {
+        if(closing || running!=null || !IsEnabled || pendingRecovery!=null || LocalChanges.IsChecked==true ||
+            logPath!=null || RecoveryPane.Visibility==Visibility.Visible)return false;
+        // SelectionChanged resets consent, even when returning to a record
+        // equal to the previous item. Keep only one browser-supplied choice.
+        if(previousChoice!=null)
+            for(int i=0;i<choices.Count;i++)
+                if(ReferenceEquals(choices[i],previousChoice)){choices.RemoveAt(i);break;}
+        ShowHome(false);
+        previousChoice=item;
+        choices.Insert(0,item);
+        Sources.SelectedIndex=0;
+        AllowRisk.IsChecked=false;
+        Streams.IsChecked=resources;
+        if(letter.HasValue)unavailableLetter=letter;
+        RefreshLetters(letter??SelectedLetter());
+        UpdateAction();
+        Scroll.ScrollToTop();
+        return true;
+    }
+}

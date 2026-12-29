@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);REOPEN_IMPORT_FIXTURE</DefineConstants>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\src\Reader\Images\Transactions\ReopenImport.cs" Link="Lab\ReopenImportFixture.cs"/>
+    <Compile Include="..\src\Mount\Lab*.cs" Link="Lab\%(Filename)%(Extension)"/>
+    <ProjectReference Include="..\src\Core\Apfs.Core.csproj"/>
+    <ProjectReference Include="..\src\Mount\Apfs.Mount.csproj"/>
+    <Reference Include="winfsp-msil" HintPath="$(WinFspDir)\winfsp-msil.dll" Private="false"/>
+    <ProjectReference Include="..\src\Device\Apfs.Device.csproj"/>
+    <ProjectReference Include="..\src\Export\Apfs.Export.csproj"/>
+    <ProjectReference Include="..\src\Reader\Apfs.Reader.csproj"/>
+    <Compile Include="..\src\Desktop\Rows.cs" Link="Ui\Rows.cs"/>
+    <Compile Include="..\src\Desktop\IndexPathText.cs" Link="Ui\IndexPathText.cs"/>
+  </ItemGroup>
+</Project>

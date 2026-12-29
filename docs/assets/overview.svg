@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 286" width="1200" height="286" role="img" aria-labelledby="title desc">
+  <title id="title">APFS Reader</title>
+  <desc id="desc">Mac volumes in Windows File Explorer. A folder floats above an external disk with a green status light.</desc>
+  <rect width="1200" height="286" rx="22" fill="#0b2139"/>
+  <g fill="none" stroke="#81d8ff" stroke-width="1.6">
+    <path d="m692 168 224-112q18-9 36 0l205 102q16 8 0 16L949 278q-15 7-30 0L692 184q-16-8 0-16Z" opacity=".12"/>
+    <path d="m735 164 179-90q18-9 36 0l163 81q16 8 0 16l-165 83q-15 7-30 0L735 180q-16-8 0-16Z" opacity=".2"/>
+  </g>
+  <g font-family="sans-serif">
+    <g transform="translate(72 54)">
+      <path d="M0 3h23v17H0z" fill="#56e9d1"/>
+      <path d="M4 7h15v9H4z" fill="#0f2637"/>
+      <path d="M7 11h9" stroke="#56e9d1" stroke-width="2.5"/>
+      <text x="37" y="18" fill="#77eee2" font-size="17" font-weight="700" letter-spacing="3.5">WINDOWS x64</text>
+    </g>
+    <text x="68" y="160" fill="#f5fbff" font-size="81" font-weight="700" letter-spacing="-3">APFS Reader</text>
+    <text x="73" y="218" fill="#c2ddef" font-size="29" font-weight="400">Mac volumes in File Explorer</text>
+  </g>
+  <g stroke-linejoin="round">
+    <path d="m775 173 150-73 147 63v20q0 8-10 13l-117 57q-14 7-29 0l-131-57q-10-4-10-13Z" fill="#061321" opacity=".7"/>
+    <path d="m775 158 150-72 147 72v17q0 8-10 13l-117 57q-14 7-29 0l-131-57q-10-4-10-13Z" fill="#1b5585" stroke="#5bade8" stroke-width="2"/>
+    <path d="M929 229v18q8 0 16-3l117-57q9-5 9-13v-16Z" fill="#123454"/>
+    <path d="m784 147 124-59q15-7 29 0l125 59q19 10 0 20l-117 57q-14 7-29 0l-132-57q-18-10 0-20Z" fill="#8acafa" stroke="#bfebff" stroke-width="2.2"/>
+    <path d="m805 187 32 14" stroke="#0e335c" stroke-width="7" stroke-linecap="round"/>
+    <path d="m882 222 13 6" stroke="#6cffe3" stroke-width="5" stroke-linecap="round"/>
+    <path d="m837 131 83-38 94 38-81 43Z" fill="#115080" opacity=".35"/>
+    <path d="m841 117 73-34 7-38q1-8 9-4l37 15 12 20 46 20q7 3 5 11l-13 56-80 39-96-46Z" fill="#2186ae"/>
+    <path d="m841 151 9-76q1-9 10-5l34 15 12 21 52 22-21 70Z" fill="#41c9cb"/>
+    <path d="m858 140 71-33 74 31-72 33Z" fill="#d3f5ff"/>
+    <path d="m840 151 7-49q1-7 7-5l45 20 10 17 37 16q7 3 5 10l-9 37q-1 8-9 4l-86-40q-8-3-7-10Z" fill="#5de2d8" stroke="#adfff5" stroke-width="2"/>
+    <path d="m951 155 78-39-12 47-76 38Z" fill="#1e92aa" stroke="#50d8da" stroke-width="1.4"/>
+    <path d="m948 151 78-39" stroke="#adfff5" stroke-width="2" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,0 +1,76 @@
+# How APFS Reader works
+
+A Windows app can reach APFS Reader through a normal drive letter. Explorer
+and other programs send file requests through WinFsp. The user-mode host
+resolves paths and serves reads from a selected view of the volume. Mounting
+does not convert the source to a Windows file system.
+
+```text
+ File Explorer or a Windows app                APFS Reader desktop or CLI
+              |                                               |
+       WinFsp drive letter                             session controls
+              |                                               |
+              +----------------- Windows host ----------------+
+                                     |
+                   +-----------------+------------------+
+                   |                                    |
+           selected APFS view                  optional local changes
+                   |                                    |
+         +---------+----------+                workspace or new image
+         |                    |
+    image reader      read-only disk helper
+```
+
+## Storage boundaries
+
+| Selection | What Windows sees | What to retain |
+| --- | --- | --- |
+| Read-only mount | The selected APFS volume, checkpoint or snapshot | The source, including all segments or bundle members |
+| Local workspace | A writable view of a supported base, with changes stored separately | The unchanged source, the change file and the matching receipts |
+| Indexed device workspace | Local edits over a verified view of a physical partition | The original device, partition index, workspace and device receipt |
+| New writable volume | A new file-backed APFS volume with a constrained feature set | The resulting image and saved receipt. Preserve prior versions when continuing an image |
+| Verified export | A directory holding the requested files, additional data and an audit record | The whole batch, the digest stored separately and an independent original |
+
+The disk helper reads the selected physical range. It has no general file
+writer, formatting operation or mechanism for applying a workspace to the
+physical source. A read-only handle here cannot stop another application or
+driver from changing the disk.
+
+A writable workspace requires a supported current view and a local NTFS
+destination. Applications can create, edit, rename and delete files in that
+view. Keep the base available even after compacting a workspace. When a
+source and its receipt differ, retain both and investigate before continuing.
+
+The new-volume writer owns the layout of images it creates. It uses a
+restricted set of sizes and operations. Space for metadata, earlier versions,
+buffers and local staging matters. A 16 GiB image does not fit a 16 GiB
+file. See [size selection](../src/Reader/NativeVolumes.cs) and
+[workspace operations](../src/Mount/WorkspaceData.cs). Larger experimental
+layouts in tests do not establish Windows or macOS compatibility.
+
+## Checks you can use
+
+- A **catalog** (`.apfsindex`) is a searchable directory listing. It can expose private names and cannot serve file bytes.
+- A **partition index** (`.apfsidx`) binds range checks to a selected source. It is required for supported physical workspaces.
+- **Workspace and device receipts** (`.apfsreceipt` and `.apfsdevice`) associate a saved version with its matching inputs. Keep them private and together.
+- **Verified copy** compares repeated source reads and the destination readback. An old record describes a previous check. Recheck the saved batch after moving it.
+- A **snapshot or checkpoint** identifies an available view. Reused blocks, a missing branch or an ambiguous name can prevent a reliable historical read.
+
+## Code map
+
+| Directory | Responsibility |
+| --- | --- |
+| [src/Core](../src/Core) | APFS containers, checkpoints, volume trees, metadata, extents and image adapters |
+| [src/Device](../src/Device) and [native](../native) | Windows device selection, a scoped read helper and native decoder interfaces |
+| [src/Mount](../src/Mount) | WinFsp callbacks, handle lifetimes and workspace operations |
+| [src/Reader](../src/Reader) | Source binding, sessions, background drives, image creation and receipts |
+| [src/Export](../src/Export) | Copying, manifests, offline catalogs and local verification |
+| [src/Desktop](../src/Desktop) and [src/Cli](../src/Cli) | The WPF application and the command line |
+| [tests](../tests), [checks](../checks) and [tools](../tools) | Parser and file-system tests, desktop workflows, fixture generation and packaging |
+
+## Release boundaries
+
+The [build guide](../CONTRIBUTING.md) separates generated samples, public
+fixtures and live Windows integration. A parser test can verify an image
+layout without exercising a Windows driver. A successful Windows round trip
+alone cannot establish that every Mac will accept a particular image.

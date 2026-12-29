@@ -1,0 +1,150 @@
+<UserControl x:Class="Apfs.Desktop.ReviewPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{StaticResource Paper}" SizeChanged="Resize" KeyboardNavigation.TabNavigation="Cycle"
+    AutomationProperties.Name="清单核对">
+  <UserControl.Resources>
+    <Style TargetType="TextBlock" x:Key="Metric">
+      <Setter Property="FontSize" Value="23"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,3,0,0"/>
+    </Style>
+    <Style TargetType="TextBlock" x:Key="Column">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+  </UserControl.Resources>
+  <Grid x:Name="Page" MaxWidth="1450" Margin="32,26,32,22">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <Button x:Name="BackButton" Tag="&#xE72B;" ToolTip="返回文件列表  Esc" AutomationProperties.Name="返回文件列表"
+              Width="38" Height="38" Padding="0" Margin="0,0,15,0" VerticalAlignment="Center"/>
+      <StackPanel Grid.Column="1" Margin="0,0,12,0">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock x:Name="Heading" Text="清单核对" Style="{StaticResource H1}" FontSize="22"/>
+          <Border x:Name="StatePill" Background="#E0EDFF" VerticalAlignment="Center" Margin="13,0,0,0" CornerRadius="5" Padding="9,4">
+            <TextBlock x:Name="StateTitle" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+          </Border>
+        </StackPanel>
+        <TextBlock x:Name="Source" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" FontSize="13" Foreground="{StaticResource Muted}"/>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="InfoButton" Tag="&#xE946;" Content="清单信息" Style="{StaticResource Flat}" Margin="0,0,8,0"/>
+        <Button x:Name="SwitchButton" Tag="&#xE8E5;" Content="更换清单…"/>
+      </StackPanel>
+    </Grid>
+    <Border x:Name="Metrics" Grid.Row="1" Style="{StaticResource Section}" Padding="22,13" Margin="0,21,0,18">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/>
+          <ColumnDefinition Width="1*"/><ColumnDefinition Width="1.1*"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock x:Name="TotalTitle" Text="清单项目" Style="{StaticResource Note}"/>
+          <TextBlock x:Name="Total" Style="{StaticResource Metric}"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1">
+          <TextBlock x:Name="PendingTitle" Text="待核对" Style="{StaticResource Note}" ToolTip="已定位且可以读取，尚未核对内容"/>
+          <TextBlock x:Name="Pending" Style="{StaticResource Metric}" Foreground="{StaticResource Accent}"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2">
+          <TextBlock Text="摘要一致" Style="{StaticResource Note}"/>
+          <TextBlock x:Name="Matched" Style="{StaticResource Metric}" Foreground="{StaticResource Good}"/>
+        </StackPanel>
+        <StackPanel Grid.Column="3">
+          <TextBlock Text="需要检查" Style="{StaticResource Note}"/>
+          <TextBlock x:Name="Issues" Style="{StaticResource Metric}" Foreground="{StaticResource Amber}"/>
+        </StackPanel>
+        <StackPanel Grid.Column="4">
+          <TextBlock x:Name="AmountTitle" Text="可核对大小" Style="{StaticResource Note}"/>
+          <TextBlock x:Name="Amount" Style="{StaticResource Metric}"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="2" x:Name="FilterRow" Margin="0,0,0,12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <ComboBox x:Name="Filter" Width="155" SelectionChanged="OnFilter" AutomationProperties.Name="按核对结果筛选"/>
+      <Grid Grid.Column="1" Margin="12,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock x:Name="Count" Style="{StaticResource Column}" Margin="0,0,6,0"/>
+        <Button x:Name="CandidateButton" Grid.Column="1" Visibility="Collapsed" Content="独立线索" Tag="&#xEE1A;"/>
+      </Grid>
+      <Border Grid.Column="2" x:Name="QueryBox" Width="264" Style="{StaticResource InputShell}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" Foreground="{StaticResource Quiet}" FontSize="15" Margin="1,0,9,0"/>
+          <TextBlock x:Name="SearchHint" Grid.Column="1" FontSize="13" Foreground="{StaticResource Quiet}" Text="搜索清单中的路径"
+                     VerticalAlignment="Center" IsHitTestVisible="False"/>
+          <TextBox x:Name="Query" Grid.Column="1" AutomationProperties.Name="按清单路径查找" TextChanged="OnQuery" MaxLength="32768" IsUndoEnabled="False"/>
+          <Button x:Name="ResetQuery" Grid.Column="2" Style="{StaticResource Tool}" Tag="&#xE711;" ToolTip="清除搜索"
+                  Visibility="Collapsed" Click="Reset" AutomationProperties.Name="清除搜索"/>
+        </Grid>
+      </Border>
+    </Grid>
+    <Border Grid.Row="3" Grid.ColumnSpan="1" Background="White" BorderBrush="{StaticResource Rule}" BorderThickness="1"
+            Padding="1,3" CornerRadius="10">
+      <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Border Background="#F8FAFE" BorderBrush="{StaticResource Rule}" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0">
+          <Grid x:Name="TableHeading" Height="35" Margin="16,0,33,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="76"/><ColumnDefinition Width="*"/><ColumnDefinition Width="105"/><ColumnDefinition Width="133"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="序号" Style="{StaticResource Column}"/>
+            <TextBlock Text="清单中的保存路径" Grid.Column="1" Style="{StaticResource Column}"/>
+            <TextBlock Text="大小" Grid.Column="2" Style="{StaticResource Column}"/>
+            <TextBlock Text="核对结果" Grid.Column="3" Style="{StaticResource Column}"/>
+          </Grid>
+        </Border>
+        <ListBox x:Name="Entries" Grid.Row="1" SelectionMode="Single" BorderThickness="0" ScrollViewer.CanContentScroll="True"
+            ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
+            VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+            VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="逐项核对结果"
+            ItemContainerStyle="{StaticResource ReportRow}"
+            SelectionChanged="OnSelection" PreviewKeyDown="ListKey" MouseDoubleClick="ClickEntry">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid Height="38" ToolTip="{Binding Item.Expected.Path}">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="76"/><ColumnDefinition Width="*"/><ColumnDefinition Width="105"/><ColumnDefinition Width="133"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Item.Expected.Number}" Style="{StaticResource Column}"/>
+                <TextBlock Text="{Binding Item.Expected.Path}" Grid.Column="1" Style="{StaticResource Column}" Margin="0,0,17,0"
+                           FontSize="14" Foreground="{StaticResource Ink}"/>
+                <TextBlock Text="{Binding Size}" Grid.Column="2" FontSize="13" Style="{StaticResource Column}"/>
+                <StackPanel Orientation="Horizontal" Grid.Column="3" VerticalAlignment="Center">
+                  <Ellipse Width="6" Height="6" Fill="{Binding StatusBrush}" Margin="0,1,8,0"/>
+                  <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{Binding StatusBrush}"/>
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="NoResults" Grid.Row="1" Style="{StaticResource Note}" Visibility="Collapsed" IsHitTestVisible="False"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Text="没有符合条件的记录。"/>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="4" x:Name="Footer" Margin="0,16,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="Hint" Style="{StaticResource Note}" TextTrimming="CharacterEllipsis"
+                 VerticalAlignment="Center" Margin="0,0,14,0"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="SaveButton" Content="导出报告…" Tag="&#xE74E;" Margin="0,0,9,0" ToolTip="保存全清单的逐项结果，包含文件名和摘要"/>
+        <Button x:Name="InspectButton" Content="逐项详情" Tag="&#xE890;" IsEnabled="False" Margin="0,0,9,0"/>
+        <Button x:Name="ReadButton" Style="{StaticResource Primary}" Tag="&#xE9D5;" Content="核对文件内容"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>

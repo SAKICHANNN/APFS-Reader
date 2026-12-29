@@ -1,0 +1,74 @@
+<p align="center">
+  <img src="docs/assets/overview.svg" width="960" alt="APFS Reader. A Mac volume shared with Windows File Explorer. Edits stay on the PC." />
+</p>
+
+# APFS Reader
+
+Open an APFS volume as a Windows drive letter. Browse folders in File Explorer, copy files to your PC, and check the bytes you saved. For supported sources you can edit files in Windows apps while keeping the original disk read-only.
+
+[Get started](#try-it-without-a-disk) · [User guide](docs/User-Guide.txt) · [How it works](docs/Architecture.md) · [Contribute](CONTRIBUTING.md)
+
+> [!IMPORTANT]
+> **Physical APFS disks stay read-only.** All edits use separate local storage. If Windows offers to initialize or format a Mac disk, cancel. Other drivers can still write to that disk. Keep an independent backup of important files.
+
+## Choose how you work
+
+| I want to… | Start here | Where changes go |
+| --- | --- | --- |
+| Browse photos and folders | Open a supported volume, choose a free letter and mount it read-only. | Files you copy go to the destination you choose. |
+| Verify a copy | Use verified copy in the app. It reads the source twice and reads back the destination. | A new batch holds the exported files and a verification record. |
+| Edit in a Windows app | Open a supported source with a local workspace. Save and rename files from Explorer. | Your PC keeps a separate `.apfswork` file. Keep it with the matching source and receipts. |
+| Start with an empty drive | Create a new image using a supported size and a fresh local filename. | The app writes its own APFS image on your PC. |
+| Search after unplugging | Save an offline catalog before disconnecting. | A local `.apfsindex` stores names and metadata. It cannot restore file contents. |
+
+## Try it without a disk
+
+This is a **source distribution** for x64 Windows. The current desktop interface and some diagnostic messages are in Simplified Chinese. The [guide](docs/User-Guide.txt) includes shortcuts and the names of the main controls.
+
+1. Install [Git](https://git-scm.com/downloads/win), [Python 3.11 or newer](https://www.python.org/downloads/windows/), the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the x64 C++ tools and Windows SDK, and [WinFsp 2.x](https://github.com/winfsp/winfsp/releases) with its .NET interface.
+2. Open a regular PowerShell window in a local NTFS folder. Run the following commands. The first build downloads pinned decoder sources and restores the projects. It uses generated data and does not assign a drive letter.
+
+```powershell
+git clone https://github.com/SAKICHANNN/APFS-Reader.git
+cd APFS-Reader
+python -I -B -X utf8 tools/verify.py build --fetch
+```
+
+3. After `PASS build`, try the included four-megabyte demo. These commands check the installation, read a directory and show its metadata without accessing a physical APFS disk.
+
+```powershell
+$cli = ".\src\Cli\bin\Release\net10.0-windows\apfs.exe"
+& $cli check --json
+& $cli tree --demo --json
+& $cli stat --demo --json
+```
+
+4. For the desktop app, run the command below. Choose the built-in demo and open it read-only. Press **F1** for help. Mounting is optional.
+
+```powershell
+.\src\Desktop\bin\Release\net10.0-windows\APFSReader.exe
+```
+
+## What can I open?
+
+- **Disks** — Supported unencrypted APFS data volumes on GPT disks. The physical reader uses a separate elevated helper. Review the selected device and partition before approving it.
+- **Images** — Supported raw images, DMG files including complete segment sets, sparse images and sparse bundles. Container support varies by layout and compression.
+- **History** — Browse available checkpoints and snapshots, compare two views and verify individual files. A historical name can outlive its data blocks.
+
+Encrypted volumes, encrypted DMGs, Fusion containers and sealed system volumes are outside the supported set. The native image writer has a narrower format and capacity range than the reader. It cannot update an arbitrary Mac disk. See [storage boundaries](docs/Architecture.md#storage-boundaries) before relying on a workspace or a new image.
+
+## What does a match prove?
+
+A matching SHA-256 shows that the bytes compared in that operation agreed. It cannot prove the source was complete before you started. Check the report for skipped paths, naming conflicts and missing streams. Compare against an independent original or a trusted digest when you have one. Keep both versions when they differ.
+
+## Development
+
+[Build and test](CONTRIBUTING.md) · [Report a problem safely](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+The project provides a Windows user-mode file system built on **WinFsp**. The APFS parser, file operations, copy verification and Windows app are developed in this repository.
+
+WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos
+
+<https://github.com/winfsp/winfsp>
+
+Original project code is distributed under the [GNU General Public License version 3 only](LICENSE) (`GPL-3.0-only`). This independent project is unaffiliated with Apple Inc.

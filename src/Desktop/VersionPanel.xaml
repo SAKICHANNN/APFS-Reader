@@ -1,0 +1,125 @@
+<UserControl x:Class="Apfs.Desktop.VersionPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{StaticResource Paper}" SizeChanged="Resize" KeyboardNavigation.TabNavigation="Cycle"
+    AutomationProperties.Name="同卷版本对照">
+  <Grid x:Name="Page" MaxWidth="1450" Margin="32,26,32,22">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <Button x:Name="BackButton" Tag="&#xE72B;" ToolTip="返回文件列表  Esc" AutomationProperties.Name="返回文件列表"
+              Width="38" Height="38" Padding="0" Margin="0,0,14,0" VerticalAlignment="Center"/>
+      <StackPanel Grid.Column="1" Margin="0,0,9,0">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="版本对照" Style="{StaticResource H1}" FontSize="22"/>
+          <Border x:Name="StatePill" Background="#FFF1D8" VerticalAlignment="Center" CornerRadius="5" Margin="12,0,0,0" Padding="9,3">
+            <TextBlock x:Name="StateTitle" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Amber}"/>
+          </Border>
+        </StackPanel>
+        <TextBlock x:Name="Source" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" FontSize="13" Foreground="{StaticResource Muted}"/>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="InfoButton" Content="对照说明" Style="{StaticResource Flat}" Tag="&#xE946;" Margin="0,0,9,0"/>
+        <Button x:Name="ChangeButton" Content="更换版本…" Tag="&#xE81C;" Margin="0,0,9,0"/>
+        <Button x:Name="SaveButton" Content="导出报告…" Tag="&#xE74E;"/>
+      </StackPanel>
+    </Grid>
+    <Border x:Name="Metrics" Grid.Row="1" Padding="5" Style="{StaticResource Section}" Margin="0,18,0,15">
+      <UniformGrid Rows="1" Columns="6" x:Name="Scopes" Height="65">
+        <RadioButton Style="{StaticResource ReportScope}" Content="全部路径" Checked="Category" GroupName="comparison"/>
+        <RadioButton Style="{StaticResource ReportScope}" Content="仅对照版" Checked="Category" GroupName="comparison"/>
+        <RadioButton Style="{StaticResource ReportScope}" Content="仅当前版" Checked="Category" GroupName="comparison"/>
+        <RadioButton Style="{StaticResource ReportScope}" Content="字段有变化" Checked="Category" GroupName="comparison"/>
+        <RadioButton Style="{StaticResource ReportScope}" Content="字段相同" Checked="Category" GroupName="comparison"/>
+        <RadioButton Style="{StaticResource ReportScope}" Content="字段难判断" Checked="Category" GroupName="comparison"
+                     ToolTip="两边都列出了路径，但记录不足以判断变化。所有受限项请另选「含风险提醒」。"/>
+      </UniformGrid>
+    </Border>
+    <Grid Grid.Row="2" x:Name="FilterRow" Margin="0,0,0,12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <ComboBox x:Name="Filter" Width="164" SelectionChanged="OnFilter" AutomationProperties.Name="按类型或核对结果筛选"/>
+      <DockPanel Grid.Column="1">
+        <Button x:Name="PairButton" DockPanel.Dock="Right" Tag="&#xE8CE;" Content="并排挂载…" Margin="4,0,10,0"
+                VerticalAlignment="Center" ToolTipService.ShowOnDisabled="True"/>
+        <TextBlock x:Name="Count" Style="{StaticResource ReportColumn}" Margin="13,0,6,0"/>
+      </DockPanel>
+      <Border Grid.Column="2" x:Name="QueryBox" Width="264" Style="{StaticResource InputShell}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock Style="{StaticResource Icon}" Text="&#xE721;" Foreground="{StaticResource Quiet}" FontSize="15" Margin="1,0,9,0"/>
+          <TextBlock x:Name="SearchHint" Grid.Column="1" FontSize="13" Foreground="{StaticResource Quiet}" Text="搜索两版路径或原名"
+                     VerticalAlignment="Center" IsHitTestVisible="False"/>
+          <TextBox x:Name="Query" Grid.Column="1" AutomationProperties.Name="按两个版本的路径或原名查找" TextChanged="OnQuery" MaxLength="32768" IsUndoEnabled="False"/>
+          <Button x:Name="ResetQuery" Grid.Column="2" Style="{StaticResource Tool}" Tag="&#xE711;" ToolTip="清除搜索"
+                  Visibility="Collapsed" Click="Reset" AutomationProperties.Name="清除搜索"/>
+        </Grid>
+      </Border>
+    </Grid>
+    <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource Rule}" BorderThickness="1" Padding="1,3" CornerRadius="10">
+      <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Border Background="#F8FAFE" BorderBrush="{StaticResource Rule}" BorderThickness="0,0,0,1" CornerRadius="8,8,0,0">
+          <Grid x:Name="TableHeading" Height="35" Margin="16,0,33,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/><ColumnDefinition Width="93"/><ColumnDefinition Width="93"/>
+              <ColumnDefinition Width="129"/><ColumnDefinition Width="100"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="名称与路径" Style="{StaticResource ReportColumn}"/>
+            <TextBlock Text="对照版" Grid.Column="1" Style="{StaticResource ReportColumn}"/>
+            <TextBlock Text="当前版" Grid.Column="2" Style="{StaticResource ReportColumn}"/>
+            <TextBlock Text="目录对照" Grid.Column="3" Style="{StaticResource ReportColumn}"/>
+            <TextBlock Text="正文复核" Grid.Column="4" Style="{StaticResource ReportColumn}"/>
+          </Grid>
+        </Border>
+        <ListBox x:Name="Entries" Grid.Row="1" SelectionMode="Single" BorderThickness="0" ScrollViewer.CanContentScroll="True"
+            ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible"
+            VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+            VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="两个版本的路径对照"
+            ItemContainerStyle="{StaticResource ReportRow}"
+            SelectionChanged="OnSelection" PreviewKeyDown="ListKey" MouseDoubleClick="ClickEntry">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid Height="52" ToolTip="{Binding Tip}">
+                <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/><ColumnDefinition Width="93"/><ColumnDefinition Width="93"/>
+              <ColumnDefinition Width="129"/><ColumnDefinition Width="100"/>
+            </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                  <TextBlock Text="{Binding Item.DisplayEntry.Name}" Foreground="{StaticResource Ink}" Style="{StaticResource ReportColumn}" FontSize="14"/>
+                  <TextBlock Text="{Binding Folder}" Style="{StaticResource ReportColumn}" FontSize="12" Margin="0,1,0,0"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Style="{StaticResource ReportColumn}" Text="{Binding Reference}"/>
+                <TextBlock Grid.Column="2" Style="{StaticResource ReportColumn}" Text="{Binding Current}"/>
+                <StackPanel Grid.Column="3" VerticalAlignment="Center" Orientation="Horizontal">
+                  <Ellipse Width="6" Height="6" Fill="{Binding Tone}" Margin="0,1,8,0"/>
+                  <TextBlock Text="{Binding Label}" Style="{StaticResource ReportColumn}" Foreground="{Binding Tone}"/>
+                </StackPanel>
+                <TextBlock Grid.Column="4" Text="{Binding HashLabel}" Style="{StaticResource ReportColumn}" Foreground="{Binding HashTone}"/>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="1" x:Name="Empty" Style="{StaticResource Note}" Visibility="Collapsed" IsHitTestVisible="False"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Text="没有符合条件的路径。"/>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="4" x:Name="Footer" Margin="0,16,0,0">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="Hint" TextTrimming="CharacterEllipsis" Style="{StaticResource Note}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="DetailsButton" Content="查看详情" Tag="&#xE890;" IsEnabled="False" Margin="0,0,9,0"/>
+        <Button x:Name="HashButton" Style="{StaticResource Primary}" Content="复核正文…" Tag="&#xE9D5;" IsEnabled="False"
+                ToolTip="对两边可读的同名普通文件进行两次独立读取，再比较 SHA-256" ToolTipService.ShowOnDisabled="True"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>

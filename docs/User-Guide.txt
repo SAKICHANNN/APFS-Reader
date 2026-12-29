@@ -1,0 +1,149 @@
+APFS Reader for Windows
+=======================
+
+Start with the built-in demo
+----------------------------
+
+You can learn the controls without connecting a disk. Start APFSReader.exe.
+Choose the built-in demo (内置示例卷) and open it read-only (只读打开).
+Open a folder or select a file to see its details. F1 opens help.
+
+To see files in File Explorer, choose a free drive letter and select the
+read-only mount action (只读挂载). Wait for the drive to be ready. Press
+Ctrl+Enter on a selected item to reveal it in Explorer. Close files and
+unmount the demo (卸载) when finished.
+
+Read a Mac disk
+---------------
+
+1. If Windows offers to initialize or format the disk, cancel. Do not run
+   repair tools or allow a second driver to modify the source while reading.
+2. Check the model, size, disk and partition in the device overview. A drive
+   letter alone is not an identity. Select the intended APFS data volume.
+3. Opening a physical source uses a separate read-only helper. Check the
+   elevation prompt. Decline it if the program or source is unexpected.
+4. Read any warnings. A partial view can omit files. Stop if a device keeps
+   disconnecting, makes unusual noises or returns repeated read errors.
+5. For a normal copy, use Explorer and choose a separate destination.
+   For an important copy, use the verified copy option below.
+
+For an image, use Ctrl+O. Select every part of a segmented DMG together.
+Use Ctrl+Shift+O to choose a .sparsebundle folder. A bundle has a separate
+stored-component digest (bundle-components-v1). Its logical sector digest
+can differ because missing bands are represented as zeroes. Keep all parts.
+
+Unencrypted APFS data volumes and supported image layouts are the intended
+sources. Encrypted volumes, encrypted DMGs, Fusion containers and sealed
+system volumes are unsupported. A readable partition table does not guarantee
+that a particular volume, compression format or record is readable.
+
+Keep a verified copy
+--------------------
+
+Select the original files or folders. Choose verified copy (校验复制到…).
+Select a folder on another disk with enough free space. A fresh batch keeps
+its own record. The app compares SHA-256 over two source reads with a read
+of the destination. Keep the record and save its digest separately.
+
+Read the counts and the exceptions, especially skipped paths, name conflicts,
+resource forks and other extended attributes. A normal Explorer copy has no
+verification record. A successful content check covers only the bytes read.
+It cannot detect an incomplete original without a trusted reference.
+
+Use Ctrl+Shift+L to compare an existing local copy, Ctrl+Shift+V to revisit
+a batch and Ctrl+Shift+H for a trusted manifest. A directory comparison need
+not include extra local files or metadata. If any copy differs, retain both.
+Never delete an original on the strength of a filename or a matching size.
+
+Edit files without changing the source
+--------------------------------------
+
+In drive management (盘符管理), select a supported source. For a first test
+use the demo. Choose local editing (本地可编辑), then create a workspace
+(新建工作区) in a new file on a fixed local NTFS drive. Use a free letter.
+Create a small document from Explorer, rename it and save. Close the document
+and detach the drive before opening the same workspace again.
+
+Keep the original source, the .apfswork file and all associated receipts.
+The workspace stores changes. It needs the same source to reconstruct the
+view. Save a separate verified copy of important edited documents too.
+Workspace compaction makes a new change file and still needs the source.
+
+A supported physical-device workspace also uses a matching partition index
+(.apfsidx) and a device receipt (.apfsdevice). This can require multiple
+full reads. Avoid it on an unstable disk. If an identity or digest changes,
+stop and reconnect the original source. Keep the previous files together.
+
+To start with a blank volume, use the new writable drive action and choose
+a new image in a local folder. Capacity choices include space used by APFS
+metadata. A new drive may have less space for files than the image size.
+A new or resumed image is separate from any Mac disk. Keep the previous
+version and the saved receipt until you have reopened and checked the new one.
+The image writer supports a limited set of layouts and operations. Verify
+interoperability independently before you depend on an image in another OS.
+
+Find a file later
+-----------------
+
+Ctrl+F searches the current scope. Ctrl+Shift+F searches the whole volume.
+Ctrl+L accepts a volume path. Ctrl+C copies the path within the volume.
+Ctrl+Shift+C copies a Windows path when the current mounted view permits it.
+Those Windows paths expire when you disconnect.
+
+Ctrl+Shift+S saves an offline catalog. Ctrl+Shift+I opens a .apfsindex file.
+A catalog contains no file contents. It can include private names and paths.
+The catalog and the partition index have different purposes.
+
+Ctrl+Shift+D compares versions. An old checkpoint can still list a file
+whose blocks have been reused. Compare the bytes against a known good copy.
+
+Paths and identity
+------------------
+
+APFS hard links can give one object several names. Treat the names as paths
+to one object. Check the original APFS path and object ID in file details
+if Windows had to display a converted name. The Windows link count may differ
+from the names recorded by the source. In CLI stat output, rawHex preserves
+the stored timestamp bits and ticksUtc has a resolution of 100 nanoseconds.
+
+Disconnect safely
+-----------------
+
+Save your work, close files and wait for copies to finish. Check for failed
+reads and recent activity. A zero counter does not prove a cable is safe to
+remove. A background drive may stay connected when you close the app.
+Reopen drive management, select the correct session and unmount it. Choose
+unmount and close source (卸载并关闭来源) when offered. Wait for the helper
+to exit. Then use Windows Safely Remove Hardware for the physical device.
+
+After sleep, resume or an unexpected disconnect, check the device identity
+again. Reopen the source before continuing. If a save was interrupted, keep
+the original workspace and receipt and use the recovery option. Do not edit
+or rename recovery material to make it pass a check.
+
+Command line
+------------
+
+In PowerShell, go to the folder containing apfs.exe. These use the demo or
+check installed components without mounting a drive.
+
+    .\apfs.exe check --json
+    .\apfs.exe inspect --demo --json
+    .\apfs.exe tree --demo --json
+    .\apfs.exe stat --demo --json
+    .\apfs.exe help
+
+For a catalog you already saved, substitute its actual local path.
+
+    .\apfs.exe browse --index ".\Catalog.apfsindex" --limit 20 --json
+
+JSON output may contain private paths. Share only a minimal synthetic example.
+
+Credits
+-------
+
+WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos
+https://github.com/winfsp/winfsp
+
+Original project code is licensed under GPL-3.0-only. Portable distributions
+include LICENSE.txt, Third-Party-Notices.txt and component notices in runtime.

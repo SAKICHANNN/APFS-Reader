@@ -1,0 +1,48 @@
+<Project>
+  <PropertyGroup>
+    <CodecDir>$(MSBuildThisFileDirectory)artifacts\native</CodecDir>
+    <ReaderDemo>$(MSBuildThisFileDirectory)artifacts\sample\DemoTimeline.apfs</ReaderDemo>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)'=='Apfs.Reader' and Exists('$(ReaderDemo)')">
+    <None Include="$(ReaderDemo)" Link="Demo.apfs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)'=='Apfs.Core' and Exists('$(CodecDir)\Apfs.Decode.dll')">
+    <None Include="$(CodecDir)\Apfs.Decode.dll;$(CodecDir)\LICENSE-lzfse.txt;$(CodecDir)\LICENSE-bzip2.txt;$(CodecDir)\LICENSE-xz-embedded.txt"
+          Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="ReaderCodecFingerprint" BeforeTargets="GetAssemblyAttributes"
+          Condition="'$(MSBuildProjectName)'=='Apfs.Core' and Exists('$(CodecDir)\Apfs.Decode.dll')">
+    <GetFileHash Files="$(CodecDir)\Apfs.Decode.dll" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ReaderCodecHash"/>
+    </GetFileHash>
+    <ItemGroup>
+      <AssemblyMetadata Include="ApfsCodec" Value="$(ReaderCodecHash)"/>
+    </ItemGroup>
+  </Target>
+  <ItemGroup Condition="'$(MSBuildProjectName)'=='Apfs.Device' and Exists('$(CodecDir)\Apfs.Bridge.exe')">
+    <None Include="$(CodecDir)\Apfs.Bridge.exe" Link="Apfs.Bridge.exe"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="ReaderBridgeFingerprint" BeforeTargets="GetAssemblyAttributes"
+          Condition="'$(MSBuildProjectName)'=='Apfs.Device' and Exists('$(CodecDir)\Apfs.Bridge.exe')">
+    <GetFileHash Files="$(CodecDir)\Apfs.Bridge.exe" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ReaderBridgeHash"/>
+    </GetFileHash>
+    <ItemGroup>
+      <AssemblyMetadata Include="ApfsBridge" Value="$(ReaderBridgeHash)"/>
+    </ItemGroup>
+  </Target>
+  <!-- Generate the two ordinary .NET launchers with their managed entry
+       assemblies in a sibling subdirectory. No path depends on the working
+       directory, a global install, PowerShell or a writable configuration. -->
+  <Target Name="ReaderPortableHost" AfterTargets="Publish"
+          Condition="'$(ReaderLauncher)'!='' and ('$(MSBuildProjectName)'=='Apfs.Cli' or '$(MSBuildProjectName)'=='Apfs.Desktop')">
+    <Error Condition="'$(RuntimeIdentifier)'!='win-x64' or '$(SelfContained)'!='true'" Text="ReaderLauncher requires self-contained win-x64."/>
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(ReaderLauncher)"
+                   AppBinaryName="runtime\$(AssemblyName)$(TargetExt)"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+                   WindowsGraphicalUserInterface="$(_UseWindowsGraphicalUserInterface)"
+                   Retries="$(CopyRetryCount)" RetryDelayMilliseconds="$(CopyRetryDelayMilliseconds)"/>
+  </Target>
+</Project>

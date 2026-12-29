@@ -1,0 +1,19 @@
+<UserControl x:Class="Apfs.Desktop.HelpPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    MaxHeight="454" Focusable="False" AutomationProperties.Name="使用帮助"
+    PreviewKeyDown="HelpKey" Loaded="StartReading">
+  <Grid>
+    <Border Height="454" Visibility="Hidden" IsHitTestVisible="False"/>
+    <TabControl x:Name="Topics" SelectedIndex="0" SelectionChanged="TopicChanged"
+                AutomationProperties.Name="帮助主题" AutomationProperties.HelpText="左右键切换主题，上下键滚动，Esc 关闭"
+                KeyboardNavigation.TabNavigation="Local" ItemContainerStyle="{StaticResource InspectorTab}"
+                Template="{StaticResource InspectorPages}">
+      <TabItem Header="首次挂载"><StackPanel x:Name="Start"/></TabItem>
+      <TabItem Header="资源管理器"><StackPanel x:Name="Explorer"/></TabItem>
+      <TabItem Header="核对副本"><StackPanel x:Name="Copies"/></TabItem>
+      <TabItem Header="常见问题"><StackPanel x:Name="Questions"/></TabItem>
+      <TabItem Header="快捷键"><StackPanel x:Name="Keys"/></TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

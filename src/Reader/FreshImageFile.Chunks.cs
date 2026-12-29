@@ -1,0 +1,173 @@
+using Apfs.Core;
+using Apfs.Reader.Transactions;
+
+namespace Apfs.Reader;
+
+// This path owns a new exclusive NTFS file. There is deliberately no
+// constructor taking an existing image, drive, handle or caller-supplied
+// list of ranges. The only writable object is the unpublished stage.
+internal sealed partial class FreshImageFile
+{
+    object? chunkToken;
+    bool confirmingChunk;
+
+    internal static FreshImageFile StartChunks(string target,ChunkVolume blank,
+        out ISource current,CancellationToken cancel=default,NativeDiskLayout? disk=null)
+    {
+        cancel.ThrowIfCancellationRequested();
+        CheckRevision(ChunkActiveImage.Supports(blank.Layout.Length) && blank.Xid==1 &&
+            blank.Verification is {Mode:ChunkReadMode.Full,Files:0,Directories:0,Checkpoints:1});
+        return StartChunkCopy(target,blank,null,out current,cancel,disk);
+    }
+
+    internal static FreshImageFile StartChunkContinuation(string target,ReopenSource.ChunkContinuation history,
+        out ISource current,CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        var p=history.Receipt;
+        var previous=history.Previous;
+        CheckRevision(p.Disk==null && previous.Verification.Mode==ChunkReadMode.Full && previous.Xid==p.Xid &&
+            previous.Layout.Length==p.Bytes && ChunkActiveImage.Supports(p.Bytes) && p.Xid>=2);
+        history.Lease.Verify(cancel);
+        return StartChunkCopy(target,previous,history,out current,cancel);
+    }
+
+    // A continuation owns a new file just like a blank. Never transfer a
+    // writable source handle, source free-list or unverified delta to a sink.
+    static FreshImageFile StartChunkCopy(string target,ChunkVolume model,ReopenSource.ChunkContinuation? history,
+        out ISource current,CancellationToken cancel,NativeDiskLayout? disk=null)
+    {
+        if(disk!=null)
+        {
+            disk.Check();
+            CheckRevision(history==null && model.Layout.Length==disk.PartitionBytes);
+        }
+        var file=new FreshImageFile(target,model.Layout.Length,allocation:model.Layout.Length==WideStageLength?
+            ImageAllocation.SparseStage:ImageAllocation.Dense,disk:disk);
+        var buffer=new byte[MiB];
+        try
+        {
+            file.chunkToken=model.VersionToken;
+            file.windowDigests=new byte[checked(32*model.Layout.MiB)];
+            while(file.Written<model.Layout.Length)
+            {
+                cancel.ThrowIfCancellationRequested();
+                model.View.Read(file.Written,buffer);
+                Digest(buffer,file.Window(checked((int)(file.Written/MiB))));
+                file.Append(buffer);
+            }
+            current=file.Seal(cancel);
+            CheckRevision(model.Verify(current,cancel:cancel)==model.Verification &&
+                model.View.Sha256(cancel)==file.Sha256);
+            if(history!=null)
+            {
+                history.Lease.Verify(cancel);
+                CheckRevision(history.Receipt.Sha256.Equals(file.Sha256,StringComparison.OrdinalIgnoreCase));
+            }
+            return file;
+        }
+        catch{file.Dispose();throw;}
+        finally{Array.Clear(buffer);}
+    }
+
+    internal ISource ReviseChunks(ChunkVolume before,ChunkVolume next,CancellationToken cancel=default)
+    {
+        lock(gate)
+        {
+            try
+            {
+                Require(Stage.Sealed);
+                cancel.ThrowIfCancellationRequested();
+                CheckRevision(!chunksFinal && !revisable && inspected && chunkToken==before.VersionToken &&
+                    next.Follows(chunkToken) && next.Layout.Length==length && before.Layout.Length==length &&
+                    next.Xid==before.Xid+1 && windowDigests?.Length==32*before.Layout.MiB);
+                stage=Stage.Revising;
+                current=null;
+                inspected=false;
+                hash=null;
+
+                CheckStage();
+                if(allocation==ImageAllocation.SparseStage)
+                {
+                    // Reserve for one entire main slot and all metadata even
+                    // when no physical ranges have yet been allocated there.
+                    var g=next.Layout;
+                    RequireRoom(guard.AvailableBytes(),checked((long)(g.First+g.VolumeWidth)*PageBytes));
+                }
+                using var windows=new WindowAudit(this,cancel);
+                var file=guard.Stream;
+                int barriers=0;
+                void Check(AccessKind kind,PublicationStage part,long at,int count)
+                {
+                    Require(Stage.Revising);
+                    cancel.ThrowIfCancellationRequested();
+                    CheckRevision((int)part==barriers+(kind==AccessKind.Read?0:1) &&
+                        part is >=PublicationStage.Retired and <=PublicationStage.Clean &&
+                        at>=0 && count>0 && count<=length-at && at%PageBytes==0 && count%PageBytes==0 &&
+                        file.Length==StoredBytes);
+                }
+                int Write(PublicationStage part,long at,ReadOnlySpan<byte> bytes)
+                {
+                    Check(AccessKind.Write,part,at,bytes.Length);
+                    windows.Before(at,bytes.Length);
+                    if(allocation==ImageAllocation.SparseStage)RequireRoom(guard.AvailableBytes(),bytes.Length);
+                    file.Position=Position(at,bytes.Length);
+                    file.Write(bytes);
+                    return bytes.Length;
+                }
+                void Flush(PublicationStage part)
+                {
+                    Require(Stage.Revising);
+                    cancel.ThrowIfCancellationRequested();
+                    CheckRevision((int)part==barriers+1 && barriers<7);
+                    file.Flush(true);
+                    CheckStage();
+                    barriers++;
+                }
+                int Read(PublicationStage part,long at,Span<byte> bytes)
+                {
+                    Check(AccessKind.Read,part,at,bytes.Length);
+                    file.Position=Position(at,bytes.Length);
+                    file.ReadExactly(bytes);
+                    return bytes.Length;
+                }
+                var sink=new ChunkSink(length,Write,Flush,Read);
+                long changed=next.Apply(sink,cancel);
+                Require(Stage.Revising);
+                CheckRevision(barriers==7 && changed>0 && changed<=length);
+                windows.After(next);
+                CheckStage();
+                Require(Stage.Revising);
+                chunkToken=next.VersionToken;
+                stage=Stage.Sealed;
+                var output=current=new Reader(this);
+                CheckRevision(next.Verify(output,cancel:cancel)==next.Verification);
+                Require(Stage.Sealed);
+                cancel.ThrowIfCancellationRequested();
+                return output;
+            }
+            catch{Fail();throw;}
+        }
+    }
+
+    enum AccessKind { Read,Write }
+
+    internal void CommitChunks(ChunkVolume latest,string expected,CancellationToken cancel=default)
+    {
+        lock(gate)
+        {
+            try
+            {
+                Require(Stage.Sealed);
+                CheckRevision(chunksFinal && !revisable && inspected && chunkToken==latest.VersionToken &&
+                    ValidDigest(expected) && hash==expected && latest.Verification.Mode==ChunkReadMode.Full);
+                CheckWhole(expected,cancel);
+                Require(Stage.Sealed);
+                confirmingChunk=true;
+                Commit(cancel);
+            }
+            catch{Fail();throw;}
+            finally{confirmingChunk=false;}
+        }
+    }
+}

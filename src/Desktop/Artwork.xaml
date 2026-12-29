@@ -1,0 +1,75 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DrawingImage x:Key="BrandLogo">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <GeometryDrawing>
+          <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+              <GradientStop Color="#60A7FF" Offset="0"/>
+              <GradientStop Color="#2765F1" Offset=".52"/>
+              <GradientStop Color="#1343B1" Offset="1"/>
+            </LinearGradientBrush>
+          </GeometryDrawing.Brush>
+          <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,64,64" RadiusX="15" RadiusY="15"/></GeometryDrawing.Geometry>
+        </GeometryDrawing>
+        <GeometryDrawing Brush="#D4E8FF" Geometry="M10,30 L17,15 Q18,12 22,12 L42,12 Q46,12 47,15 L54,30 Z"/>
+        <GeometryDrawing Brush="#F9FCFF" Geometry="M10,31 Q10,28 14,28 L50,28 Q54,28 54,31 L54,36 Q54,39 50,39 L14,39 Q10,39 10,36 Z"/>
+        <GeometryDrawing Brush="#F9FCFF" Geometry="M10,45 Q10,42 14,42 L50,42 Q54,42 54,45 L54,49 Q54,52 50,52 L14,52 Q10,52 10,49 Z"/>
+        <GeometryDrawing Brush="#1545B3"><GeometryDrawing.Geometry><EllipseGeometry Center="45,33.5" RadiusX="2.8" RadiusY="2.8"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#14B891"><GeometryDrawing.Geometry><EllipseGeometry Center="45,47" RadiusX="2.8" RadiusY="2.8"/></GeometryDrawing.Geometry></GeometryDrawing>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+  <!-- Vector artwork is kept independent of pixel density and user media. -->
+  <DrawingImage x:Key="DriveIllustration">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <GeometryDrawing Brush="Transparent" Geometry="M0,0 H315 V215 H0Z"/>
+        <GeometryDrawing Brush="#D8E6FF">
+          <GeometryDrawing.Geometry>
+            <EllipseGeometry Center="151,116" RadiusX="135" RadiusY="74">
+              <EllipseGeometry.Transform><RotateTransform Angle="-18" CenterX="151" CenterY="116"/></EllipseGeometry.Transform>
+            </EllipseGeometry>
+          </GeometryDrawing.Geometry>
+        </GeometryDrawing>
+        <GeometryDrawing Brush="#C2D5F6" Geometry="M55,143 Q47,139 55,134 L153,83 Q161,79 170,84 L265,133 Q273,138 265,143 L168,194 Q160,198 151,194 Z"/>
+        <GeometryDrawing Brush="#A0B9E7" Geometry="M53,142 L52,126 L268,126 L268,142 Q268,147 263,149 L169,197 Q160,202 151,197 L58,149 Q53,147 53,142 Z"/>
+        <GeometryDrawing Brush="#829ED1" Geometry="M161,200 Q165,199 169,197 L263,149 Q268,147 268,142 L268,126 L161,160 Z"/>
+        <GeometryDrawing Brush="#F8FBFF" Geometry="M55,130 Q49,126 55,122 L152,72 Q160,68 169,72 L265,122 Q272,126 265,130 L169,180 Q160,184 151,180 Z"/>
+        <GeometryDrawing Brush="#405F98" Geometry="M53,114 L53,88 H268 L268,114 Q268,121 262,124 L169,172 Q160,177 151,172 L59,124 Q53,121 53,114 Z"/>
+        <GeometryDrawing Brush="#213D79" Geometry="M160,175 L268,88 L268,114 Q268,121 262,124 L169,172 Q165,174.5 160,175 Z"/>
+        <GeometryDrawing Brush="#6582BA" Geometry="M53,94 L160,147 V154 L53,102 Z"/>
+        <GeometryDrawing Brush="#27467C" Geometry="M68,111 L124,140 L124,145 L68,116 Z"/>
+        <GeometryDrawing Brush="#54F1CB" Geometry="M136,145 L146,150 L146,155 L136,150 Z"/>
+        <GeometryDrawing Brush="#C2D9FF" Geometry="M53,87 L53,94 Q53,98 59,101 L151,149 Q160,154 169,149 L262,101 Q268,98 268,94 L268,87 Z"/>
+        <GeometryDrawing Geometry="M57,93 Q48,88 57,83 L151,34 Q160,29 169,34 L263,83 Q273,88 263,93 L169,142 Q160,147 151,142 Z">
+          <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0,.2" EndPoint="1,.8">
+              <GradientStop Color="#FFFFFF" Offset="0"/>
+              <GradientStop Color="#ECF3FF" Offset=".7"/>
+              <GradientStop Color="#DAE6FC" Offset="1"/>
+            </LinearGradientBrush>
+          </GeometryDrawing.Brush>
+        </GeometryDrawing>
+        <GeometryDrawing Brush="#C7DBF7" Geometry="M140,53 L157,44 Q161,42 165,44 L211,68 L205,71 L161,49 L144,57 Z"/>
+        <GeometryDrawing Brush="#E0EBFE" Geometry="M86,87 L120,69 185,103 151,121 Z"/>
+        <GeometryDrawing Brush="#FFFFFF" Geometry="M96,88 L119,76 124,79 101,91 Z M106,93 L129,81 134,84 111,96 Z M116,98 L132,90 137,93 121,101 Z"/>
+        <GeometryDrawing Brush="#184BC3" Geometry="M197,61 L207,59 Q226,59 240,41 L251,43 L274,57 L278,92 Q280,128 250,155 L241,157 Q198,140 198,104 Z"/>
+        <GeometryDrawing Geometry="M208,59 Q227,56 248,39 Q268,53 287,56 L287,98 Q286,131 250,155 Q209,135 208,101 Z">
+          <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint=".9,1">
+              <GradientStop Color="#67ACFF" Offset="0"/>
+              <GradientStop Color="#347AFF" Offset=".5"/>
+              <GradientStop Color="#1548C7" Offset="1"/>
+            </LinearGradientBrush>
+          </GeometryDrawing.Brush>
+        </GeometryDrawing>
+        <GeometryDrawing Brush="#32FFFFFF" Geometry="M248,39 Q268,53 287,56 L287,98 Q286,131 250,155 Z"/>
+        <GeometryDrawing Geometry="M228,97 L243,110 L269,77">
+          <GeometryDrawing.Pen><Pen Brush="White" Thickness="8" StartLineCap="Round" EndLineCap="Round" LineJoin="Round"/></GeometryDrawing.Pen>
+        </GeometryDrawing>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+</ResourceDictionary>

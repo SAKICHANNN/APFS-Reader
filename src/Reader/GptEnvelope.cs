@@ -1,0 +1,167 @@
+using System.Security.Cryptography;
+using System.Text;
+using Apfs.Core;
+using static System.Buffers.Binary.BinaryPrimitives;
+
+namespace Apfs.Reader;
+
+/// <summary>
+/// A single-partition GPT disk created in a new ordinary file. The caller can
+/// choose sector size but cannot choose device addresses or writable extents.
+/// </summary>
+public sealed record NativeDiskLayout(int SectorBytes,long PartitionBytes,Guid DiskId,Guid PartitionId)
+{
+    internal const int Padding=1<<20;
+    public long DiskBytes=>checked(PartitionBytes+2L*Padding);
+    public long PartitionStart=>Padding;
+
+    internal static bool Supported(long bytes)=>bytes is (4L<<20) or (16L<<20) or (64L<<20) or (128L<<20) or
+        (192L<<20) or (512L<<20) or (1024L<<20);
+    internal bool Valid=>SectorBytes is 512 or 4096 && Supported(PartitionBytes) &&
+        DiskId!=Guid.Empty && PartitionId!=Guid.Empty && DiskId!=PartitionId &&
+        DiskId!=Partition.ApfsType && PartitionId!=Partition.ApfsType;
+
+    internal void Check()
+    {
+        if(!Valid)throw new ArgumentException("请选择 512 或 4096 字节扇区，以及支持的 GPT 镜像容量。");
+    }
+
+    internal static NativeDiskLayout New(int sector,long bytes)
+    {
+        var plan=new NativeDiskLayout(sector,bytes,Guid.NewGuid(),Guid.NewGuid());
+        plan.Check();
+        return plan;
+    }
+}
+
+// UEFI 2.11 §5.2–5.3. Both headers and arrays, protective MBR and
+// *all* bytes outside the partition are immutable throughout a session.
+internal sealed class GptEnvelope
+{
+    const int Pad=NativeDiskLayout.Padding,EntryBytes=128,Entries=128,Table=Entries*EntryBytes;
+    readonly byte[] front=new byte[Pad],back=new byte[Pad];
+    readonly NativeDiskLayout plan;
+    internal GptEnvelope(NativeDiskLayout plan)
+    {
+        plan.Check();
+        this.plan=plan;
+        int sector=plan.SectorBytes;
+        long end=plan.DiskBytes/sector-1,first=Pad/sector;
+        int tables=Table/sector;
+        var mbr=front.AsSpan();
+        mbr[448]=2; // first CHS 0,0,2
+        mbr[450]=0xee;
+        // Conventional 255 heads and 63 sectors per track for legacy readers.
+        long cylinder=end/(255*63);
+        if(cylinder>1023)mbr.Slice(451,3).Fill(0xff);
+        else
+        {
+            mbr[451]=(byte)(end/63%255);
+            mbr[452]=(byte)((end%63+1)|((cylinder>>2)&0xc0));
+            mbr[453]=(byte)(cylinder&255);
+        }
+        WriteUInt32LittleEndian(mbr[454..],1);
+        WriteUInt32LittleEndian(mbr[458..],checked((uint)Math.Min(end,uint.MaxValue)));
+        mbr[510]=0x55;mbr[511]=0xaa;
+        var entries=front.AsSpan(2*sector,Table);
+        Partition.ApfsType.TryWriteBytes(entries);
+        plan.PartitionId.TryWriteBytes(entries[16..]);
+        WriteInt64LittleEndian(entries[32..],first);
+        WriteInt64LittleEndian(entries[40..],first+plan.PartitionBytes/sector-1);
+        Encoding.Unicode.GetBytes("APFS",entries[56..128]);
+        uint crc=Bytes.Crc32(entries);
+        entries.CopyTo(back.AsSpan(Pad-sector-Table,Table));
+
+        void Header(Span<byte> h,long self,long other,long table)
+        {
+            "EFI PART"u8.CopyTo(h);
+            WriteUInt32LittleEndian(h[8..],0x00010000);
+            WriteUInt32LittleEndian(h[12..],92);
+            WriteInt64LittleEndian(h[24..],self);
+            WriteInt64LittleEndian(h[32..],other);
+            WriteInt64LittleEndian(h[40..],2+tables);
+            WriteInt64LittleEndian(h[48..],end-tables-1);
+            plan.DiskId.TryWriteBytes(h[56..]);
+            WriteInt64LittleEndian(h[72..],table);
+            WriteUInt32LittleEndian(h[80..],Entries);
+            WriteUInt32LittleEndian(h[84..],EntryBytes);
+            WriteUInt32LittleEndian(h[88..],crc);
+            WriteUInt32LittleEndian(h[16..],Bytes.Crc32(h[..92]));
+        }
+        Header(front.AsSpan(sector,sector),1,end,2);
+        Header(back.AsSpan(Pad-sector),end,1,end-tables);
+    }
+
+    // The only caller supplies the new, exclusive, already pinned stage.
+    internal void Initialize(WorkspaceFileGuard stage)
+    {
+        var file=stage.Stream;
+        if(!stage.IsNewDisk(plan) || file.Length!=0 || file.Position!=0 || stage.PartialPath.Length==0)throw Invalid();
+        file.Write(front);
+        file.Position=plan.DiskBytes-Pad;
+        file.Write(back);
+        file.Flush(true);
+        stage.VerifyStage();
+        Verify(new Readback(file));
+        file.Position=Pad;
+    }
+
+    static InvalidDataException Invalid()=>new("GPT 表或分区外字节与创建计划不一致，不能发布磁盘镜像。");
+
+    sealed class Readback(FileStream file):ISource
+    {
+        public long Length=>file.Length;
+        public void Read(long offset,Span<byte> destination)
+        {
+            Bounds.Require(Length,offset,destination.Length);
+            file.Position=offset;
+            file.ReadExactly(destination);
+        }
+        public void Dispose(){}
+    }
+
+    internal void Verify(FileStream file)=>Verify(new Readback(file));
+
+    internal void Verify(ISource disk)
+    {
+        if(disk.Length!=plan.DiskBytes ||
+            DiskLayout.Read(disk,plan.SectorBytes) is not [var partition] ||
+            partition!=new Partition(Pad,plan.PartitionBytes,plan.PartitionId,"APFS",plan.SectorBytes))
+            throw Invalid();
+        Span<byte> buffer=stackalloc byte[8192];
+        for(int i=0;i<Pad;i+=buffer.Length)
+        {
+            disk.Read(i,buffer);
+            if(!buffer.SequenceEqual(front.AsSpan(i,buffer.Length)))throw Invalid();
+            disk.Read(plan.DiskBytes-Pad+i,buffer);
+            if(!buffer.SequenceEqual(back.AsSpan(i,buffer.Length)))throw Invalid();
+        }
+    }
+
+    internal string Digest(FileStream file,string partitionSha256,CancellationToken cancel)
+    {
+        Verify(file);
+        using var whole=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var part=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buf=new byte[Pad];
+        file.Position=0;
+        try
+        {
+            for(long pos=0;pos<plan.DiskBytes;pos+=buf.Length)
+            {
+                cancel.ThrowIfCancellationRequested();
+                file.ReadExactly(buf);
+                if(pos==0 || pos==plan.DiskBytes-Pad)
+                {
+                    if(!buf.AsSpan().SequenceEqual(pos==0?front:back))throw Invalid();
+                }
+                else part.AppendData(buf);
+                whole.AppendData(buf);
+            }
+            if(file.Position!=plan.DiskBytes || file.Length!=plan.DiskBytes ||
+                Convert.ToHexString(part.GetHashAndReset())!=partitionSha256)throw Invalid();
+            return Convert.ToHexString(whole.GetHashAndReset());
+        }
+        finally{Array.Clear(buf);}
+    }
+}

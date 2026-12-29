@@ -1,0 +1,2 @@
+# All tracked files are text. The same sources go into C#, WPF and native builds.
+* text eol=lf

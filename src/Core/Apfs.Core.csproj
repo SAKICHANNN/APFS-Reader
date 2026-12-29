@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Apfs.Tests"/>
+    <InternalsVisibleTo Include="Apfs.Reader"/>
+    <InternalsVisibleTo Include="Apfs.Export"/>
+  </ItemGroup>
+</Project>
