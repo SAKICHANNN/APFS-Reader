@@ -8,7 +8,20 @@ namespace Apfs.Reader;
 /// save. The selected state may therefore contain a partially saved document.
 /// </summary>
 public sealed record WorkspaceVersion(string SourceId,long CurrentGeneration,long Generation,long SourceBytes,
-    long TargetBytes,string SourceSha256,string TargetSha256,int Blocks,long PayloadBytes);
+    long TargetBytes,string SourceSha256,string TargetSha256,int Blocks,long PayloadBytes)
+{
+    public WorkspaceChanges? Changes {get;init;}
+}
+
+/// <summary>An earlier name and logical length. Folders have no byte count.</summary>
+public sealed record WorkspaceExample(string Path,long? Bytes);
+
+/// <summary>
+/// Earlier visible names affected by later name or file record changes.
+/// Aliases count separately. Folder metadata and later additions are excluded.
+/// A change does not prove the bytes differ or that a path is now absent.
+/// </summary>
+public sealed record WorkspaceChanges(int Count,WorkspaceExample? First,WorkspaceExample? Second,WorkspaceExample? Third);
 
 /// <summary>Save a prior state of a closed, clean workspace under a new name.</summary>
 public static class WorkspaceHistory
@@ -58,10 +71,18 @@ public static class WorkspaceHistory
         if(expected!=null && (original!=expected.SourceSha256 || prefix!=expected.TargetSha256))throw Changed();
 
         // A readable old snapshot must never excuse a damaged current one.
-        WorkspaceRecovery.Review(catalog,current,current.FileBytes,cancel,progress);
-        var (blocks,payload)=WorkspaceRecovery.Review(catalog,earlier,earlier.FileBytes,cancel,progress);
+        WorkspaceManifest? latest=null;
+        WorkspaceChanges? changes=null;
+        WorkspaceRecovery.Review(catalog,current,current.FileBytes,cancel,progress,(_,manifest)=>latest=manifest);
+        var (blocks,payload)=WorkspaceRecovery.Review(catalog,earlier,earlier.FileBytes,cancel,progress,(tree,_)=>
+        {
+            var (total,picks)=tree.EarlierExamples(latest!,cancel);
+            WorkspaceExample? At(int n)=>n>=picks.Length?null:
+                new(picks[n].Path,picks[n].Folder?null:picks[n].Length);
+            changes=new(total,At(0),At(1),At(2));
+        });
         var version=new WorkspaceVersion(identity,current.Generation,number,current.FileBytes,earlier.FileBytes,
-            original,prefix,blocks,payload);
+            original,prefix,blocks,payload){Changes=changes};
         pin.VerifyLocalHistory();
         // For SaveAs the publisher repeats the image check immediately
         // before the final rename. Preview has no publisher.

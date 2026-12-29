@@ -124,6 +124,12 @@ the same handle and checks both directory states. It checks the records
 through the latest commit, including data that newer versions replaced. The
 preview identifies the entire journal and the selected prefix by SHA-256.
 
+The preview can show up to three earlier names that have since changed.
+It favors deleted or renamed names and file edits. A metadata update can
+also appear. A given path might now contain another file. The comparison
+counts visible names, including hard link aliases, and does not inspect the
+document format. Keep the preview private if the names are sensitive.
+
 `WorkspaceHistory.SaveAs` requires a fresh match to that preview and a new
 `.apfswork` name. It reads the whole source again, copies the selected prefix,
 checks the copy and replays it before a non-replacing rename. An interruption

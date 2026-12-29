@@ -8,10 +8,13 @@ internal sealed record WorkspaceRepackResult(long SourceBytes,long TargetBytes,l
 internal sealed partial class WorkspaceTree
 {
     // 走和挂载相同的重放与目录校验。只保留修订记录，允许先释放整棵合并目录树。
-    internal static WorkspaceManifest RepackSnapshot(Catalog catalog,WorkspaceLog log,CancellationToken cancel)
+    internal static WorkspaceManifest RepackSnapshot(Catalog catalog,WorkspaceLog log,CancellationToken cancel,
+        Action<WorkspaceTree,WorkspaceManifest>? inspect=null)
     {
         var tree=new WorkspaceTree(catalog,log,()=>0,cancel);
-        return new(tree.next,tree.names.Values.ToArray(),tree.contents.Values.ToArray());
+        var manifest=new WorkspaceManifest(tree.next,tree.names.Values.ToArray(),tree.contents.Values.ToArray());
+        inspect?.Invoke(tree,manifest);
+        return manifest;
     }
 }
 

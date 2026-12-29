@@ -59,6 +59,8 @@ internal static partial class Suite
         Require(version.CurrentGeneration==6 && version.Generation==3 && version.TargetBytes==ends[3] &&
             version.TargetSha256==Hash(bytes.AsSpan(0,ends[3])) && version.Blocks==2 && version.PayloadBytes==data.Length,
             "before the rename and overwrite");
+        Require(prior.Changes==new WorkspaceChanges(1,new(renamed,data.Length),null,null) &&
+            version.Changes==new WorkspaceChanges(1,new(original,data.Length),null,null),"names in each version");
         Require(Directory.GetFiles(dir).Length==2,"preview creates no files");
 
         string output=Work("restored");
@@ -71,7 +73,7 @@ internal static partial class Suite
         foreach(var wrong in new[]{version with{SourceId=new string('C',64)},version with{CurrentGeneration=55},
             version with{Generation=2},version with{SourceBytes=1},version with{TargetBytes=4096},
             version with{SourceSha256=version.TargetSha256},version with{TargetSha256=version.SourceSha256},
-            version with{Blocks=20},version with{PayloadBytes=99}})
+            version with{Changes=null},version with{Blocks=20},version with{PayloadBytes=99}})
             Reject<InvalidDataException>(()=>WorkspaceHistory.SaveAs(choice,source,output,wrong),"preview must match exactly");
         Reject<IOException>(()=>WorkspaceHistory.SaveAs(choice,source,source,version),"no in-place restore");
         Reject<IOException>(()=>WorkspaceHistory.SaveAs(choice,source,Path.ChangeExtension(output,"apfs"),version),
@@ -129,6 +131,39 @@ internal static partial class Suite
         Require(deltaBytes.AsSpan(^8).SequenceEqual("COMMIT02"u8) &&
             File.ReadAllBytes(delta).AsSpan(0,deltaBytes.Length).SequenceEqual(deltaBytes) &&
             choice.MaintainWorkspace(savedDelta).Generation==21,"earlier delta is independently usable");
+
+        Require(patch.Changes==new WorkspaceChanges(0,null,null,null),"later additions are not earlier names");
+        var many=Work("changes");
+        string longName=@"\"+new string('草',224)+"稿 📷.bin";
+        long at;
+        using(var pin=WorkspaceFileGuard.Open(many,true))
+        using(var log=new WorkspaceLog(pin.Stream,identity,true))
+        {
+            var tree=new WorkspaceTree(catalog,log,pin.AvailableBytes);
+            var folder=tree.Create(@"\folder",true,0);
+            var attr=tree.Create(@"\properties",false,0);
+            var edit=tree.Create(longName,false,0);
+            tree.Write(edit,0,data);
+            var move=tree.Create(@"\move",false,0);
+            var gone=tree.Create(@"\gone",false,0);
+            tree.Write(gone,0,[1]);
+            var keep=tree.Create(@"\unchanged",false,0);
+            tree.Write(keep,0,data);
+            at=log.Generation;
+            tree.Basic(attr,uint.MaxValue,0,0,1,0);
+            tree.Rename(move,@"\moved",false);
+            tree.Write(edit,0,"later"u8);
+            tree.Delete(gone);
+            tree.Delete(folder);
+        }
+        Require(WorkspaceHistory.Preview(choice,many,at).Changes==new WorkspaceChanges(5,
+            new(@"\gone",1),new(@"\move",0),new(longName,data.Length)),
+            "removal, rename and same-size overwrite ahead of metadata, folder and unchanged rows");
+        Require(WorkspaceHistory.Preview(choice,many).Changes==
+            new WorkspaceChanges(1,new(@"\folder",null),null,null),"folder distinct from empty file");
+        var moveOnly=Fixture("renamed",bytes.AsSpan(0,ends[4]));
+        Require(WorkspaceHistory.Preview(choice,moveOnly).Changes==version.Changes,"earlier name before rename");
+        Require(WorkspaceHistory.Preview(choice,shifted).Changes==prior.Changes,"earlier size at same path");
 
         using(var demo=Session.Demo())
         {

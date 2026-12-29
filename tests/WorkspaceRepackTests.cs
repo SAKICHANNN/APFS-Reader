@@ -66,6 +66,21 @@ internal static partial class Suite
             var result=WorkspaceRepack.Copy(catalog,source,output);
             Require(result is {Blocks:0,PayloadBytes:0} && output.Metadata!.AsSpan().SequenceEqual(noEdits),
                 "committed empty manifest");
+            using var modified=Empty();
+            var initial=new WorkspaceTree(catalog,source,()=>free);
+            var later=new WorkspaceTree(catalog,modified,()=>free);
+            var alias=later.Find(@"\b")!;
+            later.Write(alias,0,[55]);
+            var snapshot=WorkspaceTree.RepackSnapshot(catalog,modified,default);
+            var changed=initial.EarlierExamples(snapshot,default);
+            Require(changed.Total==3 && changed.Examples.Select(n=>n.Name).SequenceEqual(["a","b","c"]),
+                "one edited body has three visible earlier names");
+            later.Delete(later.Find(@"\a")!);
+            snapshot=WorkspaceTree.RepackSnapshot(catalog,modified,default);
+            changed=initial.EarlierExamples(snapshot,default);
+            Require(changed.Total==3 && changed.Examples[0].Name=="a","removed alias shown before surviving edits");
+            Reject<OperationCanceledException>(()=>initial.EarlierExamples(snapshot,new CancellationToken(true)),
+                "cancellable earlier-name comparison");
             Reject<InvalidDataException>(()=>WorkspaceRepack.Copy(catalog,source,output),"committed target");
         }
 

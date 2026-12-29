@@ -91,9 +91,9 @@ public static class WorkspaceRecovery
     // Reuse the mount's directory, link and range checks. An active reference
     // must be readable entirely from the retained bytes, never from the tail.
     internal static (int Blocks,long Payload) Review(Catalog catalog,WorkspaceLog log,long keep,
-        CancellationToken cancel,IProgress<ScanProgress>? progress)
+        CancellationToken cancel,IProgress<ScanProgress>? progress,Action<WorkspaceTree,WorkspaceManifest>? inspect=null)
     {
-        var manifest=WorkspaceTree.RepackSnapshot(catalog,log,cancel);
+        var manifest=WorkspaceTree.RepackSnapshot(catalog,log,cancel,inspect);
         if(log.Metadata is not {} bytes || !manifest.Encode().AsSpan().SequenceEqual(bytes))
             throw new InvalidDataException("重放目录与已提交的工作区清单不一致。");
         int blocks=0;
