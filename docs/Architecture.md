@@ -82,10 +82,19 @@ replayed directory against the export rules before attaching to WinFsp.
 The Windows drive has a **16 GiB logical budget** including one 4 KiB
 page per file or folder and each file's length rounded up to a page.
 A single file in the root can use 16 GiB minus 4 KiB. The directory
-allows up to 1,536 entries with up to 32 levels and 120 UTF-16 code
-units per name. The reported free space also accounts for the available
-space on the PC. A journal can grow larger than the logical file data
-as it records successive edits. Export requires additional space.
+allows up to 32,768 entries with up to 32 levels and 120 UTF-16 code
+units per name. This higher item limit applies only to local drives
+that build a new catalog on export. The manager and Windows both report
+the minimum of the logical space, the usable local journal space and
+the data described by the remaining manifest space. Many long names
+can make that last constraint significant. Earlier edits use additional
+space on the PC. Export also requires space for a separate file.
+
+The `local-scale` check seeds an in-memory journal with 32,768 files,
+edits it at the item limit and reopens a standalone export to compare
+every name and the replacement file's bytes. A second directory of long
+Unicode names checks reported free space. This measures the supported
+directory size. It does not time 32,768 individual creates in Explorer.
 
 ### Copying a disconnected local drive
 

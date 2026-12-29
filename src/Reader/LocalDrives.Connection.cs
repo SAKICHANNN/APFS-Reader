@@ -7,7 +7,7 @@ public static partial class LocalDrives
 {
     /// <summary>Logical budget for all files, folders and name charges combined.</summary>
     public const long CapacityBytes=16L<<30;
-    public const int MaxEntries=BlankVolumeAdmission.MaxItems;
+    public const int MaxEntries=BlankVolumeAdmission.StandaloneItems;
     public const long MaxFileBytes=CapacityBytes-BlankVolumeAdmission.Page;
 
     /// <summary>

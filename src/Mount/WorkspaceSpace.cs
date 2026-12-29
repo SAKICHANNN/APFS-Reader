@@ -26,7 +26,10 @@ internal sealed partial class WorkspaceTree
             // Native images have an independent admission budget and a
             // fresh aligned journal. Reported native space also takes the
             // minimum with the remaining image quota in both callers.
-            if(AdmissionSpace!=null)return JournalPayload(room);
+            // Standalone drives can contain enough long names that the
+            // manifest fills before the logical quota or journal does.
+            if(AdmissionSpace!=null && admission is not BlankVolumeAdmission{Standalone:true})
+                return JournalPayload(room);
             long tail=StoredBytes%4096;
             if(tail!=0)room-=8192-tail;
             long metadata=WorkspaceManifest.Limit-ManifestBytes;

@@ -1,0 +1,117 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using Apfs.Mount;
+using Apfs.Reader;
+using Apfs.Reader.Images;
+using Microsoft.Win32.SafeHandles;
+using static Fsp.FileSystemBase;
+
+namespace Apfs.Tests;
+
+internal static partial class Suite
+{
+    public static void LocalScaleTests(string root)
+    {
+        MountRuntime.Prepare();
+        RunLocalScale(root);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void RunLocalScale(string root)
+    {
+        int before=count;
+        var watch=Stopwatch.StartNew();
+        string dir=Directory.CreateDirectory(Path.Combine(root,"scratch","local-scale-"+Guid.NewGuid().ToString("N"))).FullName;
+        var created=LocalDrives.Create(Path.Combine(dir,"Scale.apfswork"),"Scale");
+        var request=LocalDrives.Connection(created.Workspace);
+        using var session=Session.Image(created.Starter.Path);
+        var view=session.Inspect(session.Layout.Single());
+        var source=session.Read(view.Selection.Volumes.Single());
+        session.CheckSpace();
+        string identity=session.WorkspaceIdentity();
+        using var pipe=new AnonymousPipeServerStream(PipeDirection.Out);
+        using var handle=new SafeFileHandle(pipe.SafePipeHandle.DangerousGetHandle(),ownsHandle:false);
+        using var log=new WorkspaceLog(new ContinuationFile(handle),identity,true);
+        log.StartFingerprint();
+        Require(log.Fingerprint==created.InitialWorkspaceSha256,"same header as the fresh pair");
+        const int limit=LocalDrives.MaxEntries;
+        Require(limit==32768 && NativeVolumes.MaxEntries==1536,"separate limits");
+        // One real encoded manifest avoids tens of thousands of flushes.
+        // Subsequent edits still take the regular journal and replay path.
+        string Name(int i)=>i switch
+        {
+            0=>FirstPeer,1=>LastPeer,2=>AlbumPeer,3=>FilmPeer,_=>$"IMG_{i:D6}.jpg"
+        };
+        const ulong first=WorkspaceTree.FirstNew;
+        ulong now=WorkspaceTree.Now;
+        var names=Enumerable.Range(0,limit).Select(i=>new WorkspaceName(first+(ulong)i,1,Name(i),false,false)).ToArray();
+        var files=names.Select(n=>new WorkspaceContent(n.Key,WorkspaceTree.Archive,now,now,now,now,
+            WorkspaceData.Original(0))).ToArray();
+        var manifest=new WorkspaceManifest(first+limit,names,files);
+        var encoded=manifest.Encode();
+        log.Commit(encoded);
+        WorkspaceTree Open()
+        {
+            var tree=new WorkspaceTree(source,log,()=>32L<<30);
+            LocalDrives.Bind(request,session,tree,log.Fingerprint,default);
+            return tree;
+        }
+        var tree=Open();
+        long generation=log.Generation,length=log.FileBytes;
+        string? fingerprint=log.Fingerprint;
+        Require(tree.Root.Children!.Count==limit && LocalDrives.Remaining(tree)==LocalDrives.CapacityBytes-limit*4096L,
+            "charge every name once");
+        var fs=new WorkspaceFileSystem(tree,44,new MountCounters(),message=>throw new Exception(message));
+        Require(fs.Create(@"\overflow",0,3,0,[],0,out _,out _,out _,out _)==STATUS_DISK_FULL &&
+            log.Generation==generation && log.FileBytes==length && log.Fingerprint==fingerprint && !tree.Failed,
+            "entry cap refuses before any append");
+        var edit=Stopwatch.StartNew();
+        tree.Delete(tree.Find("\\"+Name(37))!);
+        var replacement=tree.Create(@"\replacement.raw",false,0);
+        tree.Write(replacement,0,[7,2,9,11,16,5,4]);
+        tree.Rename(tree.Find("\\"+Name(500))!,@"\旅行.jpg",false);
+        edit.Stop();
+        Require(tree.Generation==generation+4 && !tree.Failed && log.Fingerprint!=fingerprint &&
+            tree.Root.Children.Count==limit,"replace and rename at the limit");
+        log.VerifyCommitted(default);
+        var replay=Open();
+        var measured=FreshWorkspace.MeasureLocal(replay,replay.Generation,replay.StoredBytes,default);
+        using var output=FreshWorkspace.Export(session,replay,fit:true);
+        Require(output.Length==measured.Length && measured.Prefix==(output.UsedBytes+(4L<<20)-1)/(4L<<20)*(4L<<20),
+            "full catalog size matches the estimate");
+        var catalog=InspectFresh(output);
+        var expected=names.Select(n=>n.Name).ToHashSet(StringComparer.Ordinal);
+        expected.Remove(Name(37));expected.Remove(Name(500));
+        expected.Add("replacement.raw");expected.Add("旅行.jpg");
+        Require(expected.Count==limit && catalog.Root.Children.Count==limit &&
+            catalog.Root.Children.All(n=>expected.Remove(n.Name)) && expected.Count==0,"every exact name after export");
+        var data=new byte[7];
+        catalog.Read(catalog.Find("replacement.raw")!,0,data);
+        Require(data.AsSpan().SequenceEqual(new byte[]{7,2,9,11,16,5,4}),"replacement content after export");
+        output.VerifyWorkspace();
+        Require(log.Generation==generation+4 && new FileInfo(created.Workspace).Length==4096,
+            "the synthetic journal stayed in memory");
+        // For many long names the block table can fill before the 16 GiB
+        // logical budget. Both the manager and WinFsp must see that limit.
+        using var longLog=new WorkspaceLog(new ContinuationFile(handle),identity,true);
+        longLog.StartFingerprint();
+        var prefix=new string('图',114);
+        var wideNames=names.Select((n,i)=>n with{Name=prefix+i.ToString("D6")}).ToArray();
+        var wide=new WorkspaceManifest(first+limit,wideNames,files).Encode();
+        longLog.Commit(wide);
+        var longTree=new WorkspaceTree(source,longLog,()=>32L<<30);
+        LocalDrives.Bind(request,session,longTree,longLog.Fingerprint,default);
+        long left=LocalDrives.Remaining(longTree);
+        long upper=(WorkspaceManifest.Limit-wide.Length)/WorkspaceManifest.BlockBytes*(long)WorkspaceData.Page;
+        var full=new WorkspaceFileSystem(longTree,45,new MountCounters(),message=>throw new Exception(message));
+        Require(upper<(4L<<30) && left<=upper && left>upper-(2L<<20) &&
+            full.GetVolumeInfo(out var info)==0 && info.TotalSize==LocalDrives.CapacityBytes &&
+            info.FreeSize==(ulong)left,"directory metadata reduces the reported free bytes");
+        longTree.Write(longTree.Find("\\"+wideNames[21].Name)!,0,[1,2,3]);
+        Require(LocalDrives.Remaining(longTree)<left && !longTree.Failed,
+            "existing files remain editable at the entry cap");
+        longLog.VerifyCommitted(default);
+        Console.WriteLine($"PASS  {count-before} local drive scale checks, entries {limit}, manifest {encoded.Length}, log {log.FileBytes}");
+        Console.WriteLine($"SCALE  image {output.Length}, prefix {measured.Prefix}, four edits {edit.ElapsedMilliseconds} ms, total {watch.ElapsedMilliseconds} ms");
+    }
+}

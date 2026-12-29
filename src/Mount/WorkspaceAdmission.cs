@@ -18,9 +18,13 @@ internal interface IWorkspaceAdmission
 internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
 {
     internal const int Page=4096,MaxItems=1536;
+    // Standalone saves rebuild their catalog. Revisions of fixed-size
+    // volumes must still fit their original transaction geometry.
+    internal const int StandaloneItems=32_768;
     static readonly ulong Epoch=(ulong)DateTime.UnixEpoch.ToFileTimeUtc();
     public long CapacityBytes {get;}
     readonly bool standalone;
+    internal bool Standalone=>standalone;
 
     // A local drive exports to a fresh catalog. Windows still forbids
     // duplicate spellings in one parent, regardless of the APFS hash.
@@ -84,7 +88,7 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
 
     long CheckVisible(WorkspaceManifest candidate,ulong first)
     {
-        if(candidate.Names.Length>MaxItems)throw new WorkspaceRefused(STATUS_DISK_FULL);
+        if(candidate.Names.Length>(standalone?StandaloneItems:MaxItems))throw new WorkspaceRefused(STATUS_DISK_FULL);
         var nodes=new Dictionary<ulong,WorkspaceName>();
         HashSet<WorkspaceName>? siblings=standalone?new(Siblings.Instance):null;
         HashSet<(ulong,uint)>? buckets=standalone?null:new();
