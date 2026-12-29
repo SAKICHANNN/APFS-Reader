@@ -184,9 +184,12 @@ public partial class MainWindow
         var names=DriveLetters.Choices().Select(c=>c+":").ToArray();
         LetterChoice.ItemsSource=names;
         LetterChoice.SelectedIndex=names.Length==0?-1:Math.Max(0,Array.IndexOf(names,old));
-        if(Current!=null)AttachButton.IsEnabled=Reader?.Failed==false && MountRuntime.Version!=null && names.Length>0;
-        AttachButton.ToolTip=names.Length==0?VolumeText.NoLetters:MountRuntime.Version==null?
-            VolumeText.NoWinFsp:VolumeText.MountTip;
+        bool available=MountRuntime.Version!=null;
+        bool ready=Current!=null && Reader is {Failed:false,Mount:null} && available;
+        FolderButton.IsEnabled=ready;
+        FolderButton.ToolTip=available?VolumeText.AsFolderHint:VolumeText.NoWinFsp;
+        AttachButton.IsEnabled=ready && names.Length>0;
+        AttachButton.ToolTip=!available?VolumeText.NoWinFsp:names.Length==0?VolumeText.NoLetters:VolumeText.MountTip;
     }
     void LetterRefresh(object? sender,EventArgs e)=>RefreshLetters();
     void UpdateMount()
@@ -195,6 +198,7 @@ public partial class MainWindow
         var m=s.Mount;
         bool mounted=m?.IsMounted==true;
         bool dual=mounted && m?.Reference!=null;
+        bool folder=mounted && m?.UsesFolder==true;
         bool disconnected=s.Failed;
         LocationTools.IsEnabled=TypeFilter.IsEnabled=LetterChoice.IsEnabled=!disconnected;
         MountPanel.Visibility=VisibleIf(!mounted);
@@ -212,15 +216,16 @@ public partial class MainWindow
         AlertClose.Visibility=VisibleIf(disconnected);
         VersionButton.ToolTip=mounted?VolumeText.DisconnectFirst:VolumeText.SeeVersions;
         QualityPill.Visibility=VisibleIf(mounted || c.NeedsAttention || c.Snapshot!=null || disconnected);
-        var tag=disconnected?VolumeText.Halted:dual?m!.Letter+": / "+m.Reference!.Letter+VolumeText.DriveLabel:mounted?m!.Letter+VolumeText.DriveLabel:BrowserText.CatalogStatus(c);
+        var tag=disconnected?VolumeText.Halted:folder?VolumeText.ReadOnlyFolder:
+            dual?m!.Letter+": / "+m.Reference!.Letter+VolumeText.DriveLabel:mounted?m!.Letter+VolumeText.DriveLabel:BrowserText.CatalogStatus(c);
         QualityText.Text=tag;
         bool attention=disconnected || c.NeedsAttention || m?.Comparison?.Limited==true;
         QualityText.Foreground=Brush(attention?"#945113":"#047861");
         QualityPill.Background=Brush(attention?"#FFF0DA":"#DCF5EB");
-        QualityPill.ToolTip=dual?VolumeText.PairInfo(m!.Letter,m.Comparison!.Current.Label,m.Reference!.Letter,m.Comparison.Reference.Label):null;
+        QualityPill.ToolTip=folder?VolumeText.AsFolderHint:dual?VolumeText.PairInfo(m!.Letter,m.Comparison!.Current.Label,m.Reference!.Letter,m.Comparison.Reference.Label):null;
         string origin=SourceKind(s);
         ActiveDetail.Text=disconnected?VolumeText.ReadStopped:mounted?
-            origin+"  ·  "+(dual?$"{m!.Letter}: / {m.Reference!.Letter}:":m!.Letter+":"):c.Snapshot!=null?VolumeText.VolumeSnapshot:origin;
+            origin+"  ·  "+(folder?VolumeText.FolderLabel:dual?$"{m!.Letter}: / {m.Reference!.Letter}:":m!.Letter+":"):c.Snapshot!=null?VolumeText.VolumeSnapshot:origin;
         ActiveDetail.ToolTip=origin+"\n"+s.Location;
         UpdateWarning(c,disconnected);
         SelectionChanged(this,null!);
@@ -338,9 +343,11 @@ public partial class MainWindow
     void UpdateExplorerCaption()
     {
         var group=Reader?.Mount;
-        ExplorerButton.Content=group?.Reference!=null?VolumeText.ManagePair:group!=null?
+        ExplorerButton.Content=group?.UsesFolder==true?VolumeText.OpenFolder:
+            group?.Reference!=null?VolumeText.ManagePair:group!=null?
             (layoutBand?.Narrow==true?VolumeText.Open+group.Root:VolumeText.Open+group.Root+VolumeText.DriveRoot):VolumeText.OpenDrive;
-        ExplorerButton.ToolTip=group?.Reference!=null?VolumeText.PairHint:
+        ExplorerButton.ToolTip=group?.UsesFolder==true?VolumeText.FolderExplorerHint:
+            group?.Reference!=null?VolumeText.PairHint:
             VolumeText.ExplorerHint;
     }
     internal static void OpenFolder(string path)

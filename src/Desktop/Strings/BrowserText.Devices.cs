@@ -206,6 +206,8 @@ public static partial class BrowserText
             "Identifying the container and checking the partition table." :
             "正在识别容器并检查分区表。";
     internal static string NewSourceStopped => UiLanguage.English ? "Stopped reading the new source." : "新来源已停止读取。";
+    internal static string CompactSummary(ulong version,int files)=>UiLanguage.English ?
+        $"Version {version}  ·  {files:N0} {(files==1?"file":"files")}" : $"版本 {version}  ·  {files:N0} 个文件";
     internal static string VolumeSummary(object? value0,object? value1,object? value2) =>
         UiLanguage.English ?
             $"{value0:N0} {(value0 is 1?"file":"files")}  ·  {value1:N0} {(value1 is 1?"folder":"folders")}  ·  Version {value2}" :

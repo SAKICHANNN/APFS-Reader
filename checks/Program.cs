@@ -165,6 +165,7 @@ internal static partial class Program
             await PairDialogs(mount);
             return;
         }
+        if(args.Contains("--folder-choice-only")){await ReviewFolderChoice(false);return;}
         if(args.Contains("--unmount-review-only")){await UnmountReviewWorkflow();return;}
         if(args.Contains("--coverage-only") || args.Contains("--source-choices-only"))
         {

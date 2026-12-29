@@ -197,10 +197,13 @@
               <TextBlock x:Name="VolumeSummary" Margin="0,6,0,0" FontSize="13" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Grid.Column="1" VerticalAlignment="Center">
-              <Button x:Name="VersionButton" Content="{x:Static word:BrowserText.Volumes}" Tag="&#xE81C;" Click="ChooseVersion" Margin="0,0,10,0"/>
+              <Button x:Name="VersionButton" Content="{x:Static word:BrowserText.Volumes}" AutomationProperties.Name="{x:Static word:BrowserText.Volumes}" Tag="&#xE81C;" Click="ChooseVersion" Margin="0,0,10,0"/>
               <Button x:Name="MountStatusButton" Content="{x:Static word:BrowserText.MountStatus}" Tag="&#xE9D9;" Click="ShowMountStatus" Visibility="Collapsed"
                       Margin="0,0,9,0" ToolTip="{x:Static word:BrowserText.MountStatusHint}"/>
               <StackPanel x:Name="MountPanel" Orientation="Horizontal">
+                <Button x:Name="FolderButton" Tag="&#xE8B7;" Margin="0,0,9,0" Click="AttachFolder"
+                        Content="{x:Static word:VolumeText.AsFolder}" AutomationProperties.Name="{x:Static word:VolumeText.AsFolder}"
+                        ToolTip="{x:Static word:VolumeText.AsFolderHint}" ToolTipService.ShowOnDisabled="True"/>
                 <ComboBox x:Name="LetterChoice" Width="72" Margin="0,0,7,0" AutomationProperties.Name="{x:Static word:BrowserText.LetterPrompt}" DropDownOpened="LetterRefresh"/>
                 <Button x:Name="AttachButton" Style="{StaticResource Primary}" Tag="&#xE8CE;" Content="{x:Static word:BrowserText.Mount}" Click="Attach" ToolTip="{x:Static word:BrowserText.MountHint}"/>
                 <Button x:Name="MountOptions" Tag="&#xE713;" Width="35" Padding="0" Margin="5,0,0,0" Click="Attach"

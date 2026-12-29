@@ -59,6 +59,8 @@ internal static partial class Program
             w.MinWidth=760;w.MinHeight=480;
             await SetSize(width,height);
             await Snap("browser-en-"+width);
+            Need(w.VolumeSummary.Text.Contains("Version 20") &&
+                w.VolumeSummary.ToolTip.ToString()!.Contains("4 folders"),"visible version and full counts");
             Need((string)w.ReviewButton.Content=="Hash list" && w.TypeFilter.ActualWidth>=135 &&
                 w.ListingTitle.ActualWidth>=58 && w.DeviceScroll.ScrollableHeight<1,"translated actions and visible title");
             var actions=new[]{w.DiffButton,w.LocalButton,w.ReviewButton,w.VolumeInfoButton};
@@ -69,7 +71,7 @@ internal static partial class Program
                 Need(start>=edge-1,$"overlapping filter or actions at width {width}, {action.Name}, {edge}/{start}");
                 edge=start+action.ActualWidth;
             }
-            foreach(var control in new FrameworkElement[]{w.Listing,w.CopyButton,w.AttachButton,w.MountOptions,
+            foreach(var control in new FrameworkElement[]{w.Listing,w.CopyButton,w.AttachButton,w.MountOptions,w.FolderButton,
                 w.TypeFilter,w.Address,w.VersionButton,w.ReviewButton,w.LocalButton,w.Search})
             {
                 var point=control.TranslatePoint(new Point(),w.LayoutRoot);
@@ -79,6 +81,9 @@ internal static partial class Program
                     $"browser {width} layout for {control.Name} at {point}, width {control.ActualWidth}");
             }
         }
+        Need(AutomationProperties.GetName(w.FolderButton)=="Open as folder" &&
+            (string)w.FolderButton.Content=="As folder","the narrow folder button keeps a descriptive name");
+        await ReviewFolderChoice(true);
         w.BrowseScope.SelectedIndex=1;
         w.Search.Text=first.Entry.Name;
         await w.PendingListing;

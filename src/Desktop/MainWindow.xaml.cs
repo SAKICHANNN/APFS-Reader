@@ -376,8 +376,7 @@ public partial class MainWindow:Window
         ActiveName.Text=volume.Name;
         VolumeName.Text=catalog.Snapshot?.Name??volume.Name;
         VolumeName.ToolTip=VolumeName.Text+"\n"+next.Location;
-        VolumeSummary.Text=BrowserText.VolumeSummary(catalog.Stats.VisibleFiles,catalog.Stats.Folders,volume.Xid);
-        VolumeSummary.ToolTip=next.Location;
+        UpdateVolumeSummary();
         Title=volume.Name+"  ·  APFS Reader";
         Home(false);UpdateMount();
         _=RelistAsync();

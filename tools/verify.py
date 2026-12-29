@@ -243,6 +243,8 @@ def main():
         check("english-setup","--english-setup")
         check("local-drive-ui","--local-drive-ui")
         check("english-browser","--english-browser")
+        check("folder-choice","--folder-choice-only")
+        check("disconnect-review","--unmount-review-only")
         if args.profile=="build":
             test("sample")
         else:

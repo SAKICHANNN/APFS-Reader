@@ -74,8 +74,8 @@ public static partial class BrowserText
     public static string MountStatus => UiLanguage.English ? "Activity" : "挂载状态";
     public static string MountStatusHint =>
         UiLanguage.English ?
-            "See read requests, resource fork settings and errors for this drive" :
-            "查看本程序盘符的读请求、资源分支设置和错误";
+            "See read requests, resource fork settings and errors for this mount" :
+            "查看本次挂载的读请求、资源分支设置和错误";
     public static string LetterPrompt => UiLanguage.English ? "Choose a free drive letter" : "选择可用盘符";
     public static string Mount => UiLanguage.English ? "Mount" : "只读挂载";
     public static string MountHint =>

@@ -7,6 +7,16 @@ public partial class MainWindow
 {
     readonly record struct LayoutBand(bool Narrow,bool Slim,bool Compact,bool Short);
     LayoutBand? layoutBand;
+    void UpdateVolumeSummary()
+    {
+        if(Reader is not {Catalog:{} catalog} session)return;
+        var stats=catalog.Stats;
+        string full=BrowserText.VolumeSummary(stats.VisibleFiles,stats.Folders,catalog.Volume.Xid);
+        VolumeSummary.Text=layoutBand?.Narrow==true?
+            BrowserText.CompactSummary(catalog.Volume.Xid,stats.VisibleFiles):full;
+        VolumeSummary.ToolTip=full+"\n"+session.Location;
+    }
+
     void DeviceSpacing(Button button)
     {
         if(layoutBand is {Short:true})
@@ -76,11 +86,14 @@ public partial class MainWindow
             DiffButton.Content=slim || (narrow && UiLanguage.English)?null:BrowserText.CompareVersions;
             TypeFilter.Width=UiLanguage.English?146:120;
             VolumeInfoButton.Content=slim && UiLanguage.English?"Info":BrowserText.VolumeInfo;
+            VersionButton.Content=slim?null:BrowserText.Volumes;
+            FolderButton.Content=narrow?VolumeText.AsFolderShort:VolumeText.AsFolder;
             UpdateLocalButton();
             ListingTitle.MaxWidth=slim?76:narrow?105:228;
             Listing.RowHeight=low?35:42;
             Listing.ColumnHeaderHeight=low?31:38;
             SelectionBar.Margin=new(0,low?8:15,0,0);
+            UpdateVolumeSummary();
             UpdateExplorerCaption();
             Card.Margin=low?new(22,17,22,17):new(40);
         }

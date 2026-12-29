@@ -15,7 +15,8 @@ Open an APFS volume as a Windows drive letter. Browse folders in File Explorer, 
 
 | I want to… | Start here | Where changes go |
 | --- | --- | --- |
-| Browse photos and folders | Open a supported volume, choose a free letter and mount it read-only. | Files you copy go to the destination you choose. |
+| Browse in File Explorer | Open a supported volume and choose **Open as folder** for read-only access without a drive letter. | The folder disappears when you disconnect. Files you copy out stay where you saved them. |
+| Use a drive letter | Select a free letter and choose **Mount**. | A read-only drive appears in This PC. |
 | Verify a copy | Use verified copy in the app. It reads the source twice and reads back the destination. | A new batch holds the exported files and a verification record. |
 | Edit in a Windows app | Open a supported source with a local workspace. Save and rename files from Explorer. | Your PC keeps a separate `.apfswork` file. Keep it with the matching source and receipts. |
 | Find an earlier edit | In Advanced, open a supported image workspace and select [Earlier versions](docs/Architecture.md#earlier-workspace-versions). | Save the selected step to a new `.apfswork` file. The original stays intact. |
@@ -23,6 +24,20 @@ Open an APFS volume as a Windows drive letter. Browse folders in File Explorer, 
 | Get one file back | Drop the `.apfswork` file onto Home, select its saved check and choose **Preview files read-only**. | Copy files out in Explorer without exporting the entire image. A preview without a saved check may show an older version. |
 | Share a standalone image | Save a copy of a local drive, or choose a fixed size when creating it. | A separate APFS image on your PC. Verify it before sharing. |
 | Search after unplugging | Save an offline catalog before disconnecting. | A local `.apfsindex` stores names and metadata. It cannot restore file contents. |
+
+### Open as a folder
+
+In the volume browser, choose **Open as folder** (**As folder** on
+narrow screens), then **Open in Explorer**. You can browse and copy the
+whole volume. Keep the window open until copying finishes. Choose
+**Open folder** to return to the same view or **Disconnect** to remove
+the temporary folder. Previously copied paths expire on disconnect.
+
+This option needs WinFsp and a writable local NTFS folder for your
+Windows profile's application data. APFS Reader selects a new name
+automatically. It will never reuse an existing folder or fall back to
+a drive letter. For older apps with short path limits, choose a letter
+instead. Use **Verified copy** for a record of what you copied.
 
 ## Try it without a disk
 
