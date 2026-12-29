@@ -36,8 +36,9 @@ internal static partial class Suite
         foreach(int size in new[]{4,16,64,128,192,512,1024,4096,16384,65536})
         {
             Check(size,false,true);
-            Check(size,true,size<=1024);
+            Check(size,true,size<=4096);
         }
+        foreach(int size in new[]{4095,4097})Check(size,true,false);
         foreach(int size in new[]{16383,16385,65535,65537,131072,int.MaxValue})Check(size,false,false);
         Console.WriteLine($"PASS  {count-before} native command checks without dispatch");
     }

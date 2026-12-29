@@ -47,7 +47,8 @@ internal sealed partial class WorkspaceFileGuard
     bool ValidSparseTarget(string target,long bytes,ImageAllocation policy)=>policy switch
     {
         ImageAllocation.SparseSeed=>FreshImageFile.SeedAllowance(bytes)>0 &&
-            target.EndsWith(".apfs.base.apfs",StringComparison.OrdinalIgnoreCase),
+            (target.EndsWith(".apfs.base.apfs",StringComparison.OrdinalIgnoreCase) ||
+             NativeDiskLayout.Supported(bytes) && target.EndsWith(".img.base.apfs",StringComparison.OrdinalIgnoreCase)),
         ImageAllocation.SparseStage=>FreshImageFile.SparseStage(bytes),
         ImageAllocation.SparseExport=>export!=null && export.Length==bytes && export.Prefix<=bytes &&
             target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase),

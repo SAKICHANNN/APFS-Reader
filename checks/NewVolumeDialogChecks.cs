@@ -142,6 +142,11 @@ internal static partial class Program
             d.SetDestination(whole);
             Need(d.Capacity.SelectedItem==null && d.Capacity.Items.Count==Apfs.Reader.NativeVolumes.DiskSizesMiB.Count &&
                 !d.Confirm.IsEnabled && !d.Apply.IsEnabled,"never silently downsize a disk");
+            d.Capacity.SelectedIndex=Array.IndexOf(sizes,4096);
+            Need(d.Capacity.SelectedItem?.ToString()=="4 GiB" && d.SizeHint.Text.Contains("4992 MiB") &&
+                d.SizeHint.Text.Contains("稀疏存储") && d.SizeHint.Text.Contains("172287 × 4096"),
+                "4 GiB partition, sparse starter and both outer regions");
+            Arm();
             d.Capacity.SelectedIndex=1;
             Arm();
             await Render("whole-disk-short",small:true);

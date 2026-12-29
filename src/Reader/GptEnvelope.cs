@@ -15,8 +15,8 @@ public sealed record NativeDiskLayout(int SectorBytes,long PartitionBytes,Guid D
     public long DiskBytes=>checked(PartitionBytes+2L*Padding);
     public long PartitionStart=>Padding;
 
-    internal static bool Supported(long bytes)=>bytes is (4L<<20) or (16L<<20) or (64L<<20) or (128L<<20) or
-        (192L<<20) or (512L<<20) or (1024L<<20);
+    internal static bool Supported(long bytes)=>bytes>0 && (bytes&((1L<<20)-1))==0 &&
+        (bytes>>20)<=int.MaxValue && NativeVolumes.DiskSizesMiB.Contains((int)(bytes>>20));
     internal bool Valid=>SectorBytes is 512 or 4096 && Supported(PartitionBytes) &&
         DiskId!=Guid.Empty && PartitionId!=Guid.Empty && DiskId!=PartitionId &&
         DiskId!=Partition.ApfsType && PartitionId!=Partition.ApfsType;
@@ -41,6 +41,8 @@ internal sealed class GptEnvelope
     const int Pad=NativeDiskLayout.Padding,EntryBytes=128,Entries=128,Table=Entries*EntryBytes;
     readonly byte[] front=new byte[Pad],back=new byte[Pad];
     readonly NativeDiskLayout plan;
+    internal ReadOnlySpan<byte> Leading=>front;
+    internal ReadOnlySpan<byte> Trailing=>back;
     internal GptEnvelope(NativeDiskLayout plan)
     {
         plan.Check();
@@ -97,9 +99,9 @@ internal sealed class GptEnvelope
     {
         var file=stage.Stream;
         if(!stage.IsNewDisk(plan) || file.Length!=0 || file.Position!=0 || stage.PartialPath.Length==0)throw Invalid();
-        file.Write(front);
+        file.Write(Leading);
         file.Position=plan.DiskBytes-Pad;
-        file.Write(back);
+        file.Write(Trailing);
         file.Flush(true);
         stage.VerifyStage();
         Verify(new Readback(file));

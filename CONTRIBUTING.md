@@ -166,6 +166,28 @@ to a full encoding, checks the seal count and reads every appended byte.
 Compare multiple runs on the same machine. The stream is memory-backed,
 so these figures do not measure a drive's flush latency.
 
+### Whole disk images
+
+After a Release build on local NTFS, open a fresh PowerShell session in
+the checkout. These checks use generated inputs under `artifacts\scratch`
+without mounting a drive.
+
+```powershell
+$env:APFS_BUILD_OFFLINE = "1"
+$env:APFS_LAB_CHECKOUT = (Get-Location).Path
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe native-disk
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe gpt-stage
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe gpt-reopen
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe gpt-wide
+```
+
+The small profiles exercise production staging and publication. The
+wide test creates a real 4 GiB starter and two sparse synthetic disks
+with 512-byte and 4096-byte sectors. It hashes all logical bytes, checks
+both disk and partition identity, then opens the latest checkpoint
+through the import path. This leaves the 4 GiB dense staging and live
+drive session to be tested separately on a host with enough free space.
+
 ### Rewriting a large recording
 
 In the same offline environment, run `chunk-geometry` to check each

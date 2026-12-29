@@ -370,6 +370,7 @@ if(args is ["native-plan"])
     return 0;
 }
 if(args is ["native-disk"]){Suite.NativeDiskTests();return 0;}
+if(args is ["gpt-wide"]){Suite.GptWideTests();return 0;}
 if(args is ["gpt-reopen"]){Suite.GptReopenChecks();return 0;}
 if(args is ["active-image"])
 {

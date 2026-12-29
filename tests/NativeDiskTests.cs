@@ -13,9 +13,12 @@ internal static partial class Suite
         string seed=NativeVolumes.BasePath(path),work=NativeVolumes.WorkspacePath(path);
         var id=Guid.NewGuid();
         string sha=new('A',64),inner=new('B',64),journal=new('C',64);
-        Require(NativeVolumes.DiskSizesMiB.SequenceEqual([4,16,64,128,192,512,1024]),"qualified GPT sizes");
-        foreach(int other in new[]{-1,0,1,3,5,193,513,1025,4096,16384,int.MaxValue})
+        Require(NativeVolumes.DiskSizesMiB.SequenceEqual([4,16,64,128,192,512,1024,4096]),"qualified GPT sizes");
+        foreach(int other in new[]{-1,0,1,3,5,193,513,1025,4095,4097,16384,int.MaxValue})
             Reject<ArgumentException>(()=>NativeVolumes.MinimumDiskFreeBytes(other),"unqualified capacity");
+        foreach(long invalid in new[]{-1L,0L,(4L<<30)-1,(4L<<30)+1,(1L<<52)+(4L<<30),long.MaxValue})
+            Require(!NativeDiskLayout.Supported(invalid),"no truncation to a supported capacity");
+        Require(NativeVolumes.MinimumDiskFreeBytes(4096)==5_233_504_256L,"4 GiB includes both GPT regions");
         Reject<ArgumentException>(()=>NativeVolumes.PreviewDisk(path,4,2048),"unknown sector size");
         Reject<IOException>(()=>NativeVolumes.PreviewDisk(seed,4),"no APFS suffix for a disk");
         foreach(int mib in NativeVolumes.DiskSizesMiB)
@@ -23,7 +26,17 @@ internal static partial class Suite
         {
             long partition=(long)mib<<20, usable=NativeVolumes.CapacityBytes(mib);
             var layout=NativeDiskLayout.New(sector,partition);
-            NativeVolumes.PreviewDisk(path,mib,sector);
+            long required=NativeVolumes.MinimumDiskFreeBytes(mib);
+            if(new DriveInfo(root[..3]).AvailableFreeSpace>=required)
+                NativeVolumes.PreviewDisk(path,mib,sector);
+            else
+            {
+                try{NativeVolumes.PreviewDisk(path,mib,sector);throw new Exception("missing free space refusal");}
+                catch(IOException e) when(e.Message.Contains("128 MiB",StringComparison.Ordinal)){count++;}
+            }
+            FreshImageFile.RequireRoom(required,required-FreshImageFile.ReserveBytes);
+            Reject<IOException>(()=>FreshImageFile.RequireRoom(required-1,required-FreshImageFile.ReserveBytes),
+                "whole disk and reserve are required");
             Require(layout.Valid && layout.DiskBytes==partition+(2L<<20) &&
                 NativeVolumes.MinimumDiskFreeBytes(mib)==NativeVolumes.MinimumFreeBytes(mib)+(2L<<20),
                 "all leading and trailing bytes are budgeted");

@@ -29,7 +29,7 @@ def invalid(folder):
     for sector in ("0", "000512", "1024", "+512", "4096 ", "４０９６"):
         yield make_disk + ["--sector-size", sector]
     yield native + ["--sector-size", "4096"]
-    for size in ("4096", "16384", "65536"):
+    for size in ("4095", "4097", "16384", "65536"):
         yield make_disk[:2] + [size] + make_disk[3:]
     keep = ["continue-drive", *resume[1:]]
     history = ["--history-key", "A"*208]

@@ -7,7 +7,7 @@ public static partial class NativeVolumes
 {
     /// <summary>APFS partition capacities in MiB. The outer test disk
     /// contains one new partition plus immutable GPT and alignment space.</summary>
-    public static IReadOnlyList<int> DiskSizesMiB {get;}=Array.AsReadOnly<int>([4,16,64,128,192,512,1024]);
+    public static IReadOnlyList<int> DiskSizesMiB {get;}=Array.AsReadOnly<int>([4,16,64,128,192,512,1024,4096]);
 
     public static long MinimumDiskFreeBytes(int mib)
     {

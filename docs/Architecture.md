@@ -372,8 +372,19 @@ against independently specified limits on all six layouts.
 
 The 64 GiB size is experimental and applies only to a new flat image
 on local NTFS. It uses 2,763,303 payload pages per slot and 22 bits for
-each retained slot length in the history receipt. The GPT limit stays
-at 1 GiB. The image writer never opens a physical disk for editing.
+each retained slot length in the history receipt. The image writer
+never opens a physical disk for editing.
+
+The experimental 4 GiB GPT option uses the same APFS file limits as
+the flat 4 GiB image. It adds 1 MiB at each end for a disk file of
+4,297,064,448 bytes and a minimum host budget of 5,233,504,256 bytes.
+A sparse starter keeps its own allocation limit. The final image is
+charged in full. The two headers and both partition arrays follow
+[UEFI 2.11, chapter 5](https://uefi.org/specs/UEFI/2.11/05_GUID_Partition_Table_Format.html).
+Both 512-byte and 4096-byte sectors are supported. The reader checks
+all bytes outside the partition, including alignment space, and verifies
+separate whole-file and APFS digests. Resuming creates new disk and
+partition IDs. See the [offline checks](../CONTRIBUTING.md#whole-disk-images).
 
 The [managed edit test](../CONTRIBUTING.md#rewriting-a-large-recording)
 rewrites data across 4 GiB and 8 GiB and reads both versions back. The

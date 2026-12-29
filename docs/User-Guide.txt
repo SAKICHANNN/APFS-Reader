@@ -348,6 +348,17 @@ version and the saved receipt until you have reopened and checked the new one.
 The image writer supports a limited set of layouts and operations. Verify
 interoperability independently before you depend on an image in another OS.
 
+Create an image with a partition table
+---------------------------------------
+
+Choose Include partition table (.img) in the advanced setup only when
+another program needs a complete disk image. Leave it off for a plain
+APFS volume. The experimental 4 GiB partition holds a single file just
+under 673 MiB and requires 4,992 MiB free on the PC. Allow more space
+for ongoing changes. A complete Windows session at this size still needs
+testing. Keep the receipt for the entire .img file. Resuming saves a new
+copy and leaves the original in place.
+
 Store a flat image with less space on NTFS
 ------------------------------------------
 

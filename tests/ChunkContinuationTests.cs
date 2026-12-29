@@ -49,7 +49,8 @@ internal static partial class Suite
     {
         // Exercise actual ImageSource leases without spending a GiB on each
         // synthetic input. These fixture files never serve as writable stages.
-        static string ImageFixture(string path,ChunkVolume plan,Action<long,byte[]>? inject=null)
+        static string ImageFixture(string path,ChunkVolume plan,Action<long,byte[]>? inject=null,
+            NativeDiskLayout? disk=null)
         {
             const uint SetSparse=0x900c4;
             using var h=File.OpenHandle(path,FileMode.CreateNew,FileAccess.ReadWrite,
@@ -57,10 +58,18 @@ internal static partial class Suite
             if(!DeviceIoControl(h,SetSparse,IntPtr.Zero,0,IntPtr.Zero,0,out _,IntPtr.Zero))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             Require(File.GetAttributes(h).HasFlag(FileAttributes.SparseFile),"sparse before extension");
-            RandomAccess.SetLength(h,plan.View.Length);
+            Require(disk==null || disk.PartitionBytes==plan.View.Length,"fixture geometry");
+            var frame=disk==null?null:new GptEnvelope(disk);
+            long start=disk?.PartitionStart??0,total=disk?.DiskBytes??plan.View.Length;
+            RandomAccess.SetLength(h,total);
             int written=0;
             var window=new byte[MiB];
             using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            if(frame!=null)
+            {
+                RandomAccess.Write(h,frame.Leading,0);
+                hash.AppendData(frame.Leading);
+            }
             for(long offset=0;offset<plan.View.Length;offset+=window.Length)
             {
                 plan.View.Read(offset,window);
@@ -72,11 +81,16 @@ internal static partial class Suite
                     var piece=window.AsSpan(i,stride);
                     if(!piece.ContainsAnyExcept((byte)0))continue;
                     if((written+=stride)>32*MiB)throw new IOException("sparse fixture write limit");
-                    RandomAccess.Write(h,piece,offset+i);
+                    RandomAccess.Write(h,piece,start+offset+i);
                 }
             }
+            if(frame!=null)
+            {
+                RandomAccess.Write(h,frame.Trailing,start+plan.View.Length);
+                hash.AppendData(frame.Trailing);
+            }
             RandomAccess.FlushToDisk(h);
-            Require(RandomAccess.GetLength(h)==plan.Layout.Length,"sparse lease length");
+            Require(RandomAccess.GetLength(h)==total,"sparse lease length");
             return Convert.ToHexString(hash.GetHashAndReset());
         }
 
