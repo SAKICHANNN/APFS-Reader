@@ -23,8 +23,7 @@ internal sealed partial class ReopenSource
         CancellationToken cancel=default)
     {
         cancel.ThrowIfCancellationRequested();
-        ObjectDisposedException.ThrowIf(disposed,this);
-        Need(!reviewOnly,"offline review cannot import a workspace");
+        RequireEditableCopy();
         if(blank.Device!=null || blank.Failed || blank.Mount!=null || blank.Catalog is not {} tree ||
             blank.Active is not {} view || blank.Layout.Count!=1 || view.Partition.Start!=0 ||
             view.Partition.Length!=proof.Bytes || blank.ImageFileBytes!=proof.Bytes || tree.Capacity!=proof.Bytes ||

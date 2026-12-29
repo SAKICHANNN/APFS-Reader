@@ -7,6 +7,8 @@ internal sealed partial class ChunkWorkspace
     internal static ChunkWorkspace CaptureHistory(ReopenSource.ChunkContinuation history,Session session,
         WorkspaceTree tree,WorkspaceFileGuard guard,ChunkWorkspace? prior,CancellationToken cancel,bool fileFlush)
     {
+        cancel.ThrowIfCancellationRequested();
+        history.Lease.RequireEditableCopy();
         var p=history.Receipt;
         var view=session.Active;
         var layout=history.Previous.Layout;

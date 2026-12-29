@@ -324,6 +324,12 @@ file and the worst-case combined page table fit a single manifest. The
 `new-drive-space` test compares the exact last byte and an extra byte
 against independently specified limits, including the offline geometry.
 
+A review-only session can reconstruct history in memory. Its source
+cannot start a new workspace, supply edits, or create a working image.
+These checks also apply to image sizes that are available for editing
+through a separate, verified opening. The continuation tests check the
+directory before and after each refused operation.
+
 The [offline readback test](../CONTRIBUTING.md#large-file-readback-without-reserving-64-gib)
 uses the transaction writer's complete 64 GiB layout. An empty checkpoint
 is followed by a file near the single-file capacity of the next checkpoint.

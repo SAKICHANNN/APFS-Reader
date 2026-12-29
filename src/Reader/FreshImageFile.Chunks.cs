@@ -24,6 +24,7 @@ internal sealed partial class FreshImageFile
         out ISource current,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
+        history.Lease.RequireEditableCopy();
         var p=history.Receipt;
         var previous=history.Previous;
         CheckRevision(p.Disk==null && previous.Verification.Mode==ChunkReadMode.Full && previous.Xid==p.Xid &&

@@ -14,6 +14,7 @@ internal sealed partial class ChunkActiveImage
     {
         cancel.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(predecessor);
+        predecessor.Lease.RequireEditableCopy();
         continuation=predecessor;
         var p=predecessor.Receipt;
         this.session=session;

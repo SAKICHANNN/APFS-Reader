@@ -31,6 +31,15 @@ internal sealed partial class ReopenSource:IDisposable
         if(!ok)throw new InvalidDataException("APFS reopen: "+why);
     }
 
+    // An authenticated history can describe the next revision in memory.
+    // That does not make it a source for an editable workspace or a new file.
+    // Keep this decision independent of the sizes offered by the application.
+    internal void RequireEditableCopy()
+    {
+        ObjectDisposedException.ThrowIf(disposed,this);
+        Need(!reviewOnly,"review-only history cannot start an editable copy");
+    }
+
     internal static ReopenSource Open(string path,ReopenReceipt expected,CancellationToken cancel=default)=>
         OpenVerified(path,expected,false,cancel);
 
@@ -46,8 +55,7 @@ internal sealed partial class ReopenSource:IDisposable
         Need(expected.ContainerId!=Guid.Empty && expected.VolumeId!=Guid.Empty &&
             expected.ContainerId!=expected.VolumeId && !string.IsNullOrWhiteSpace(expected.Label) &&
             expected.Xid>=2 && expected.Sha256 is {Length:64} && expected.Sha256.All(char.IsAsciiHexDigit) &&
-            (review?expected.Disk==null && ChunkVolume.SupportsHistory(expected.Bytes) &&
-                !ChunkActiveImage.Supports(expected.Bytes):
+            (review?expected.Disk==null && ChunkVolume.SupportsHistory(expected.Bytes):
                 expected.Bytes is (4L<<20) or (16L<<20) or (64L<<20) or (128L<<20) ||
                 ChunkActiveImage.Supports(expected.Bytes)),"missing or unsupported publication receipt");
         // Validate the literal path before any filesystem access. ImageSource

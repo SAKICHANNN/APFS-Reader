@@ -57,7 +57,7 @@ internal sealed partial class ReopenSource
         static Continuation OpenCore(ReopenSource source,string? trustedKey,CancellationToken cancel)
         {
             cancel.ThrowIfCancellationRequested();
-            ObjectDisposedException.ThrowIf(source.disposed,source);
+            source.RequireEditableCopy();
             var proof=source.proof;
             Need(proof.Disk==null,"整盘镜像仅支持另存为独立新版本。");
             if(trustedKey==null)RequireContinuationProfile(proof);
@@ -120,7 +120,7 @@ internal sealed partial class ReopenSource
             CancellationToken cancel=default)
         {
             cancel.ThrowIfCancellationRequested();
-            ObjectDisposedException.ThrowIf(source.disposed,source);
+            source.RequireEditableCopy();
             source.Healthy();
             Need(modified>=Modified && modified<=long.MaxValue-2 && modified%100==0,"invalid replacement time");
             Need(!edits.IsEmpty && edits.Length<=originals.Length,"invalid replacement count");
@@ -149,7 +149,7 @@ internal sealed partial class ReopenSource
             Need(next.Generation==checked(previous.Generation+1) && next.Origin==Origin && next.ExpectedSize==Bytes &&
                 next.NextObjectId==NextObjectId && next.PreviousSha256==Sha256,"wrong continuation lineage");
             WorkspaceProjection.Verify(next,rows,cancel);
-            ObjectDisposedException.ThrowIf(source.disposed,source);
+            source.RequireEditableCopy();
             source.Healthy();
             cancel.ThrowIfCancellationRequested();
             return next;

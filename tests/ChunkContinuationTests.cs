@@ -179,6 +179,38 @@ internal static partial class Suite
             Reject<InvalidDataException>(()=>original.PrepareChunks(stale),"mismatched wide frame");
         }
 
+        static void RejectReviewWrites(string stem,ReopenSource source,ReopenSource.ChunkContinuation replay)
+        {
+            string target=stem+"-prohibited.apfs";
+            string[] Contents()=>Directory.GetFileSystemEntries(Path.GetDirectoryName(stem)!).Order().ToArray();
+            var before=Contents();
+            void Refused(Action action,string name)
+            {
+                try{action();}
+                catch(InvalidDataException e) when(e.Message.Contains("review-only",StringComparison.Ordinal))
+                {
+                    Require(before.SequenceEqual(Contents()) && !File.Exists(target),
+                        "review blocked before "+name);
+                    return;
+                }
+                throw new Exception("Unexpected admission of review-only "+name);
+            }
+            // No writable inputs are passed. The mode check must run before
+            // there is any need to inspect an edit session or destination.
+            Refused(()=>source.ImportInto(null!,null!,null!),"workspace import");
+            Refused(()=>source.PrepareContinuation(),"single-chunk continuation");
+            Refused(()=>ChunkWorkspace.CaptureHistory(replay,null!,null!,null!,null,default,false),
+                "workspace capture");
+            Refused(()=>{using var active=new ChunkActiveImage(target,null!,null!,null!,replay,default);},
+                "editable admission");
+            Refused(()=>{using var file=FreshImageFile.StartChunkContinuation(target,replay,out _,default);},
+                "stage creation");
+            Reject<OperationCanceledException>(()=>FreshImageFile.StartChunkContinuation(target,replay,out _,new(true)),
+                "cancellation still takes precedence");
+            Require(before.SequenceEqual(Contents()) && source.Catalog.Volume.Xid==(ulong)replay.Previous.Xid,
+                "review still readable with no new output");
+        }
+
         internal static void History(string dir,int mib,int xid,bool complex=false)
         {
             ChunkVolume Make(ChunkVolume prior,int n)=>mib is 4096 or 16384 or 65536?WideNext(prior,n):
@@ -201,6 +233,12 @@ internal static partial class Suite
                 Require(allocated is >0 and <=16*MiB,$"bounded synthetic volume, allocated {allocated}");
                 var r=new ReopenReceipt(current.View.Length,new Guid("b0ecb916-a21e-44c8-bea7-70fb017384d0"),
                     new Guid("659e52c7-c67d-48ab-89bd-3496aa1237cd"),"相册 Lab",xid,sha);
+                if(mib==192 && xid==2)
+                {
+                    using var readOnly=ReopenSource.ReviewHistory(source,r);
+                    using var replay=readOnly.PrepareChunks();
+                    RejectReviewWrites(stem,readOnly,replay);
+                }
                 if(mib==65536)
                 {
                     Reject<InvalidDataException>(()=>ReopenSource.Open(source,r),
@@ -236,6 +274,7 @@ internal static partial class Suite
                     }
                     if(mib==65536)Console.WriteLine("REVIEW  restore and compare successor");
                     using var restored=original.PrepareChunks(key);
+                    if(mib==65536)RejectReviewWrites(stem,original,restored);
                     Require(restored.Receipt==r && restored.Lease==original && restored.InputHistoryKey==key &&
                         restored.Previous.NextObjectId==current.NextObjectId &&
                         restored.Previous.Verification==current.Verification,"identity, ID high water and file contents");
