@@ -226,6 +226,7 @@ def main():
         test("image-fit")
         test("image-reopen-check")
         test("standalone-names")
+        test("local-copy-plan")
         test("local-drive")
         # This offline test provisions a synthetic profile under scratch.
         # Bind only its child. Do not opt a build into a driver lab.

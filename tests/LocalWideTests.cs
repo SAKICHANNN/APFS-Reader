@@ -72,6 +72,10 @@ internal static partial class Suite
             var block=new byte[Page];
             new Random(902).NextBytes(block);
             Require(log.FileBytes==3*header && tree.ReportedFreeBytes==Page,"exact room for a framed block");
+            var pick=LocalDrives.EstimateCopy([("first",Page)]);
+            Require(pick.MinimumHostBytes==starter+log.FileBytes+WorkspaceTree.SnapshotReserve(wide:true)+
+                header+17*header && pick.HasRoom(LocalDrives.EstimateSpace(available+starter)),
+                "selected file floor matches the running journal");
             available--;
             long prior=tree.Generation,bytes=log.FileBytes;
             Reject<WorkspaceRefused>(()=>tree.Write(file,0,block),"first block one byte short");
@@ -198,7 +202,16 @@ internal static partial class Suite
             var target=tree.Find("\\"+names[0].Name)!;
             Require(fs.GetVolumeInfo(out var info)==0 && info.TotalSize==WideSize && info.FreeSize==0 &&
                 tree.AdmissionSpace!.Value.RemainingBytes>0,"manifest bound before logical limit");
+            var selection=names.Select((name,i)=>(name.Name,i==0?target.Length:0L)).ToArray();
+            var measured=LocalDrives.EstimateCopy(selection);
+            Require(measured.FitsDrive && measured.DriveBytes==WideSize-tree.AdmissionSpace!.Value.RemainingBytes,
+                "selection matches the logical budget of all 32768 files");
+            selection[0].Item2++;
+            Require(LocalDrives.EstimateCopy(selection).Limit==LocalCopyLimit.Metadata,
+                "the next dense row would cost 52 bytes with 50 left");
             CheckCallback(tree,target.Path,(ulong)target.Length,STATUS_DISK_FULL);
+            selection[0].Name="short";
+            Require(LocalDrives.EstimateCopy(selection).FitsDrive,"shortening a name makes room");
             tree.Write(target,0,[7]);
             tree.Rename(target,@"\short",false);
             tree.Write(target,target.Length,[6]);

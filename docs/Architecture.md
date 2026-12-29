@@ -161,6 +161,19 @@ every name and the replacement file's bytes. A second directory of long
 Unicode names checks reported free space. This measures the supported
 directory size. It does not time 32,768 individual creates in Explorer.
 
+### Estimating a batch for an empty local drive
+
+The estimate uses only file names and lengths. It models a single folder
+on a fresh local drive. It checks spelling, case-insensitive duplicates,
+the item count and one 4 KiB allocation unit per name in addition to
+rounded file data. Dense data needs one entry per 64 KiB block in the
+workspace index. The estimator charges the UTF-8 names and the root too.
+
+The minimum free space on the PC includes the starter, journal header,
+first creation records, framed data, publication unit and snapshot reserve.
+Later commits and rewrites can require more. It is an estimate. Neither
+creation nor writing depends on a previous space reading.
+
 ### Opening a native image
 
 Local setup uses the existing progress messages for the starter, source,
