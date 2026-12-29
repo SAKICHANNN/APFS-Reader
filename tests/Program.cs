@@ -1,4 +1,5 @@
 using Apfs.Tests;
+if(args is ["directory-drive"]){Suite.DirectoryDriveTests();return 0;}
 if(args is ["new-drive-space"]){Suite.NewDriveSpaceTests();return 0;}
 if(args is ["recovery-scan"]){Suite.DeviceRecoveryMemoryTests();return 0;}
 if(args is ["workspace-read-windows"]){Suite.WorkspaceReadWindows("artifacts");return 0;}

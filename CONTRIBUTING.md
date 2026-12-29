@@ -156,6 +156,34 @@ volume capacity is outside the test because the pinned reader's
 is unfinished. This test does not establish macOS mount compatibility,
 allocation correctness or durability after a power failure.
 
+### Windows file operations without drive letters
+
+This opt-in test exercises the installed WinFsp driver. First run the
+build profile on a local NTFS checkout. In a fresh PowerShell session
+at the checkout root, run
+
+```powershell
+$env:APFS_BUILD_OFFLINE = "1"
+$env:APFS_LAB_CHECKOUT = (Get-Location).Path
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe directory-drive
+```
+
+WinFsp creates a temporary [directory mount](https://github.com/winfsp/winfsp/blob/ada6de157df4fa99f5a866b6ac7af66918d6d838/inc/winfsp/winfsp.h#L1168-L1189)
+under a unique test folder. Windows must report the expected file system,
+label, ephemeral serial number, component length and volume flags on a
+[handle to a marker inside the volume](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationbyhandlew).
+The test writes and flushes 1,048,583 bytes, sets Hidden and renames the
+file to a 240-unit Unicode component. After closing the writable view it
+opens a second directory mount on the checked read-only projection,
+copies the file to NTFS and requests write access to the existing file.
+Success requires an exact copy, write denial, unchanged input hashes and
+release of both temporary mount points. The generated files remain in
+`artifacts/scratch`.
+
+This exercises the Windows I/O path. It does not test Explorer shell
+activation, drive-letter assignment, physical storage or macOS. It takes
+no user paths and is excluded from the default build and CI.
+
 ### Live integration
 
 Use the `windows` profile only in a dedicated test environment. It creates
