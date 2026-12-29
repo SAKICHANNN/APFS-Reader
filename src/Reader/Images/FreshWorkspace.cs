@@ -185,7 +185,7 @@ internal static class FreshWorkspace
     }
 
     internal static FreshItem Describe(Entry e)=>Describe(e,false);
-    static FreshItem Describe(Entry e,bool allowHidden)
+    static FreshItem Describe(Entry e,bool standaloneAttributes)
     {
         Need(!e.Renamed && !e.NeedsNameReview,"的名称在 Windows 中无法原样显示。请保留原镜像，单独复制所需文件。",e.Name);
         Need(e.Inode!=null && !e.UsesCompression && e.Attributes.Count==0 &&
@@ -193,18 +193,19 @@ internal static class FreshWorkspace
             "无法作为普通文件或文件夹完整保存。请保留原镜像并核对链接、压缩和附加属性。",e.Name);
         if(e.Parent!=null)Component(e.Name);
         var i=e.Inode!;
-        Need(i.Owner==1000 && i.Group==1000 && i.Mode==(e.IsFolder?0x41ed:0x81a4) &&
-            (i.BsdFlags==0 || allowHidden && e.Parent!=null && i.BsdFlags==InodeInfo.HiddenFlag) &&
+        bool readOnly=standaloneAttributes && !e.IsFolder && e.Parent!=null && i.Mode==WorkspaceTree.ReadOnlyFileMode;
+        Need(i.Owner==1000 && i.Group==1000 && (readOnly || i.Mode==(e.IsFolder?0x41ed:0x81a4)) &&
+            (i.BsdFlags==0 || standaloneAttributes && e.Parent!=null && i.BsdFlags==InodeInfo.HiddenFlag) &&
             i.WriteGeneration==0 && i.ReferenceCount==(e.IsFolder?e.Children.Count:1),
             "的权限、所有者或链接信息不符合本程序的标准卷格式。请保留原镜像，单独复制所需文件。",e.Name);
         return new(e.ObjectId,e.Parent?.ObjectId??1,e.Name,e.IsFolder,e.Length,
-            i.Created.Word,i.Modified.Word,i.Changed.Word,i.Accessed.Word,i.IsHidden);
+            i.Created.Word,i.Modified.Word,i.Changed.Word,i.Accessed.Word,i.IsHidden,readOnly);
     }
 
     // Prove byte equality to this writer's canonical layout, including the
     // otherwise invisible private directory, unknown fields and unused space.
     internal static void VerifyFormat(Catalog c,int mib,Guid container,string expected,CancellationToken cancel,
-        bool allowHidden=false)
+        bool standaloneAttributes=false)
     {
         var root=Describe(c.Root);
         var byId=new Dictionary<ulong,Entry>();
@@ -220,7 +221,7 @@ internal static class FreshWorkspace
         }
         FreshImage Rebuild()
         {
-            var entries=byId.Values.Select(e=>Describe(e,allowHidden)).ToArray();
+            var entries=byId.Values.Select(e=>Describe(e,standaloneAttributes)).ToArray();
             // A layout failure here concerns the original, not the requested
             // destination capacity. Keep entry-specific diagnostics above.
             try{return new(mib,container,c.Volume.Uuid,c.Volume.Name,root.Created,entries,Read);}
@@ -306,8 +307,8 @@ internal static class FreshWorkspace
         while(folders.TryDequeue(out var row))
         {
             cancel.ThrowIfCancellationRequested();
-            // Hidden maps to UF_HIDDEN on children. Directory and Archive are
-            // Windows presentation bits. Do not drop other attributes.
+            // Hidden maps to UF_HIDDEN. ReadOnly files use mode 0444.
+            // Directory and Archive are Windows presentation bits.
             CheckAttributes(row.Folder);
             foreach(var n in row.Folder.Children!.Values)
             {
@@ -326,7 +327,7 @@ internal static class FreshWorkspace
                 result.Add(new(id,row.Id,n.Name,n.Folder,n.Length,
                     Nanoseconds(i.Creation,old?.Created,n.Name,"创建时间"),Nanoseconds(i.Write,old?.Modified,n.Name,"修改时间"),
                     Nanoseconds(i.Change,old?.Changed,n.Name,"属性更改时间"),Nanoseconds(i.Access,old?.Accessed,n.Name,"访问时间"),
-                    (i.Attributes&WorkspaceTree.Hidden)!=0));
+                    (i.Attributes&WorkspaceTree.Hidden)!=0,(i.Attributes&WorkspaceTree.ReadOnly)!=0));
             }
         }
         return result;

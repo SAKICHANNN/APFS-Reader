@@ -199,8 +199,12 @@ Create a drive on your PC
    adding another. Keep a separate copy of anything you need.
    Keep the current app with large drives. Older builds may refuse a
    workspace with more than 1,536 items, even after the count goes down.
-   They can also refuse names longer than 120 units or hidden items.
+   They can also refuse long names, hidden items or read-only files.
    To see hidden items in Explorer, turn on View > Show > Hidden items.
+   If a copied file is read-only, close it first. To edit it, right-click
+   the file in Explorer, choose Properties, clear Read-only and select OK.
+   This works for individual files on an editable local drive. It cannot
+   unlock a read-only drive or change a physical Mac disk.
 4. When done, close your files, disconnect the drive in the app and choose
    Save check (保存核对记录). Save the new .apfscheck somewhere trusted.
    If you close the window after disconnecting, you can save any missing

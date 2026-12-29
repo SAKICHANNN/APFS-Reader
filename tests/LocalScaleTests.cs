@@ -51,6 +51,7 @@ internal static partial class Suite
         var names=Enumerable.Range(0,limit).Select(i=>new WorkspaceName(first+(ulong)i,1,Name(i),false,false)).ToArray();
         var files=names.Select(n=>new WorkspaceContent(n.Key,WorkspaceTree.Archive,now,now,now,now,
             WorkspaceData.Original(0))).ToArray();
+        files[500]=files[500] with{Attributes=WorkspaceTree.ReadOnly|WorkspaceTree.Archive};
         var manifest=new WorkspaceManifest(first+limit,names,files);
         var encoded=manifest.Encode();
         log.Commit(encoded);
@@ -97,6 +98,7 @@ internal static partial class Suite
         expected.Add("replacement.raw");expected.Add("旅行.jpg");
         Require(expected.Count==limit && catalog.Root.Children.Count==limit &&
             catalog.Root.Children.All(n=>expected.Remove(n.Name)) && expected.Count==0,"every exact name after export");
+        Require(catalog.Find("旅行.jpg")!.Inode!.Mode==0x8124,"ReadOnly survives rename, replay and export");
         var data=new byte[7];
         catalog.Read(catalog.Find("replacement.raw")!,0,data);
         Require(data.AsSpan().SequenceEqual(new byte[]{7,2,9,11,16,5,4}),"replacement content after export");

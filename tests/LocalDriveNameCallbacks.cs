@@ -54,8 +54,32 @@ internal static partial class Suite
                     file.FileAttributes==0x80 &&
                     lab.Fs.SetBasicInfo(hidden.Node,hidden.Desc,2,0,0,0,0,out file)==0 && file.FileAttributes==2,
                     "clear and reapply Hidden");
+                const string locked=@"\locked.jpg";
+                var fresh=lab.New(locked,1);
+                Require(lab.Put(fresh,[5,3,4])==0 && lab.Fs.GetFileInfo(fresh.Node,fresh.Desc,out file)==0 &&
+                    file.FileAttributes==0x21,"the creating handle can finish copying a ReadOnly file");
+                lab.Close(fresh);
+                var attrs=lab.Open(locked,Attr|Delete);
+                var tempFile=lab.New(@"\replace.tmp");
+                long frozen=lab.Tree.Generation;
+                Require(lab.Fs.Open(locked,0,W,out _,out _,out _,out _)==STATUS_ACCESS_DENIED &&
+                    lab.Fs.Open(locked,OnClose,Delete,out _,out _,out _,out _)==STATUS_ACCESS_DENIED &&
+                    lab.Fs.SetDelete(attrs.Node,attrs.Desc,locked,true)==STATUS_ACCESS_DENIED &&
+                    lab.Fs.Rename(tempFile.Node,tempFile.Desc,@"\replace.tmp",locked,true)==STATUS_ACCESS_DENIED &&
+                    lab.Tree.Generation==frozen,"new writes, deletion and replacement fail without a commit");
+                Require(lab.Fs.SetBasicInfo(attrs.Node,attrs.Desc,0x80,0,0,0,0,out file)==0 &&
+                    file.FileAttributes==0x80,"remove ReadOnly with write attributes access");
+                lab.Close(attrs);
+                lab.Close(tempFile);
+                var edit=lab.Open(locked);
+                Require(lab.Put(edit,[6,4,2])==0 &&
+                    lab.Fs.SetBasicInfo(edit.Node,edit.Desc,3,0,0,0,0,out file)==0 && file.FileAttributes==3,
+                    "edit then combine Hidden with ReadOnly");
+                lab.Close(edit);
                 long generation=lab.Tree.Generation;
-                foreach(uint unsupported in new uint[]{1,4,6,0x102,0x2002})
+                Require(lab.Fs.SetBasicInfo(folder.Node,folder.Desc,0x13,0,0,0,0,out _)==STATUS_NOT_SUPPORTED,
+                    "ReadOnly directories are outside the local image format");
+                foreach(uint unsupported in new uint[]{4,5,6,7,0x102,0x2002})
                     Require(lab.Fs.SetBasicInfo(hidden.Node,hidden.Desc,unsupported,0,0,0,0,out _)==STATUS_NOT_SUPPORTED,
                         "other flags cannot piggyback on Hidden");
                 lab.Close(hidden);
@@ -90,6 +114,12 @@ internal static partial class Suite
                     file.FileAttributes==2 && saved.Bytes(item).SequenceEqual(new byte[]{17,9,23}),
                     "replayed journal and standalone catalog agree on Hidden");
                 saved.Close(item);
+                var locked=saved.Open(@"\locked.jpg",R);
+                Require(saved.Bytes(locked).SequenceEqual(new byte[]{6,4,2}) &&
+                    saved.Fs.GetFileInfo(locked.Node,locked.Desc,out file)==0 && file.FileAttributes==3 &&
+                    saved.Fs.Open(@"\locked.jpg",0,W,out _,out _,out _,out _)==STATUS_ACCESS_DENIED &&
+                    catalog.Find("locked.jpg")!.Inode is {Mode:0x8124,IsHidden:true},"replay and export protected file");
+                saved.Close(locked);
                 foreach(var (name,payload) in samples)
                 {
                     var h=saved.Open("\\"+name,R);

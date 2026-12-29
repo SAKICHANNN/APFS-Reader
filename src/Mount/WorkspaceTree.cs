@@ -22,6 +22,8 @@ internal sealed class WorkspaceRefused(int status):Exception(status switch
 // shared revision even if the original first name is removed.
 internal sealed partial class WorkspaceTree
 {
+    // File attribute conversion applies only to this exact regular-file mode (0444).
+    internal const ushort ReadOnlyFileMode=0x8124;
     internal const uint Directory=0x10,ReadOnly=1,Hidden=2,Archive=0x20,Offline=0x1000,Normal=0x80;
     internal const ulong FirstNew=1UL<<63;
     const uint Editable=ReadOnly|Hidden|4|Archive|0x100|0x2000; // hidden, system, temporary, not indexed
@@ -155,7 +157,11 @@ internal sealed partial class WorkspaceTree
                 uint attrs=e.IsFolder?Directory:e.Readable?Archive:Offline|ReadOnly;
                 // Only image editing opts in. Keep device recovery and the
                 // read-only browser independent of the source's visibility hint.
-                if(imageAttributes && parent!=null && e.Inode?.IsHidden==true)attrs|=Hidden;
+                if(imageAttributes && parent!=null && e.Inode is {} inode)
+                {
+                    if(inode.IsHidden)attrs|=Hidden;
+                    if(!e.IsFolder && inode.Mode==ReadOnlyFileMode)attrs|=ReadOnly;
+                }
                 var item=new WorkspaceContent(key,attrs,Time(e.CreatedUtc),Time(e.AccessedUtc),Time(e.ModifiedUtc),
                     Time(e.ChangedUtc),e.IsFolder?null:WorkspaceData.Original(Math.Max(0,e.Length)));
                 body=new Body(item,e);

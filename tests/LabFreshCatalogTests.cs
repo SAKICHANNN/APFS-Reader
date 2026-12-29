@@ -68,6 +68,15 @@ internal static partial class Suite
             U32(hidden,68)==0x8000,"UF_HIDDEN and INODE_NO_RSRC_FORK are separate fields");
         hidden[69]=0;
         Require(visible.SequenceEqual(hidden),"only bit 15 of bsd_flags changes on disk");
+        var locked=plain with{ReadOnly=true};
+        Reject<InvalidDataException>(()=>Build([locked]),"fixed transaction catalog refuses ReadOnly");
+        Reject<InvalidDataException>(()=>Inode(Item(16,2,"folder",folder:true) with{ReadOnly=true}),
+            "ReadOnly folder is not a file permission change");
+        var readOnly=Inode(locked);
+        Require(U16(visible,80)==0x81a4 && U16(readOnly,80)==0x8124 &&
+            U16(Inode(flagged with{ReadOnly=true}),80)==0x8124,"regular 0644 and 0444 modes");
+        readOnly[80]|=0x80;
+        Require(visible.SequenceEqual(readOnly),"only owner write permission changes on disk");
         RoundTrip(ImageTreeKind.ExtentRef,empty.Extents);
 
         FreshItem[] input=[Item(16,2,"Dir",folder:true),Item(17,18,"é.txt",1),

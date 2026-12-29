@@ -50,19 +50,20 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
 
     static bool Time(ulong time)=>time>Epoch && time-Epoch<=long.MaxValue/100;
 
-    internal static bool Supported(uint attrs,bool folder,bool allowHidden)
+    internal static bool Supported(uint attrs,bool folder,bool standalone)
     {
-        if(allowHidden && (attrs&Hidden)!=0)
+        if(folder)
         {
-            if(!folder)return attrs is Hidden or (Hidden|Archive);
-            attrs&=~Hidden;
+            if(standalone)attrs&=~Hidden;
+            return (attrs&~Archive)==WorkspaceTree.Directory;
         }
-        return folder?(attrs&~Archive)==WorkspaceTree.Directory:attrs is Normal or Archive;
+        if(attrs is Normal or Archive)return true;
+        return standalone && (attrs&(ReadOnly|Hidden))!=0 && (attrs&~(ReadOnly|Hidden|Archive))==0;
     }
 
-    internal static void Metadata(WorkspaceContent value,bool allowHidden=false)
+    internal static void Metadata(WorkspaceContent value,bool standalone=false)
     {
-        if(!Supported(value.Attributes,value.Data==null,allowHidden && value.Key!=1))
+        if(!Supported(value.Attributes,value.Data==null,standalone && value.Key!=1))
             throw new WorkspaceRefused(STATUS_NOT_SUPPORTED);
         if(!Time(value.Creation) || !Time(value.Access) || !Time(value.Write) || !Time(value.Change))
             throw new WorkspaceRefused(STATUS_INVALID_PARAMETER);

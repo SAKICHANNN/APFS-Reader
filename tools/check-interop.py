@@ -107,6 +107,9 @@ def check_directory(root, kind):
                 folders.append((entry, path + "/"))
             else:
                 require(stat.S_ISREG(entry.file_mode) and entry.size == len(content), f"Wrong size or type at {path}")
+                if kind == "local":
+                    mode = 0o444 if path == "旅行.jpg" else 0o644
+                    require(stat.S_IMODE(entry.file_mode) == mode, f"Wrong file permissions at {path}")
                 if content:
                     require(entry.read(len(content)) == content, f"Wrong file data at {path}")
                     payload += len(content)

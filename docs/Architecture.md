@@ -115,6 +115,27 @@ Explorer, enable **View → Show → Hidden items**. Hidden is a display
 preference. It provides no access control. Fixed transaction volumes
 retain their original attribute restrictions.
 
+### Read-only files on a local drive
+
+A local drive accepts [ReadOnly](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants)
+on ordinary files, alone or with Hidden and Archive. The creating handle
+can finish copying the contents. A new write handle, delete request or
+rename over a protected destination fails. A handle with permission to
+write attributes can clear ReadOnly.
+
+For standalone images the writer uses regular file mode `0100444` for
+ReadOnly and `0100644` otherwise. Only the owner write bit changes. An
+image workspace recognizes the exact former mode. The format check still
+rejects other noncanonical permissions when saving a new image. See
+[APFS file modes](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=99)
+and [Darwin permission bits](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/sys/_types/_s_ifmt.h#L38-L59).
+
+This mapping does not set Windows ACLs, lock a file against administrative
+changes or prevent deletion on another operating system. It does not apply
+to folders, fixed transaction images or device recovery. The optional
+[second reader](../CONTRIBUTING.md#independent-apfs-readback) checks each
+file mode in the exported local drive.
+
 ### Inspecting a disconnected local drive
 
 `LocalDrives.OpenReadOnly` takes a workspace path and the latest trusted
