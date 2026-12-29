@@ -23,6 +23,7 @@ if(args is ["workspace-versions"]){Suite.WorkspaceVersionTests("artifacts");retu
 if(args is ["workspace-history"]){Suite.WorkspaceHistoryTests("artifacts");return 0;}
 if(args is ["mount-labels"]){Suite.MountLabelTests();return 0;}
 if(args is ["volume-choice"]){await Suite.VolumeChoiceTests();return 0;}
+if(args is ["gpt-sparse-stage"]){Suite.GptSparseStageTests();return 0;}
 if(args is ["gpt-stage"]){Suite.GptStageChecks();return 0;}
 if(args is ["workspace-query"]){Suite.WorkspacePublicationTests("artifacts");return 0;}
 if(args is ["live-query"]){Suite.LiveQueryTests("artifacts");return 0;}

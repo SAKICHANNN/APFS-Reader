@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 using Apfs.Reader.Images;
 
 namespace Apfs.Reader;
@@ -49,21 +50,31 @@ internal sealed partial class WorkspaceFileGuard
         ImageAllocation.SparseSeed=>FreshImageFile.SeedAllowance(bytes)>0 &&
             (target.EndsWith(".apfs.base.apfs",StringComparison.OrdinalIgnoreCase) ||
              NativeDiskLayout.Supported(bytes) && target.EndsWith(".img.base.apfs",StringComparison.OrdinalIgnoreCase)),
-        ImageAllocation.SparseStage=>FreshImageFile.SparseStage(bytes),
+        ImageAllocation.SparseStage=>diskPlan==null?FreshImageFile.SparseStage(bytes):
+            diskPlan.DiskBytes==bytes && FreshImageFile.DiskAllocation(diskPlan)==policy &&
+            target.EndsWith(".img",StringComparison.OrdinalIgnoreCase),
         ImageAllocation.SparseExport=>export!=null && export.Length==bytes && export.Prefix<=bytes &&
             target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase),
         _=>false
     };
 
+    static void RequireSparseParent(List<SafeFileHandle> held)
+    {
+        const uint SupportsSparse=0x40;
+        var fs=new StringBuilder(64);
+        if(!GetVolumeInformationByHandleW(held[0],0,0,out _,out _,out uint flags,fs,64) ||
+            (flags&SupportsSparse)==0 || fs.ToString()!="NTFS" ||
+            (File.GetAttributes(held[^1])&(FileAttributes.Compressed|FileAttributes.Encrypted))!=0)
+            throw new IOException("请在支持稀疏文件的本机 NTFS 卷上选择未压缩、未加密的文件夹。");
+    }
+
     void BeginSparseImage(ImageAllocation policy)
     {
-        const uint SupportsSparse=0x40,SetSparse=0x900c4;
+        const uint SetSparse=0x900c4;
         var p=image??throw new InvalidOperationException();
-        var fs=new StringBuilder(64);
-        if(allocation!=ImageAllocation.Dense || !ValidSparseTarget(p.Target,p.Length,policy) || destination!=null ||
-            !GetVolumeInformationByHandleW(parents[0],0,0,out _,out _,out uint flags,fs,64) ||
-            (flags&SupportsSparse)==0 || fs.ToString()!="NTFS")
-            throw new IOException("需要在支持稀疏文件的本机 NTFS 卷上新建镜像。");
+        if(allocation!=ImageAllocation.Dense || !ValidSparseTarget(p.Target,p.Length,policy) || destination!=null)
+            throw new InvalidOperationException("Invalid sparse image plan.");
+        RequireSparseParent(parents);
         var start=Confirm(handle,p.Staged,false,p.Key.Volume);
         if(start.Key!=p.Key || start.Length!=0 || Stream.Position!=0 ||
             (start.Attributes&(uint)(FileAttributes.Compressed|FileAttributes.Encrypted|FileAttributes.SparseFile))!=0)

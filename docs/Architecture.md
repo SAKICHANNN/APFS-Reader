@@ -457,10 +457,19 @@ compared SHA-256 covers every logical byte, including the zero-filled tail.
 | 16 GiB | 64 MiB | Yes |
 | 64 GiB | 128 MiB | Experimental flat image |
 
-These bounds apply to the starter alone. A writable drive still reserves
+These bounds apply to the starter alone. A writable drive still checks for
 space for the full image and a journal. The logical size of a [sparse file](https://learn.microsoft.com/en-us/windows/win32/fileio/sparse-files)
 can exceed its physical allocation. Allow full space for a copy that
 materializes the unused ranges.
+
+For a new GPT disk with a partition of 192 MiB or larger, the worker
+checks that the whole new sparse file has no allocated ranges before
+writing either partition table. During the first sequential pass it can
+skip zero-filled 1 MiB windows inside the partition. The file position
+includes the primary GPT region. Subsequent edits write even all-zero
+bytes so a write can clear old contents. The partition digest and the
+whole-disk digest both include the logical zeroes. Existing disks are
+never marked sparse.
 
 The worker checks space again after verifying the seed or rebuilding
 history. It includes the whole output file, the initial journal, both GPT

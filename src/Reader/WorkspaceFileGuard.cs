@@ -244,17 +244,38 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
     // every check with its own pinned parents and a non-replacing final rename.
     readonly NativeDiskLayout? diskPlan;
     internal bool IsNewDisk(NativeDiskLayout layout)=>diskPlan==layout && image?.Length==layout.DiskBytes;
+    bool diskStarted;
+    internal void BeginDisk(NativeDiskLayout layout)
+    {
+        if(diskStarted || !IsNewDisk(layout) || allocation!=FreshImageFile.DiskAllocation(layout) ||
+            Stream.Position!=0 || PartialPath.Length==0)
+            throw new InvalidDataException("A new matching disk stage is required.");
+        diskStarted=true;
+        if(allocation==ImageAllocation.Dense)
+        {
+            if(Stream.Length!=0)throw new InvalidDataException("Expected an empty disk stage.");
+        }
+        else
+        {
+            // Only the verified new sparse file may already have its final
+            // logical length. Recheck the exact handle before writing GPT.
+            VerifyStage();
+            CheckSparseTail(empty:true);
+        }
+    }
+
     internal static WorkspaceFileGuard StageDisk(string path,NativeDiskLayout layout)
     {
         layout.Check();
-        return new(path,true,layout.DiskBytes,disk:layout);
+        return new(path,true,layout.DiskBytes,disk:layout,sparse:FreshImageFile.DiskAllocation(layout));
     }
 
     internal static void PreviewDisk(string path,NativeDiskLayout layout,long? required=null)
     {
         layout.Check();
         if(required<layout.DiskBytes)throw new ArgumentOutOfRangeException(nameof(required));
-        PreviewFile(path,CheckDiskPath(path),required??layout.DiskBytes);
+        _=InspectLocation(path,CheckDiskPath(path),required??layout.DiskBytes,
+            sparseDisk:FreshImageFile.DiskAllocation(layout)==ImageAllocation.SparseStage);
     }
 
     internal static void PreviewImage(string path,long bytes)=>PreviewFile(path,CheckImagePath(path),bytes);
@@ -275,12 +296,13 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
         return InspectLocation(path,parts,null,companion[^1]);
     }
 
-    static long InspectLocation(string path,string[] parts,long? bytes,string? companion=null)
+    static long InspectLocation(string path,string[] parts,long? bytes,string? companion=null,bool sparseDisk=false)
     {
         var held=new List<SafeFileHandle>();
         try
         {
             var (parent,_)=PinParents(path,parts,held);
+            if(sparseDisk)RequireSparseParent(held);
             CheckUnusedName(parent,parts[^1],held);
             if(companion!=null)CheckUnusedName(parent,companion,held);
             long available=AvailableBytes(held[^1]);
@@ -307,7 +329,7 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
         {
             disk.Check();
             if(!create || inspect || recovery || receipt || indexPartitionBytes!=null || exclude!=null ||
-                sparse!=ImageAllocation.Dense || imageBytes!=disk.DiskBytes)
+                sparse!=FreshImageFile.DiskAllocation(disk) || imageBytes!=disk.DiskBytes)
                 throw new InvalidOperationException("GPT 输出只允许新建独立的本机磁盘镜像。");
             diskPlan=disk;
         }
@@ -340,6 +362,7 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
             if((receipt || indexPartitionBytes.HasValue) && !create)CheckImageParent(parents[^1]);
             if(imageBytes is long size)
             {
+                if(sparse!=ImageAllocation.Dense)RequireSparseParent(parents);
                 CheckVacantImage(parent,name,parents,InitialRegion(size,sparse));
                 name=".apfs-"+Guid.NewGuid().ToString("N")+".partial";
                 PartialPath=Path.Combine(Path.GetDirectoryName(path)!,name);

@@ -177,15 +177,19 @@ $env:APFS_BUILD_OFFLINE = "1"
 $env:APFS_LAB_CHECKOUT = (Get-Location).Path
 .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe native-disk
 .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe gpt-stage
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe gpt-sparse-stage
 .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe gpt-reopen
 .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe gpt-wide
 ```
 
-The small profiles exercise production staging and publication. The
-wide test creates a real 4 GiB starter and two sparse synthetic disks
+The small profiles exercise production staging and publication.
+`gpt-sparse-stage` writes and reopens 192 MiB partitions at both sector
+sizes, verifies the published bytes and allocation, and rejects dirty
+or reused stages. It needs more than 768 MiB free on local NTFS and
+mounts nothing. The wide test creates a real 4 GiB starter and two sparse synthetic disks
 with 512-byte and 4096-byte sectors. It hashes all logical bytes, checks
 both disk and partition identity, then opens the latest checkpoint
-through the import path. This leaves the 4 GiB dense staging and live
+through the import path. This leaves 4 GiB production staging and the live
 drive session to be tested separately on a host with enough free space.
 
 ### Rewriting a large recording

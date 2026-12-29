@@ -98,7 +98,7 @@ internal sealed class GptEnvelope
     internal void Initialize(WorkspaceFileGuard stage)
     {
         var file=stage.Stream;
-        if(!stage.IsNewDisk(plan) || file.Length!=0 || file.Position!=0 || stage.PartialPath.Length==0)throw Invalid();
+        stage.BeginDisk(plan);
         file.Write(Leading);
         file.Position=plan.DiskBytes-Pad;
         file.Write(Trailing);

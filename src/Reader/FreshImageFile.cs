@@ -18,6 +18,9 @@ internal sealed partial class FreshImageFile:IDisposable
     // An empty starter has a bounded prefix. A writable stage can change
     // any slot, so the whole file still counts against host free space.
     internal static bool SparseStage(long bytes)=>bytes is (16L<<30) or (64L<<30);
+    internal static ImageAllocation DiskAllocation(NativeDiskLayout disk)=>
+        ChunkActiveImage.Supports(disk.PartitionBytes)?ImageAllocation.SparseStage:ImageAllocation.Dense;
+
     internal static long SeedAllowance(long bytes)=>bytes switch
     {
         4096L<<20=>32L<<20,
@@ -62,7 +65,7 @@ internal sealed partial class FreshImageFile:IDisposable
         {
             if(disk!=null)
             {
-                if(revisable==ChunkActiveImage.Supports(bytes) || allocation!=ImageAllocation.Dense ||
+                if(revisable==ChunkActiveImage.Supports(bytes) || allocation!=DiskAllocation(disk) ||
                     bytes!=disk.PartitionBytes)
                     throw new InvalidOperationException("分区容量与新建 GPT 镜像不符。");
                 layout=disk;
@@ -112,12 +115,14 @@ internal sealed partial class FreshImageFile:IDisposable
                 long position=Position(written,data.Length);
                 if(file.Length!=(fixedSize?StoredBytes:written) || file.Position!=position)
                     throw new IOException("镜像顺序写入位置异常。");
-                RequireRoom(guard.AvailableBytes(),layout==null?Math.Max(0,limit-written):0);
+                // Only a dense GPT stage has already allocated the entire
+                // partition while writing its trailing header.
+                RequireRoom(guard.AvailableBytes(),layout==null || sparse?Math.Max(0,limit-written):0);
                 digest.AppendData(data);
                 // Only skip zeroes during the sequential initialization of a
                 // fresh, empty file. Revisions always write every planned byte.
                 if(sparse && !data.ContainsAnyExcept((byte)0))
-                    file.Position=written+data.Length;
+                    file.Position=checked(position+data.Length);
                 else
                 {
                     if(written+data.Length>limit)

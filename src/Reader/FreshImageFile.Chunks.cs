@@ -44,8 +44,9 @@ internal sealed partial class FreshImageFile
             disk.Check();
             CheckRevision(history==null && model.Layout.Length==disk.PartitionBytes);
         }
-        var file=new FreshImageFile(target,model.Layout.Length,allocation:SparseStage(model.Layout.Length)?
-            ImageAllocation.SparseStage:ImageAllocation.Dense,disk:disk);
+        var policy=disk!=null?DiskAllocation(disk):
+            SparseStage(model.Layout.Length)?ImageAllocation.SparseStage:ImageAllocation.Dense;
+        var file=new FreshImageFile(target,model.Layout.Length,allocation:policy,disk:disk);
         var buffer=new byte[MiB];
         try
         {
