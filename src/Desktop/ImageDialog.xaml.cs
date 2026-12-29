@@ -55,8 +55,8 @@ public partial class ImageDialog:Window
             NameField.Visibility=Visibility.Collapsed;
             Grid.SetColumn(SizeField,0);
             Grid.SetColumnSpan(SizeField,3);
-            Capacity.Items.Add(new SizeChoice(null,SetupText.SameSize));
-            if(source.Live==null)Capacity.Items.Add(new SizeChoice(null,SetupText.FitSize,true));
+            if(!LocalExport)Capacity.Items.Add(new SizeChoice(null,SetupText.SameSize));
+            if(source.Live==null || LocalExport)Capacity.Items.Add(new SizeChoice(null,SetupText.FitSize,true));
             bool pinned=source.Expected!=null;
             Identity.Header=pinned?SetupText.BoundDigest:SetupText.VerifyDigest;
             Identity.IsExpanded=!pinned && source.Live==null;
@@ -67,21 +67,27 @@ public partial class ImageDialog:Window
         }
         if(source?.Live is {} live)
         {
-            // A live handoff must preflight the entire file before it can
-            // release the drive. Its contents can still change until then.
+            // A local drive negotiates a measured export. An ordinary
+            // editable image still requires a fixed, fully funded size.
             SaveSpace.Visibility=Visibility.Collapsed;
             SaveSpace.IsEnabled=false;
             Title=Heading.Text=SetupText.DisconnectTitle(live.Letter);
             Explanation.Text=SetupText.CloseFirst;
-            Safety.Text=SetupText.DetachDetails;
+            Safety.Text=LocalExport?SetupText.LocalDetach:SetupText.DetachDetails;
+            if(LocalExport)
+            {
+                SizeField.Visibility=Visibility.Collapsed;
+                Capacity.IsEnabled=false;
+            }
             Expected.IsReadOnly=true;
             Identity.Visibility=Visibility.Collapsed;
             Apply.Content=SetupText.DetachSave;
         }
-        foreach(int n in NativeImages.SizesMiB)
-            Capacity.Items.Add(new SizeChoice(n,n<1024?$"{n} MiB":$"{n/1024} GiB"));
+        if(!LocalExport)
+            foreach(int n in NativeImages.SizesMiB)
+                Capacity.Items.Add(new SizeChoice(n,n<1024?$"{n} MiB":$"{n/1024} GiB"));
         Capacity.SelectedIndex=blank?NativeImages.SizesMiB.TakeWhile(n=>n!=64).Count():0;
-        Loaded+=(_,_)=>{if(blank){VolumeLabel.Focus();VolumeLabel.SelectAll();}else Capacity.Focus();};
+        Loaded+=(_,_)=>{if(blank){VolumeLabel.Focus();VolumeLabel.SelectAll();}else if(LocalExport)FullPath.Focus();else Capacity.Focus();};
         loaded=true;
         ValidateFields();
     }
@@ -91,7 +97,8 @@ public partial class ImageDialog:Window
         if(loaded && active==null && Result==null)ValidateFields();
     }
 
-    bool SparseOutput=>inputs?.Live==null && SaveSpace.IsChecked==true;
+    bool LocalExport=>inputs?.Live?.LocalDrive==true;
+    bool SparseOutput=>LocalExport || inputs?.Live==null && SaveSpace.IsChecked==true;
 
     void ValidateFields()
     {
@@ -131,7 +138,8 @@ public partial class ImageDialog:Window
             {
                 AddToRecent=false,DereferenceLinks=false,CreateTestFile=false,CreatePrompt=false,
                 OverwritePrompt=false,AddExtension=true,DefaultExt=".apfs",Filter=SetupText.ImageFilter,
-                FileName=inputs==null?SetupText.BlankName:Path.GetFileNameWithoutExtension(inputs.Image)+SetupText.ExportSuffix,
+                FileName=inputs==null?SetupText.BlankName:
+                    Path.GetFileNameWithoutExtension(LocalExport?inputs.Workspace:inputs.Image)+SetupText.ExportSuffix,
                 Title=SetupText.ChooseNew
             };
             if(dialog.ShowDialog(this)==true)SetDestination(dialog.FileName);
@@ -189,7 +197,8 @@ public partial class ImageDialog:Window
         if(active!=null || Result!=null || !Apply.IsEnabled || destination==null ||
             Capacity.SelectedItem is not SizeChoice choice)return;
         if(FullPath.Text!=destination)return;
-        if(choice.Fit && (choice.MiB!=null || inputs is not {Live:null} || Detached!=null))return;
+        if(inputs?.Live!=null && choice.Fit!=LocalExport)return;
+        if(choice.Fit && (choice.MiB!=null || inputs==null || !LocalExport && Detached!=null))return;
         var target=destination;
         bool sparse=SparseOutput;
         string label=VolumeLabel.Text;

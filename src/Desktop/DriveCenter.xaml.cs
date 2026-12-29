@@ -29,7 +29,9 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     bool Native=>Status.NativeTargetName!=null;
     public string DetailsTitle=>home?DriveText.Details:DriveText.ReadStatistics;
     public string Mode=>home?(Status.ReadOnly?DriveText.ReadOnly:Native?DriveText.Editable:DriveText.LocalMode):Status.ReadOnly?DriveText.ReadOnly:Status.NativeHistoryStartXid!=null?DriveText.ContinueVolume:Status.NativePreviousSha256!=null?DriveText.Continue:Native?DriveText.NewVolume:Status.DeviceWorkspace!=null?DriveText.LocalReadOnly:DriveText.LocalChanges;
-    public string Details=>home?(Native?DriveText.FreeSpace(Display.Size(Status.NativeFreeBytes??0)):
+    public string Details=>Status.LocalDrive?
+        DriveText.FreeOf(DriveSpace.Format(Status.WorkspaceFreeBytes??0),DriveSpace.Format(LocalDrives.CapacityBytes)):
+        home?(Native?DriveText.FreeSpace(Display.Size(Status.NativeFreeBytes??0)):
         (Status.SourceKind=="demo"?DriveText.DemoName:Status.SourceKind=="device"?
             DriveCenter.Label(string.IsNullOrWhiteSpace(hardware)?DriveText.MacDisk:hardware):DriveCenter.Label(DriveText.Source(Status)))+"  ·  "+Display.Size(Status.Capacity)):Native?DriveText.FreeOf(Display.Size(Status.NativeFreeBytes??0),Display.Size(Status.NativeCapacityBytes??0))+
         DriveText.CheckpointSuffix(Status.NativeXid):DriveCenter.Label(DriveText.Source(Status))+"  ·  "+
@@ -37,7 +39,7 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     public string Activity=>home?(Status.OpenReadHandles+Status.ActiveReads>0?
         DriveText.InUseHint:ReviewHint(Status)!=""?
         DriveText.CloseFilesHint:Status.ReadOnly?DriveText.ReadOnlyHint:
-        Native?DriveText.FinishHint:DriveText.LocalHint):(Status.OpenReadHandles+Status.ActiveReads>0?
+        Native?DriveText.FinishHint:Status.LocalDrive?DriveText.LocalDriveHint:DriveText.LocalHint):(Status.OpenReadHandles+Status.ActiveReads>0?
         DriveText.CurrentRequests(Status.OpenReadHandles,Status.ActiveReads):
         Status.LastReadAgo.HasValue?DriveText.Idle:DriveText.NoReads)+
         DriveText.BytesRead(Display.Size(Status.BytesRead))+(Status.ResourceStreams?DriveText.ResourcesSuffix:"");
@@ -48,7 +50,8 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     string NativeState=>Status.NativeGeneration==Status.WorkspaceGeneration?
         DriveText.VerifiedCommit(Status.NativeGeneration):DriveText.PendingChanges;
     string LocalRoom=>Status.WorkspaceFreeBytes is long n?DriveText.EditSpace(Display.Size(n)):"";
-    public string LocalState=>Status.ReadOnly?"":home?(Native?DriveText.SaveTo(DriveCenter.Label(Status.NativeTargetName!)):
+    public string LocalState=>Status.ReadOnly?"":Status.LocalDrive?
+        DriveText.KeepPair(DriveCenter.Label(Status.SourceName),DriveCenter.Label(Status.WorkspaceName??"")):home?(Native?DriveText.SaveTo(DriveCenter.Label(Status.NativeTargetName!)):
         LocalRoom+DriveText.KeepLocal(DriveCenter.Label(Status.WorkspaceName??""))):Native?
         DriveText.FinalizeFile(NativeState,DriveCenter.Label(Status.NativeTargetName!)):
         $"{DriveCenter.Label(Status.WorkspaceName??"")}   ·   "+

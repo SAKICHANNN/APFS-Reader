@@ -61,6 +61,11 @@ public static partial class SetupText
         UiLanguage.English ?
             "Save and close files on this drive first." :
             "请先保存并关闭正在使用该盘符的文件。";
+    internal static string LocalDetach => UiLanguage.English ?
+        "We check space before disconnecting. If the files change, try again. Keep the starter and workspace together to edit later. " +
+        "The new copy has its own identity. Canceling after disconnect leaves your edits on this PC." :
+        "断开前会检查目标空间。文件有变化时请重试。请一起保留起始镜像和改动文件，方便下次编辑。" +
+        "导出的副本有独立标识。即使在断开后取消另存，改动仍保留在电脑上。";
     internal static string DetachDetails =>
         UiLanguage.English ?
             "Only standard volumes created by this app are supported. The destination is checked before disconnect and workspace verification. Canceling can still leave the drive disconnected. The original and workspace stay intact. The copy gets new IDs, file numbers and root timestamps." :

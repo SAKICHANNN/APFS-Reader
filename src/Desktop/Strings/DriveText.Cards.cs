@@ -41,6 +41,11 @@ public static partial class DriveText
         UiLanguage.English ?
             "Close your files, then choose Disconnect and save." :
             "关闭文件后点「卸载并保存」。";
+    internal static string LocalDriveHint => UiLanguage.English ?
+        "Disconnect to keep editing later. Save a copy to share a standalone APFS image." :
+        "断开后可继续编辑。想分享独立的 APFS 镜像，请选择另存。";
+    internal static string KeepPair(string starter,string workspace) => UiLanguage.English ?
+        $"Keep {starter} and {workspace} together." : $"请一起保留 {starter} 和 {workspace}。";
     internal static string LocalHint =>
         UiLanguage.English ?
             "Edits stay on this PC. The original disk remains read-only." :

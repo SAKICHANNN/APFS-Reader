@@ -185,6 +185,33 @@ internal static partial class Program
                 "hidden setting cannot change live handoff");
         }
         finally{live.Close();}
+        var localState=new DriveStatus
+        {
+            SessionId=Guid.NewGuid(),Letter='V',HostPid=1234,StartedUtc=DateTimeOffset.UtcNow,
+            SourceKind="image",SourceName="Studio.starter.apfs",VolumeName="Studio",ContainerId=Guid.NewGuid(),
+            VolumeId=Guid.NewGuid(),VolumeSerialNumber=12,VolumeXid=1,Checkpoint=1,Partition=1,ReadOnly=false,
+            LocalDrive=true,Capacity=4<<20,WorkspaceName="Studio.apfswork",WorkspaceBytes=4096,
+            WorkspaceFreeBytes=12L<<30
+        };
+        foreach(bool simple in new[]{true,false})
+        {
+            var card=new DriveCard(localState,simple);
+            Need(card.ShowSave==Visibility.Visible && card.Details.Contains("16 GB") && card.Details.Contains("12 GB") &&
+                !card.Details.Contains("4 MB") && card.LocalState.Contains(localState.WorkspaceName) &&
+                card.LocalState.Contains(localState.SourceName),"real editing capacity and both filenames");
+        }
+        var fit=new ImageDialog(new ImageInputs(localState.SourceName,localState.WorkspaceName,Live:localState));
+        try
+        {
+            Need(fit.SaveSpace.Visibility==Visibility.Collapsed && !fit.SaveSpace.IsEnabled &&
+                fit.Capacity.Items.Count==1 && !fit.Capacity.IsEnabled &&
+                fit.Capacity.SelectedItem?.ToString()=="Smallest size that fits" &&
+                fit.SizeHint.Text.Contains("copy") && fit.Safety.Text.Contains("starter") && !fit.Apply.IsEnabled,
+                "local handoff fits the workspace without asking for a disk size");
+            await Render(fit,fit.Viewport,fit.Apply,"local-save",596,581);
+            await Render(fit,fit.Viewport,fit.Apply,"local-save-short",412,329,true);
+        }
+        finally{fit.Close();}
         var pending=new NewVolumeDialog(null,NativeVolumes.CapacityBytes,(_,_)=>attempts++,simple:true);
         using var release=new ManualResetEventSlim();
         var started=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
