@@ -133,6 +133,18 @@ internal static partial class Suite
                     content.Allocations is {Complete:true,Conflicts:0,Unchecked:0} &&
                     space is {Complete:true,Consistent:true,BlockedStreams:0,CountMismatches:0} &&
                     file.OriginalName==name && file.Length==length && file.Readable,"independent APFS view");
+                if(age==1)
+                {
+                    Reject<InvalidDataException>(()=>ReopenEntries.ExtractHistory(view,content,default),
+                        "a historical selection cannot seed a new publication");
+                }
+                else
+                {
+                    var row=ReopenEntries.ExtractHistory(view,content,default).Single();
+                    Span<byte> tail=stackalloc byte[10];
+                    Require(row.Length==length && row.Read!(length-10,tail)==10 &&
+                        tail.SequenceEqual("second end"u8),"history provider reads above 8 GiB");
+                }
                 using var digest=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 for(long at=0;at<length;)
                 {

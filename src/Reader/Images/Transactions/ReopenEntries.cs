@@ -61,27 +61,35 @@ internal static class ReopenEntries
         return row;
     }
 
-    // Native writable image admission has a separate, narrower profile.
-    // Larger local workspaces must not silently widen native image imports.
-    internal static ChunkItem[] Extract(Selection selection,Catalog catalog,CancellationToken cancel=default)=>
-        ExtractBounded(selection,catalog,(long)WorkspaceData.Page*WorkspaceData.LegacyBlocks,cancel);
+    // Only a supported native size may supply the next editable workspace.
+    // Check the entire catalog against one slot before constructing a journal.
+    internal static ChunkItem[] Extract(Selection selection,Catalog catalog,CancellationToken cancel=default)
+    {
+        cancel.ThrowIfCancellationRequested();
+        Need(NativeVolumes.SizesMiB.Any(size=>catalog.Capacity==((long)size<<20)),
+            "unsupported editable image capacity");
+        int mib=(int)(catalog.Capacity>>20);
+        if(ChunkActiveImage.Supports(catalog.Capacity))ChunkAdmission.ImportBlocks(ChunkLayout.For(mib));
+        return ExtractBounded(selection,catalog,NativeVolumes.CapacityBytes(mib),cancel);
+    }
 
-    // Offline replay has no writable workspace page table. Its largest
-    // contiguous file is bounded by one slot minus the catalog reserve
-    // and one entry. InspectLayout separately checks the sum of all rows.
+    // History review can inspect a separate geometry. It never supplies a
+    // writable page table and cannot widen admission for an editable copy.
     internal static ChunkItem[] ExtractHistory(Selection selection,Catalog catalog,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
         Need(ChunkVolume.SupportsHistory(catalog.Capacity),"unsupported history geometry");
         var layout=ChunkLayout.For(checked((int)(catalog.Capacity>>20)));
-        return ExtractBounded(selection,catalog,layout.MaxFileBytes,cancel);
+        return ExtractBounded(selection,catalog,(long)layout.PayloadPages*ChunkLayout.BlockSize,cancel);
     }
 
-    static ChunkItem[] ExtractBounded(Selection selection,Catalog catalog,long fileLimit,CancellationToken cancel)
+    static ChunkItem[] ExtractBounded(Selection selection,Catalog catalog,long capacity,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
         catalog.Verify(true,cancel);
         Check(selection,catalog);
+        long pages=capacity/BlankVolumeAdmission.Page;
+        long fileLimit=capacity-BlankVolumeAdmission.Page;
         var review=catalog.SpaceReview!;
         var root=Describe(catalog.Root,fileLimit);
         Need(root is {Id:2,Parent:1,Name:"",Folder:true} && catalog.Root.Parent==null &&
@@ -97,10 +105,12 @@ internal static class ReopenEntries
             foreach(var entry in directory.Folder.Children)
             {
                 cancel.ThrowIfCancellationRequested();
-                Need(rows.Count<1536 && directory.Depth<32 && entry.Parent==directory.Folder &&
-                    entry.ObjectId is >=16 and <((1UL<<60)-1) && entry.OriginalName.Length<=120 &&
+                Need(rows.Count<BlankVolumeAdmission.MaxItems && directory.Depth<32 && entry.Parent==directory.Folder &&
+                    entry.ObjectId is >=16 and <((1UL<<60)-1) && entry.OriginalName.Length<=BlankVolumeAdmission.FixedNameLength &&
                     names.Add(entry.OriginalName),"unexpected depth, parent, ID or name");
                 var row=Describe(entry,fileLimit);
+                pages-=1+BlankVolumeAdmission.Pages(row.Length);
+                Need(pages>=0,"names and rounded files exceed the image slot");
                 Need(row.Parent!=2 || !row.Name.Equals("$RECYCLE.BIN",StringComparison.OrdinalIgnoreCase) &&
                     !row.Name.Equals("System Volume Information",StringComparison.OrdinalIgnoreCase),"reserved root name");
                 ChunkPageRead? read=null;

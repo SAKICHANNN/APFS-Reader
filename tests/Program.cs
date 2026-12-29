@@ -70,6 +70,7 @@ if(args is ["chunk-geometry"])
 {
     Suite.LabChunkLayoutTests("artifacts");
     Suite.LabChunkAdmissionTests("artifacts");
+    Suite.ReopenSlotTests();
     return 0;
 }
 if(args is ["chunk-key-compat"]){Suite.ChunkKeyCompatibilityTests();return 0;}
@@ -370,6 +371,7 @@ if(args is ["large-profiles"])
 {
     Suite.FreshReadRangeTests("artifacts");
     Suite.LabChunkLayoutTests("artifacts");
+    Suite.ReopenSlotTests();
     Suite.LabChunkSpaceTests("artifacts");
     Suite.LabChunkRingTests("artifacts");
     Suite.LabChunkCatalogTests("artifacts");

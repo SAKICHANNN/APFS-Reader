@@ -33,7 +33,7 @@ internal static partial class Suite
                 !NativeVolumes.Replayable(7,r.Bytes) && !NativeVolumes.RequiresHistoryKey(r.Xid,r.Bytes),
                 "offline replay cannot enable creation, editing or publication");
             Reject<InvalidDataException>(()=>ReopenEntries.Extract(original.Selection,original.Catalog),
-                "editable workspace extraction still rejects a file above its page limit");
+                "editable workspace extraction still rejects a review-only size");
             Reject<InvalidDataException>(()=>original.ImportInto(null!,null!,null!),
                 "review-only lease refuses import before accessing the destination");
             byte[] b=Convert.FromBase64String(key.Replace('-','+').Replace('_','/'));
