@@ -43,7 +43,7 @@ public partial class DriveCenter
     void RefreshImageAction()
     {
         var pair=CurrentImage();
-        SaveImage.Visibility=pair==null?Visibility.Collapsed:Visibility.Visible;
+        EarlierLog.Visibility=SaveImage.Visibility=pair==null?Visibility.Collapsed:Visibility.Visible;
         SaveImage.ToolTip=pair?.Expected==null?
             DriveText.ExportHintDisconnected:
             DriveText.ExportDigest;
@@ -66,6 +66,27 @@ public partial class DriveCenter
         closedLogs[pair.Workspace]=pair with{Expected=digest};
         RefreshImageAction();
         return true;
+    }
+
+    internal HistoryDialog? EarlierDialog()
+    {
+        if(closing || running!=null || pendingRecovery!=null || CurrentImage() is not {} inputs ||
+            Sources.SelectedItem is not DriveChoice selected || !RecoverySource(selected,inputs.Workspace))return null;
+        return new(selected.Request,inputs,()=>!closing && running==null && pendingRecovery==null &&
+            RecoverySource(selected,inputs.Workspace) && CurrentImage()==inputs);
+    }
+
+    void EarlierClick(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            var dialog=EarlierDialog();
+            if(dialog==null)return;
+            dialog.Owner=this;
+            dialog.ShowDialog();
+            if(dialog.Result is {} copy)Say(HistoryText.Saved+"    "+Label(copy));
+        }
+        catch(Exception error){Say(Display.Error(error),true);}
     }
 
     internal ImageDialog NewImageDialog(bool save)

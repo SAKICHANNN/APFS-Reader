@@ -23,6 +23,15 @@ public sealed record WorkspaceExample(string Path,long? Bytes);
 /// </summary>
 public sealed record WorkspaceChanges(int Count,WorkspaceExample? First,WorkspaceExample? Second,WorkspaceExample? Third);
 
+/// <summary>The journal needs interrupted recovery or has no earlier step.</summary>
+public sealed class WorkspaceHistoryUnavailable:IOException
+{
+    public bool Interrupted {get;}
+    internal WorkspaceHistoryUnavailable(bool interrupted):base(interrupted?
+        "The last write was interrupted. Recover a clean copy first.":
+        "This workspace has no earlier commits.")=>Interrupted=interrupted;
+}
+
 /// <summary>Save a prior state of a closed, clean workspace under a new name.</summary>
 public static class WorkspaceHistory
 {
@@ -58,10 +67,8 @@ public static class WorkspaceHistory
         var catalog=WorkspaceRecovery.CheckSource(choice,session,cancel,progress);
         string identity=session.WorkspaceIdentity(cancel,progress);
         using var current=new WorkspaceLog(pin.Stream,identity,false,cancel);
-        if(current.RecoveredTailBytes!=0)
-            throw new InvalidDataException("The last write was interrupted. Recover a clean copy first.");
-        if(current.Generation<2)
-            throw new InvalidDataException("This workspace has no earlier commits.");
+        if(current.RecoveredTailBytes!=0)throw new WorkspaceHistoryUnavailable(true);
+        if(current.Generation<2)throw new WorkspaceHistoryUnavailable(false);
         if(expected!=null && (expected.SourceId!=identity || expected.CurrentGeneration!=current.Generation ||
             expected.SourceBytes!=current.FileBytes))
             throw Changed();

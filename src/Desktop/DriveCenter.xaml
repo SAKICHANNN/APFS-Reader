@@ -165,6 +165,9 @@
                             Margin="0,0,7,4" Padding="10,5" MinHeight="32" ToolTip="{x:Static word:DriveText.CompactHint}"/>
                     <Button x:Name="RecoverLog" AutomationProperties.AutomationId="RecoverLog" Content="{x:Static word:DriveText.Recover}" Click="MaintenanceClick"
                             Margin="0,0,7,4" Padding="10,5" MinHeight="32" ToolTip="{x:Static word:DriveText.RecoverHint}"/>
+                    <Button x:Name="EarlierLog" Visibility="Collapsed" AutomationProperties.AutomationId="EarlierVersions"
+                            Style="{DynamicResource DriveButton}" Content="{x:Static word:HistoryText.Title}" Click="EarlierClick"
+                            Margin="0,0,7,4" Padding="10,5" MinHeight="32" ToolTip="{x:Static word:HistoryText.Hint}"/>
                     <Button x:Name="SaveImage" Content="{x:Static word:DriveText.SaveImage}" Visibility="Collapsed" Tag="&#xE958;" Click="ImageClick"
                             AutomationProperties.AutomationId="SaveImage" Margin="0,0,0,4" Padding="10,5" MinHeight="32"/>
                   </WrapPanel>

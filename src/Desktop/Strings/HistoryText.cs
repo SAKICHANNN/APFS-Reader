@@ -1,0 +1,65 @@
+namespace Apfs.Desktop;
+
+public static class HistoryText
+{
+    static string Pick(string en,string zh)=>UiLanguage.English?en:zh;
+    public static string Title=>Pick("Earlier versions","早期版本");
+    public static string Hint=>Pick("Find earlier edits in a closed workspace. The original stays in place.",
+        "查看已关闭工作区的早期版本，原文件保持不变。");
+    public static string Earlier=>Pick("Older","更早");
+    public static string Later=>Pick("Newer","较新");
+    public static string Jump=>Pick("Go to a step","跳到指定步骤");
+    public static string Look=>Pick("Show","查看");
+    public static string Step=>Pick("Step number","步骤编号");
+    public static string AboutSteps=>Pick("One app save can take several steps. Check the files in the copy before using them.",
+        "一次保存可能包含多个步骤。使用副本前，请先打开文件检查内容。");
+    public static string Details=>Pick("File paths and verification","文件路径和校验信息");
+    public static string Keep=>Pick("Save a separate copy. Keep the original image and workspace.",
+        "另存一份副本。请保留原镜像和工作区。");
+    public static string Save=>Pick("Save a copy…","另存副本…");
+    public static string SaveTitle=>Pick("Save this version under a new name","用新文件名保存此版本");
+    public static string Close=>Pick("Close","关闭");
+    public static string Cancel=>Pick("Cancel","取消");
+    public static string Saved=>Pick("Copy verified","副本已核对");
+    public static string UseCopy=>Pick("Open the new workspace with the same image to check the files.",
+        "请搭配原镜像打开新工作区，检查其中的文件。");
+    public static string SavedAt=>Pick("Saved copy","已保存副本");
+    public static string ViewName=>Pick("Selected version","选中版本");
+    public static string Verify=>Pick("Checking the image and workspace…","正在核对镜像和工作区…");
+    public static string Starting=>Pick("Checking the original and saving the copy…","正在复核原件并另存副本…");
+    public static string Stopping=>Pick("Stopping safely…","正在安全停止…");
+    public static string Retry=>Pick("Check again","重新检查");
+    public static string Changed=>Pick("The source has changed. Close this window and check the original.",
+        "来源已变化，请关闭此窗口并检查原文件。");
+    public static string Interrupted=>Pick("A write was interrupted. Use workspace recovery first.",
+        "检测到写入中断，请先使用工作区恢复功能。");
+    public static string None=>Pick("There are no earlier steps in this workspace.",
+        "这个工作区还没有更早的记录。");
+    public static string Failed=>Pick("Couldn’t check this version. Confirm the image matches and the workspace is closed.",
+        "无法核对此版本。请确认原镜像匹配，且工作区已关闭。");
+    public static string NotSaved=>Pick("Copy not confirmed. Use a new name and leave any .partial file alone.",
+        "未能确认副本。请换个新文件名，不要使用 .partial 文件。");
+    public static string Cancelled=>Pick("Check cancelled. Your original is unchanged.","已取消检查，原件未更改。");
+    public static string CopyCancelled=>Pick("Save cancelled. Keep the originals and ignore any .partial file.",
+        "已取消另存。请保留原件，不要使用 .partial 文件。");
+    public static string NoExamples=>Pick("No earlier names to highlight. Later steps may have added files.",
+        "没有需要特别显示的旧名称。后续步骤可能只添加了新文件。");
+    public static string Folder=>Pick("Folder","文件夹");
+    public static string Image=>Pick("Image","镜像");
+    public static string Workspace=>Pick("Workspace","工作区");
+    public static string Copy=>Pick("Copy","副本");
+    public static string Reason=>Pick("Details","详细原因");
+    public static string EarlierTitle(long back)=>back==1?Pick("Before the last change","上一次更改之前"):
+        Pick($"{back:N0} changes ago",$"{back:N0} 次更改之前");
+    public static string Range(long now,long last)=>Pick($"Step {now:N0} of {last:N0}",$"第 {now:N0} 步，共 {last:N0} 步");
+    public static string Choose(long max)=>Pick($"Enter a step from 1 to {max:N0}.",$"请输入 1 到 {max:N0} 的步骤编号。");
+    public static string Name(long n)=>Pick($"Earlier version {n}.apfswork",$"早期版本 {n}.apfswork");
+    public static string Saving(string size)=>Pick($"Workspace copy  ·  {size}",$"工作区副本  ·  {size}");
+    public static string Examples(int n)=>n switch
+    {
+        0=>NoExamples,
+        1=>Pick("One item changed later","1 项后来发生了变化"),
+        <=3=>Pick($"{n} items changed later",$"{n} 项后来发生了变化"),
+        _=>Pick($"{n:N0} items changed later · Showing 3",$"后来有 {n:N0} 项发生变化，下面显示 3 项")
+    };
+}

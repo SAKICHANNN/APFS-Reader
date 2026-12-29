@@ -18,6 +18,7 @@ Open an APFS volume as a Windows drive letter. Browse folders in File Explorer, 
 | Browse photos and folders | Open a supported volume, choose a free letter and mount it read-only. | Files you copy go to the destination you choose. |
 | Verify a copy | Use verified copy in the app. It reads the source twice and reads back the destination. | A new batch holds the exported files and a verification record. |
 | Edit in a Windows app | Open a supported source with a local workspace. Save and rename files from Explorer. | Your PC keeps a separate `.apfswork` file. Keep it with the matching source and receipts. |
+| Find an earlier edit | In Advanced, open a supported image workspace and select [Earlier versions](docs/Architecture.md#earlier-workspace-versions). | Save the selected step to a new `.apfswork` file. The original stays intact. |
 | Start with an empty drive | Create a new image using a supported size and a fresh local filename. | The app writes its own APFS image on your PC. |
 | Search after unplugging | Save an offline catalog before disconnecting. | A local `.apfsindex` stores names and metadata. It cannot restore file contents. |
 

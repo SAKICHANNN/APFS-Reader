@@ -85,8 +85,8 @@ internal static partial class Suite
         var one=Fixture("one",bytes.AsSpan(0,ends[1]));
         var interrupted=Fixture("interrupted",bytes.AsSpan(0,bytes.Length-10));
         var shifted=Fixture("shorter",bytes.AsSpan(0,ends[5]));
-        Reject<InvalidDataException>(()=>WorkspaceHistory.Preview(choice,one),"no prior state");
-        Reject<InvalidDataException>(()=>WorkspaceHistory.Preview(choice,interrupted,3),"interrupted recovery is separate");
+        Reject<WorkspaceHistoryUnavailable>(()=>WorkspaceHistory.Preview(choice,one),"no prior state");
+        Reject<WorkspaceHistoryUnavailable>(()=>WorkspaceHistory.Preview(choice,interrupted,3),"interrupted recovery is separate");
         Reject<InvalidDataException>(()=>WorkspaceRecovery.Preview(choice,source,output),"clean history is separate");
         Reject<InvalidDataException>(()=>WorkspaceHistory.SaveAs(choice,shifted,output,version),"different current state");
         var corrupt=bytes.ToArray();
@@ -215,6 +215,8 @@ internal static partial class Suite
         Require(File.ReadAllBytes(source).AsSpan().SequenceEqual(bytes) &&
             choice.MaintainWorkspace(source).Generation==6,"the original remains intact");
         Require(Hash(File.ReadAllBytes(seed.Path))==seed.Sha256,"the original image remains intact");
+        Console.WriteLine($"VERSION-INPUTS  {Path.GetFileName(dir)} {seed.Sha256} {Hash(bytes)} "+
+            $"{Hash(File.ReadAllBytes(many))} {at}");
         Console.WriteLine($"PASS  {count-before} earlier workspace copy checks");
     }
 }

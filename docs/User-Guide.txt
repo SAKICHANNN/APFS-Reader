@@ -129,6 +129,30 @@ A supported physical-device workspace also uses a matching partition index
 full reads. Avoid it on an unstable disk. If an identity or digest changes,
 stop and reconnect the original source. Keep the previous files together.
 
+Save an earlier workspace version
+----------------------------------
+
+1. Close your documents and disconnect the editable drive. In Advanced
+   (高级工具), select the original .apfs image and choose Edit locally
+   (本地可编辑), then Open workspace (打开已有工作区).
+2. Select the .apfswork file and choose Earlier versions (早期版本).
+   The first view shows the step before the latest change. Choose Older
+   (更早) or Newer (较新) to move one step, or enter a step number.
+3. Look for the old name, folder and file size. The examples can include
+   changes to names or properties. One application save can span many
+   steps. A step may contain an incomplete document.
+4. Choose Save a copy (另存副本) and give the copy a new name on a fixed
+   local NTFS drive. Wait for Copy verified (副本已核对). Open that copy
+   with the same image and check the files in their usual apps.
+
+Keep the original image and workspace. The copy still needs the image.
+It may include deleted data. Compaction can discard earlier steps.
+Checking a version can read the whole image and workspace more than once.
+This option needs a supported single flat image with complete file
+allocation records. The built-in demo lacks those records. If a write was
+interrupted, start with Recover a copy (恢复副本) instead. Leave .partial
+files alone.
+
 Create a drive on your PC
 -------------------------
 

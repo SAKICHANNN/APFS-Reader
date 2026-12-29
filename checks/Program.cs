@@ -107,6 +107,11 @@ internal static partial class Program
     }
     static async Task Checks(string[] args)
     {
+        if(args is ["--history-ui",var root,var imageSha,var workSha,var editsSha,var step])
+        {
+            await HistoryChecks(root,imageSha,workSha,editsSha,step);
+            return;
+        }
         if(args is ["--recovery-ui",var fixture]){await RecoveryChecks(fixture);return;}
         if(args is ["--disk-dialog",..])
         {
