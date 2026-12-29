@@ -86,7 +86,7 @@ def main():
             cli.error("The preview label is already in use")
     if args.package and (ART/"releases"/args.package).exists():
         cli.error("The staging label is already in use")
-    for sub in ("native","assets","sample","lzfse","third-party","fixtures","bitmap-tests","udif-tests",
+    for sub in ("scratch","native","assets","sample","lzfse","third-party","fixtures","bitmap-tests","udif-tests",
                 "verification","releases","screens","component-tests","cli-check","review-check","input-tests",
                 "local-check","local-ui","shell-check","copy-test","mount-check","sparse-tests","sparse-cases","index-check","batch-check","batch-ui",
                 "binary-plist","segment-tests","udif-segments","selection-checks","media-sample","shell-lab","lookup-check","coverage-check","coverage-scale","view-lab","view-check"):
@@ -222,7 +222,9 @@ def main():
         test("image-reopen-check")
         test("standalone-names")
         test("local-drive")
-        test("local-checks")
+        # This offline test provisions a synthetic profile under scratch.
+        # Bind only its child. Do not opt a build into a driver lab.
+        with_test_env({"APFS_LAB_CHECKOUT":str(ROOT)},lambda:test("local-checks"))
         test("local-scale")
         test("workspace-maintenance")
         versions=test("workspace-versions").read_text("utf-8-sig").splitlines()
