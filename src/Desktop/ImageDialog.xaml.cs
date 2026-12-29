@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -36,7 +37,7 @@ public partial class ImageDialog:Window
         MinWidth=Math.Min(MinWidth,Math.Max(430,work.Width-18));
         MinHeight=Math.Min(MinHeight,Math.Max(340,work.Height-18));
         Width=Math.Clamp(work.Width-52,MinWidth,Math.Max(MinWidth,Width));
-        Height=Math.Clamp(work.Height-65,MinHeight,source==null?554:690);
+        Height=Math.Clamp(work.Height-65,MinHeight,source==null?602:738);
         bool blank=source==null;
         Title=Heading.Text=blank?SetupText.NewImage:SetupText.ExportImage;
         Explanation.Text=blank?SetupText.CreateDescription:SetupText.ExportDescription;
@@ -65,6 +66,10 @@ public partial class ImageDialog:Window
         }
         if(source?.Live is {} live)
         {
+            // A live handoff must preflight the entire file before it can
+            // release the drive. Its contents can still change until then.
+            SaveSpace.Visibility=Visibility.Collapsed;
+            SaveSpace.IsEnabled=false;
             Title=Heading.Text=SetupText.DisconnectTitle(live.Letter);
             Explanation.Text=SetupText.CloseFirst;
             Safety.Text=SetupText.DetachDetails;
@@ -85,10 +90,13 @@ public partial class ImageDialog:Window
         if(loaded && active==null && Result==null)ValidateFields();
     }
 
+    bool SparseOutput=>inputs?.Live==null && SaveSpace.IsChecked==true;
+
     void ValidateFields()
     {
-        SizeHint.Text=Capacity.SelectedItem is SizeChoice{MiB:not null} size?
-            SetupText.FullWrite(size.Name):SetupText.Larger;
+        string? size=Capacity.SelectedItem is SizeChoice{MiB:not null} choice?choice.Name:null;
+        SizeHint.Text=SparseOutput?SetupText.Smaller(size):size!=null?SetupText.FullWrite(size):SetupText.Larger;
+        AutomationProperties.SetHelpText(SaveSpace,SizeHint.Text);
         string label=VolumeLabel.Text;
         string? warning=null;
         if(inputs==null)
@@ -179,6 +187,7 @@ public partial class ImageDialog:Window
             Capacity.SelectedItem is not SizeChoice choice)return;
         if(FullPath.Text!=destination)return;
         var target=destination;
+        bool sparse=SparseOutput;
         string label=VolumeLabel.Text;
         string? expected=Expected.Text.Length==0?null:Expected.Text;
         using var cancel=new CancellationTokenSource();
@@ -217,12 +226,16 @@ public partial class ImageDialog:Window
                 Apply.Content=SetupText.CheckExport;
             }
             var receipt=Detached;
-            Result=await Task.Run(()=>receipt!=null
-                ?NativeImages.SaveDetached(receipt,target,choice.MiB,cancel.Token,progress)
-                :inputs==null
-                ?NativeImages.Create(target,choice.MiB!.Value,label,cancel.Token,progress)
-                :NativeImages.Save(inputs.Image,inputs.Workspace,target,choice.MiB,expected,cancel.Token,progress),
-                cancel.Token);
+            Result=await Task.Run(()=>
+            {
+                if(receipt!=null)return NativeImages.SaveDetached(receipt,target,choice.MiB,cancel.Token,progress);
+                if(inputs==null)return sparse?
+                    NativeImages.CreateSparse(target,choice.MiB!.Value,label,cancel.Token,progress):
+                    NativeImages.Create(target,choice.MiB!.Value,label,cancel.Token,progress);
+                return sparse?
+                    NativeImages.SaveSparse(inputs.Image,inputs.Workspace,target,choice.MiB,expected,cancel.Token,progress):
+                    NativeImages.Save(inputs.Image,inputs.Workspace,target,choice.MiB,expected,cancel.Token,progress);
+            },cancel.Token);
             Fields.Visibility=Visibility.Collapsed;
             Report.Visibility=Visibility.Visible;
             Heading.Text=Result.Generation==null?SetupText.Created:SetupText.Exported;
@@ -230,6 +243,7 @@ public partial class ImageDialog:Window
             Summary.Text=DriveCenter.Label(Result.Label)+"   ·   "+Display.Size(Result.Bytes);
             ResultPath.Text=DriveCenter.Label(Result.Path);
             Stats.Text=SetupText.Summary(Result.Files,Result.Folders,Display.Size(Result.FreeBytes));
+            if(sparse)Stats.Text+=" "+SetupText.SavedSpace;
             Digest.Text=Result.Sha256;
             Status(inputs==null?SetupText.ChooseToEdit:
                 SetupText.CommitSaved(Result.Generation));

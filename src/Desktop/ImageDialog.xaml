@@ -51,7 +51,13 @@
                         SelectionChanged="ValidateSelection" MinHeight="38" MaxDropDownHeight="245"/>
             </StackPanel>
           </Grid>
-          <TextBlock x:Name="SizeHint" Style="{StaticResource Note}" FontSize="12.5" Margin="0,7,0,0"/>
+          <CheckBox x:Name="SaveSpace" Margin="0,12,0,0" VerticalContentAlignment="Center"
+                    AutomationProperties.AutomationId="SaveSpace" AutomationProperties.Name="{x:Static word:SetupText.SaveSpace}"
+                    Checked="ValidateSelection" Unchecked="ValidateSelection">
+            <TextBlock Text="{x:Static word:SetupText.SaveSpace}" TextWrapping="Wrap" FontSize="13" Margin="5,0,0,0"/>
+          </CheckBox>
+          <TextBlock x:Name="SizeHint" Style="{StaticResource Note}" FontSize="12.5" Margin="0,7,0,0"
+                     AutomationProperties.LiveSetting="Polite"/>
           <TextBlock Text="{x:Static word:SetupText.SaveAs}" Style="{StaticResource H2}" FontSize="14" Margin="0,17,0,7"/>
           <DockPanel>
             <Button DockPanel.Dock="Right" Content="{x:Static word:SetupText.PickLocation}" x:Name="ChoosePath" AutomationProperties.AutomationId="ChoosePath"

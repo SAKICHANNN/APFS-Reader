@@ -191,6 +191,8 @@ internal static partial class Program
         }
         finally{center.Close();}
         Originals();
+        await SparseImageDialogs(work,image,copy,Hash(Read(copy)));
+        Originals();
         Console.WriteLine("PASS earlier versions, review, selection, cancellation and separate verified save");
     }
 }

@@ -55,6 +55,17 @@ public static partial class SetupText
             "Only standard volumes created by this app are supported. The destination is checked before disconnect and workspace verification. Canceling can still leave the drive disconnected. The original and workspace stay intact. The copy gets new IDs, file numbers and root timestamps." :
             "只支持本程序创建的标准新卷。先检查目标，再卸载并核对工作区摘要。即使取消另存，盘符也可能已卸载。原镜像和工作区会保留，新卷将重建标识、文件编号和根目录时间。";
     internal static string DetachSave => UiLanguage.English ? "Disconnect and save" : "卸载并另存";
+    public static string SaveSpace => UiLanguage.English ? "Use less space on this PC" : "节省电脑空间";
+    internal static string Smaller(string? size) =>
+        UiLanguage.English ?
+            "Choose a folder without compression or encryption. Leave room for files, the directory and at least 128 MiB extra. " +
+            (size==null?"A copy can take the full image size.":$"A copy can take the full {size}.") :
+            "请选择未启用压缩或加密的文件夹。除文件和目录外，至少再留 128 MiB。" +
+            (size==null?"复制时可能占用整个镜像的容量。":$"复制时可能占满 {size}。");
+    internal static string SavedSpace =>
+        UiLanguage.English ?
+            "Unused space stays free here. A copy may use the full image size." :
+            "已节省本机空间。复制时可能占用整个镜像的容量。";
     internal static string FullWrite(object? value0) =>
         UiLanguage.English ?
             $"The full {value0} will be written. Keep at least 128 MiB extra free." :

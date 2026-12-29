@@ -184,7 +184,12 @@ interoperability independently before you depend on an image in another OS.
 Store a flat image with less space on NTFS
 ------------------------------------------
 
-Use --sparse with create-image or save-image. Choose a new filename on a
+In Advanced (高级工具), choose New image (新建镜像) or Save APFS image
+(另存 APFS 镜像). Select Use less space on this PC (节省电脑空间).
+This setting starts off each time. For a workspace, disconnect first.
+The combined disconnect and save command still reserves the full size.
+
+In the terminal, use --sparse with create-image or save-image. Choose a new filename on a
 fixed local NTFS drive in a folder without compression or encryption. The
 following example creates a blank 4 GiB image in the current folder.
 

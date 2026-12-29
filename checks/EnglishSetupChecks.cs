@@ -125,14 +125,24 @@ internal static partial class Program
         var blank=new ImageDialog();
         try
         {
-            Need(!blank.Apply.IsEnabled && blank.Safety.Text.Contains("No disk will be formatted"),"blank image safety");
+            Need(!blank.Apply.IsEnabled && blank.SaveSpace.IsChecked==false &&
+                blank.Safety.Text.Contains("No disk will be formatted"),"blank image safety");
             await Render(blank,blank.Viewport,blank.Apply,"blank",464,365);
             foreach(var item in blank.Capacity.Items)
             {
                 blank.Capacity.SelectedItem=item;
                 Need(blank.SizeHint.Text.Contains(item.ToString()!) && blank.SizeHint.Text.Contains("128 MiB"),
                     "capacity and required space use consistent units");
+                blank.SaveSpace.IsChecked=true;
+                Need(blank.SizeHint.Text.Contains(item.ToString()!) && blank.SizeHint.Text.Contains("128 MiB") &&
+                    blank.SizeHint.Text.Contains("copy") && blank.SizeHint.Text.Contains("compression") &&
+                    !blank.Apply.IsEnabled && AutomationProperties.GetHelpText(blank.SaveSpace)==blank.SizeHint.Text,
+                    "keep the logical size and warn about materialized copies");
+                blank.SaveSpace.IsChecked=false;
             }
+            blank.SaveSpace.IsChecked=true;
+            await Render(blank,blank.Viewport,blank.Apply,"sparse",596,558);
+            await Render(blank,blank.Viewport,blank.Apply,"sparse-short",412,329);
         }
         finally{blank.Close();}
         var export=new ImageDialog(new ImageInputs(label+".apfs",label+".apfswork"));
@@ -140,9 +150,26 @@ internal static partial class Program
         {
             Need(!export.Apply.IsEnabled && export.HashHint.Text.Contains("workspace SHA-256") &&
                 export.Journal.Text.EndsWith(label+".apfswork"),"keep original and verify the right file");
+            export.SaveSpace.IsChecked=true;
+            Need(export.SizeHint.Text.Contains("full image size") && !export.Apply.IsEnabled,"size from the source");
             await Render(export,export.Viewport,export.Apply,"export",464,365,true);
+            await Render(export,export.Viewport,export.Apply,"sparse-export",595,655);
         }
         finally{export.Close();}
+        var live=new ImageDialog(new ImageInputs("blank.apfs","changes.apfswork",Live:new DriveStatus
+        {
+            SessionId=Guid.NewGuid(),Letter='V',HostPid=1234,StartedUtc=DateTimeOffset.UtcNow,
+            SourceKind="image",SourceName="blank.apfs",VolumeName="Studio",ContainerId=Guid.NewGuid(),
+            VolumeId=Guid.NewGuid(),VolumeSerialNumber=12,VolumeXid=1,Checkpoint=1,Partition=1,ReadOnly=false
+        }));
+        try
+        {
+            Need(live.SaveSpace.Visibility==Visibility.Collapsed && !live.SaveSpace.IsEnabled,"live save keeps full preflight");
+            live.SaveSpace.IsChecked=true;
+            Need(live.SizeHint.Text.Contains("entire selected capacity") && !live.Apply.IsEnabled,
+                "hidden setting cannot change live handoff");
+        }
+        finally{live.Close();}
         var pending=new NewVolumeDialog(null,NativeVolumes.CapacityBytes,(_,_)=>attempts++,simple:true);
         using var release=new ManualResetEventSlim();
         var started=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
