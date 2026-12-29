@@ -71,12 +71,12 @@ internal sealed partial class ChunkWorkspace
     // authenticated both the empty catalog and the matching source identity
     // independently. An identity copied out of the journal is not sufficient.
     internal static ChunkWorkspace CaptureVerified(ChunkLayout layout,Catalog blank,string verifiedSourceId,
-        WorkspaceTree tree,WorkspaceFileGuard guard,ChunkWorkspace? prior=null,
+        WorkspaceTree tree,ICommittedJournal guard,ChunkWorkspace? prior=null,
         CancellationToken cancel=default,bool fileFlush=false)
         =>CaptureCore(layout,blank,verifiedSourceId,tree,guard,prior,cancel,fileFlush,null);
 
     static ChunkWorkspace CaptureCore(ChunkLayout layout,Catalog basis,string verifiedSourceId,
-        WorkspaceTree tree,WorkspaceFileGuard guard,ChunkWorkspace? prior,CancellationToken cancel,
+        WorkspaceTree tree,ICommittedJournal guard,ChunkWorkspace? prior,CancellationToken cancel,
         bool fileFlush,ReopenSource.ChunkContinuation? history)
     {
         var log=tree.CommittedLog;

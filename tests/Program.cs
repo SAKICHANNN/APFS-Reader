@@ -88,6 +88,7 @@ if(args is ["gpt-chunk-512"] or ["gpt-chunk-1024"])
 if(args is ["chunk-stage"] or ["chunk-refusal"]){Suite.ChunkActiveImageTests("artifacts",args[0]=="chunk-refusal");return 0;}
 if(args is ["chunk-export"]){Suite.LabChunkExport("artifacts");return 0;}
 if(args is ["workspace-source"]){Suite.LabWorkspaceSourceTests("artifacts");return 0;}
+if(args is ["workspace-native-wide"]){Suite.WideImportTests(native:true);return 0;}
 if(args is ["workspace-import-wide"]){Suite.WideImportTests();return 0;}
 if(args is ["workspace-import"]){Suite.LabWorkspaceImportTests("artifacts");return 0;}
 if(args is ["chunk-volume"]){Suite.LabChunkVolumeTests("artifacts");return 0;}

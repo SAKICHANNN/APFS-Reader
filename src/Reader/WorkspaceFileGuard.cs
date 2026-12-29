@@ -7,9 +7,18 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Apfs.Reader;
 
+// Minimal view needed to project an already committed journal. It cannot
+// open paths, rename stages or publish a workspace. Live sessions still
+// acquire and hold the concrete guard throughout the entire operation.
+internal interface ICommittedJournal
+{
+    FileStream Stream {get;}
+    string PartialPath {get;}
+}
+
 // Windows x64 工作区只接收本机 NTFS 的普通文件。卷根以外的每次打开都相对于
 // 已经持有的父目录句柄，只交给系统一个经过检查的名称，绝不按整条路径写入。
-internal sealed partial class WorkspaceFileGuard:IDisposable
+internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
 {
     readonly List<SafeFileHandle> parents=[];
     readonly SafeFileHandle handle;
@@ -18,6 +27,8 @@ internal sealed partial class WorkspaceFileGuard:IDisposable
     internal string PartialPath {get;}="";
     int disposed;
     internal FileStream Stream {get;}
+    FileStream ICommittedJournal.Stream=>Stream;
+    string ICommittedJournal.PartialPath=>PartialPath;
 
     [StructLayout(LayoutKind.Sequential)]
     struct UnicodeName { public ushort Length,Capacity;public nint Buffer; }
