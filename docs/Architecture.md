@@ -115,6 +115,26 @@ Explorer, enable **View → Show → Hidden items**. Hidden is a display
 preference. It provides no access control. Fixed transaction volumes
 retain their original attribute restrictions.
 
+### Inspecting a disconnected local drive
+
+`LocalDrives.OpenReadOnly` takes a workspace path and the latest trusted
+check. Passing an explicit `null` requests inspection with no evidence of
+freshness. A supplied check must match the entire workspace, or opening
+fails. Both modes reject a mismatched starter or an incomplete commit.
+
+The returned `Session` reads a fitted APFS view without creating a new
+image file. The planner holds the same two read-only input handles during
+verification and use. It checks the allocation map, compares all visible
+file bytes against the replayed edits and checks the journal again before
+returning. Opening a large workspace can take time even to inspect one
+file. Later reads resolve file content on demand and verify the referenced
+journal blocks. The session serializes access to the journal position.
+Dispose the session to release both files before resuming edits.
+
+The view has temporary volume identifiers. It cannot serve as the base
+of an editing workspace and does not issue a check. A clean inspection
+without a retained check can still show an intact older revision.
+
 ### Copying a disconnected local drive
 
 `NativeImages.SaveLocalCopy` reads a closed local drive and creates a

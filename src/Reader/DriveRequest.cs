@@ -67,6 +67,8 @@ public sealed record DriveRequest
     /// <summary>Capture identities while the manager still holds the source open.</summary>
     public static DriveRequest FromSession(Session session)
     {
+        if(session is {IsLocalPreview:true})
+            throw new NotSupportedException("A read-only preview cannot be reused as its source image.");
         if(session is not {Failed:false,HasPartitionIndex:false,Active:{} view,Catalog:{} catalog})
             throw new IOException("请先选择一个可用的 APFS 卷。");
         bool demo=session.Device==null && session.Location.Equals(Session.DemoPath,StringComparison.OrdinalIgnoreCase);

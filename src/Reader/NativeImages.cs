@@ -13,7 +13,7 @@ public sealed record ImageResult(string Path,string Label,long Bytes,string Sha2
 /// Create a new unencrypted, single-volume APFS file. No physical devices, in-place
 /// updates, snapshot conversions or general repacking of arbitrary APFS metadata.
 /// </summary>
-public static class NativeImages
+public static partial class NativeImages
 {
     const int MiB=1<<20;
     public static IReadOnlyList<int> SizesMiB {get;}=Array.AsReadOnly<int>(
@@ -169,51 +169,9 @@ public static class NativeImages
         if(expectedWorkspace!=null && (expectedWorkspace.Length!=64 || !expectedWorkspace.All(char.IsAsciiHexDigit)))
             throw new ArgumentException("请提供先前保存的完整工作区 SHA-256。");
 
-        // The caller cannot share a live tree here. A mounted workspace owns
-        // the only handle, including while dirty mappings are still draining.
-        Report(progress,cancel,"独占打开已卸载的工作区");
-        using var pin=WorkspaceFileGuard.Examine(workspace);
-        using var session=Session.Image(image,cancel);
-        const string layout="只能另存由本程序创建并保持原样的单卷 APFS 镜像。";
-        if(session.Layout.Count!=1)throw new NotSupportedException(layout);
-        var view=session.Inspect(session.Layout.Single(),cancel:cancel,progress:progress);
-        ulong xid=view.Container.Latest.Xid;
-        if(view.Selection.Volumes.Count!=1 || view.Selection.Historical || xid is 0 or >int.MaxValue ||
-            view.Selection.Checkpoint.Xid!=xid || view.Selection.Volumes.Single().Xid!=xid ||
-            xid>1 && !NativeVolumes.SizesMiB.Any(mib=>(long)mib*MiB==view.Partition.Length) ||
-            view.Partition.Start!=0 || view.Partition.Length%MiB!=0 ||
-            !SizesMiB.Any(mib=>(long)mib*MiB==view.Partition.Length))throw new NotSupportedException(layout);
-        if(xid>1 && expectedWorkspace==null)
-            throw new InvalidDataException("已编辑的卷需要工作区 SHA-256。请核对原件及改动，使用本次工作区的卸载回执。");
-        var catalog=session.Read(view.Selection.Volumes.Single(),cancel:cancel,progress:progress);
-        string label=catalog.Volume.Name;
-        RequireLabel(label);
-        session.CheckSpace(cancel,progress);
-        string identity=session.WorkspaceIdentity(cancel,progress);
-        string sourceHash=session.ImageCheck!.StoredSha256;
-        using var log=new WorkspaceLog(pin.Stream,identity,false,cancel);
-        var receipt=WorkspaceReceipt.Capture(log,pin.Stream,identity,expectedWorkspace,cancel,progress);
-        if(handoff!=null && (handoff.VolumeId!=catalog.Volume.Uuid || handoff.ContainerId!=view.Container.Uuid ||
-            handoff.Checkpoint!=xid || handoff.VolumeXid!=catalog.Volume.Xid || handoff.VolumeName!=label ||
-            handoff.Capacity!=catalog.Capacity || handoff.WorkspaceBytes!=receipt.Bytes ||
-            handoff.WorkspaceGeneration!=receipt.Generation || handoff.PublishedWorkspace!=(xid>1)))
-            throw new InvalidDataException("镜像、卷版本或工作区与本次卸载回执不一致，未另存。");
-        Report(progress,cancel,"重放已提交的工作区，核对目录和来源格式");
-        var tree=new WorkspaceTree(catalog,log,static ()=>0,cancel,imageAttributes:true);
-        if(localPair)LocalDrives.CheckForExport(workspace,session,tree,cancel);
-        // The caller's expected log digest binds the full source image and
-        // selected volume through WorkspaceIdentity. A fresh export copies
-        // only the current namespace and does not reuse any allocation history.
-        using var output=FreshWorkspace.Export(session,tree,sizeMiB,cancel,xid>1?receipt:null,fit);
-        void FinalCheck()
-        {
-            Report(progress,cancel,"再次核对输入镜像及工作区");
-            output.VerifyWorkspace(cancel);
-            if(WorkspaceReceipt.Capture(log,pin.Stream,identity,receipt.Sha256,cancel,progress)!=receipt)
-                throw new IOException("另存期间工作区已变化，未发布新镜像。");
-        }
-        return Publish(output,destination,label,sourceHash,receipt,FinalCheck,cancel,progress,
-            sparse?ImageAllocation.SparseExport:ImageAllocation.Dense);
+        using var plan=PrepareWorkspace(image,workspace,sizeMiB,expectedWorkspace,handoff,cancel,progress,fit,localPair);
+        return Publish(plan.Image,destination,plan.Label,plan.SourceHash,plan.Receipt,
+            ()=>plan.Verify(cancel,progress),cancel,progress,sparse?ImageAllocation.SparseExport:ImageAllocation.Dense);
     }
 
     static ImageResult Publish(FreshImage image,string destination,string label,string? sourceHash,

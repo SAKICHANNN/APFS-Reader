@@ -52,7 +52,8 @@ public sealed partial class Session:IDisposable
     public Catalog? Catalog {get;private set;}
     public MountedVolumes? Mount {get=>Volatile.Read(ref field);private set=>Volatile.Write(ref field,value);}
     volatile bool imageFailure;
-    public bool Failed=>imageFailure || source is PartitionSource {Disconnected:true} or SparseBundle {Failed:true} ||
+    public bool Failed=>imageFailure || source is PartitionSource {Disconnected:true} or SparseBundle {Failed:true} or
+        LocalPreviewSource {Failed:true} ||
         indexed?.Source.InterruptionReason!=null || Catalog?.Faulted==true;
     public event Action<string>? Error;
     public event Action? Unmounted;
