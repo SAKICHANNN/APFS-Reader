@@ -178,6 +178,9 @@ public static partial class SetupText
         UiLanguage.English ?
             "This partition has no available current volumes." :
             "该分区没有可选的当前卷。";
+    internal static string SavedElsewhere => UiLanguage.English ?
+        "The file was saved for the previous selection. Find its receipt in the drive window. Check the volume before continuing." :
+        "文件已按之前的选择保存，可在磁盘窗口查看回执。请重新核对卷再继续。";
     internal static string BadIndexReceipt =>
         UiLanguage.English ?
             "The index receipt differs from the selected volume. Do not use this result." :

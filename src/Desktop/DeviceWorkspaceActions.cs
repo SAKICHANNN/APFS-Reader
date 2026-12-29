@@ -13,22 +13,47 @@ public partial class DeviceWorkspaceDialog
     sealed record Plan(DeviceVolume Volume,DeviceRecoveryRequest Source,WorkspaceRecoveryResult Result);
     Plan? preview;
     bool completed;
-    string? published;
+    sealed record ChoiceAtStart(long Revision,Mode Action,DeviceVolume Volume,DeviceRecoveryRequest Files);
+    sealed record Report(ChoiceAtStart Start,string Digest,string? File);
+    Report? displayed;
+
+    ChoiceAtStart SelectionAtStart(DeviceVolume volume)=>new(editVersion,Operation,volume,Recovery(volume));
+
+    bool Matches(ChoiceAtStart start)=>!closed && !guided && Selected==start.Volume &&
+        start==SelectionAtStart(start.Volume);
+
+    static bool Digest(string? value)=>value is {Length:64} && value.All(char.IsAsciiHexDigit) &&
+        !value.All(c=>c=='0');
+
+    bool VerifiedIndex(PartitionIndexReceipt r,DeviceVolume volume)=>
+        r.VolumeId==volume.VolumeId && r.ContainerId==volume.ContainerId && r.VolumeXid==volume.VolumeXid &&
+        r.Checkpoint==volume.Checkpoint && r.PartitionBytes==device.Size && r.IndexBytes==ops.IndexBytes &&
+        Digest(r.PartitionSha256) && Digest(r.IndexSha256) && Digest(r.BindingSha256);
 
     void ResetResult()
     {
         preview=null;
-        published=null;
+        displayed=null;
+        Use.Visibility=Visibility.Collapsed;
         completed=false;
         Outcome.Visibility=Visibility.Collapsed;
         Receipt.Clear();
         Copy.Content=SetupText.CopyDigest;
     }
 
-    void Result(string title,string details,string sha,string? file=null)
+    void Result(ChoiceAtStart start,string title,string details,string sha,string? file=null)
     {
+        // Publication can win a race with cancellation. Preserve the receipt
+        // under the original volume, even if it cannot be used in this form.
+        if(file!=null)
+        {
+            var v=start.Volume;
+            remember(new(start.Action==Mode.Index?SetupText.PartitionIndex:SetupText.RecoveryCopy,
+                Path.GetFileName(file),v.VolumeId,v.Checkpoint,sha));
+        }
+        if(!Matches(start))throw new IOException(file==null?SetupText.RefreshPreview:SetupText.SavedElsewhere);
         completed=file!=null;
-        published=file;
+        displayed=new(start,sha,file);
         SummaryTitle.Text=title;
         Summary.Text=details;
         Receipt.Text=sha;
@@ -36,12 +61,6 @@ public partial class DeviceWorkspaceDialog
         Use.Content=Operation==Mode.Index?SetupText.UseIndex:SetupText.UseRecovered;
         Copy.Content=SetupText.CopyDigest;
         Outcome.Visibility=Visibility.Visible;
-        if(file!=null)
-        {
-            var v=Selected!;
-            remember(new(Operation==Mode.Index?SetupText.PartitionIndex:SetupText.RecoveryCopy,
-                Path.GetFileName(file),v.VolumeId,v.Checkpoint,sha));
-        }
         _=Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>
         {
             if(!closed && Outcome.IsVisible)Outcome.BringIntoView();
@@ -50,15 +69,16 @@ public partial class DeviceWorkspaceDialog
 
     void CopyClick(object sender,RoutedEventArgs e)
     {
-        if(Running || !Outcome.IsVisible || Receipt.Text.Length!=64)return;
-        try{Clipboard.SetText(Receipt.Text);Copy.Content=SetupText.Copied;}
+        if(Running || !Outcome.IsVisible || displayed is not {} r || Receipt.Text!=r.Digest || !Matches(r.Start))return;
+        try{Clipboard.SetText(r.Digest);Copy.Content=SetupText.Copied;}
         catch(System.Runtime.InteropServices.ExternalException){Copy.Content=SetupText.CopyAgain;}
     }
 
     void UseClick(object sender,RoutedEventArgs e)
     {
-        if(Running || !completed || published==null || Selected==null || Receipt.Text.Length!=64)return;
-        string file=published,digest=Receipt.Text;
+        if(Running || !completed || displayed is not {File:{} file} r ||
+            Receipt.Text!=r.Digest || !Matches(r.Start))return;
+        string digest=r.Digest;
         Change(()=>
         {
             if(Operation==Mode.Index)
@@ -111,23 +131,19 @@ public partial class DeviceWorkspaceDialog
                 DialogResult=true;
                 return;
             }
+            var start=SelectionAtStart(volume);
             if(Operation==Mode.Index)
             {
-                string path=IndexFile.Text;
+                string path=start.Files.PartitionIndex;
                 await Run(async (cancel,progress)=>
                 {
                     var r=await ops.Capture(volume,path,cancel,progress);
-                    if(r.VolumeId!=volume.VolumeId || r.ContainerId!=volume.ContainerId ||
-                        r.VolumeXid!=volume.VolumeXid || r.Checkpoint!=volume.Checkpoint ||
-                        r.PartitionBytes!=device.Size || r.IndexBytes!=ops.IndexBytes ||
-                        r.IndexSha256.Length!=64 || !r.IndexSha256.All(char.IsAsciiHexDigit))
-                        throw new IOException(SetupText.BadIndexReceipt);
-                    Result(SetupText.IndexSaved,SetupText.IndexMatch,
-                        r.IndexSha256,path);
+                    if(!VerifiedIndex(r,volume))throw new IOException(SetupText.BadIndexReceipt);
+                    Result(start,SetupText.IndexSaved,SetupText.IndexMatch,r.IndexSha256,path);
                 });
                 return;
             }
-            var source=Recovery(volume);
+            var source=start.Files;
             var pending=preview;
             if(pending==null)
             {
@@ -135,9 +151,9 @@ public partial class DeviceWorkspaceDialog
                 {
                     var result=await ops.Preview(source,volume,cancel,progress);
                     cancel.ThrowIfCancellationRequested();
-                    preview=new(volume,source,result);
-                    Result(SetupText.PreviewReady,result.Warning+
+                    Result(start,SetupText.PreviewReady,result.Warning+
                         SetupText.OriginalLogDigest(result.TargetBytes),result.SourceSha256);
+                    preview=new(volume,source,result);
                 });
                 return;
             }
@@ -148,7 +164,7 @@ public partial class DeviceWorkspaceDialog
             {
                 var copy=await ops.Recover(request,volume,cancel,progress);
                 if(copy!=pending.Result)throw new IOException(SetupText.BadRecoveryReceipt);
-                Result(SetupText.SavedRecovery,copy.Warning+
+                Result(start,SetupText.SavedRecovery,copy.Warning+
                     SetupText.CopyLogDigest,copy.TargetSha256,source.Destination);
             });
         }

@@ -200,10 +200,8 @@ public partial class DeviceWorkspaceDialog
             cancel.ThrowIfCancellationRequested();
             if(!SameSelection())throw new IOException(SetupText.LocationChanged);
             var r=await ops.Capture(volume,index,cancel,progress);
-            if(r.VolumeId!=volume.VolumeId || r.ContainerId!=volume.ContainerId || r.VolumeXid!=volume.VolumeXid ||
-                r.Checkpoint!=volume.Checkpoint || r.PartitionBytes!=device.Size || r.IndexBytes!=ops.IndexBytes ||
-                r.IndexSha256 is not {Length:64} digest || !digest.All(char.IsAsciiHexDigit) || digest.All(c=>c=='0'))
-                throw new IOException(SetupText.WrongDisk);
+            if(!VerifiedIndex(r,volume))throw new IOException(SetupText.WrongDisk);
+            string digest=r.IndexSha256;
             // A cancel after publication must not hide the saved index or
             // continue to a mount. Return to a separate confirmation instead.
             remember(new(SetupText.PartitionIndex,Path.GetFileName(index),volume.VolumeId,volume.Checkpoint,digest));
