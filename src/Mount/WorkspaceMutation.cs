@@ -7,27 +7,21 @@ internal sealed partial class WorkspaceTree
     // updated after that point. Any uncertain flush makes this instance terminal.
     sealed class Revision(WorkspaceTree tree)
     {
-        // A content-only edit leaves the directory untouched. Keep the
-        // committed dictionary until there is an actual path change.
-        Dictionary<ulong,WorkspaceName> paths=tree.names;
-        readonly Dictionary<ulong,WorkspaceContent> data=new(tree.contents);
+        readonly DraftRows<WorkspaceName> paths=new(tree.names,tree.localSnapshot?.Names,static row=>row.Key);
+        readonly DraftRows<WorkspaceContent> data=new(tree.contents,tree.localSnapshot?.Contents,static row=>row.Key);
         readonly Dictionary<Body,WorkspaceContent> update=[];
         long size=tree.ManifestBytes;
         internal ulong Next=tree.next;
         void Path(ulong key,WorkspaceName? value)
         {
-            if(ReferenceEquals(paths,tree.names))paths=new(tree.names);
-            if(paths.Remove(key,out var old))size-=WorkspaceManifest.SizeOf(old);
-            if(value==null)return;
-            paths.Add(key,value);
-            size+=WorkspaceManifest.SizeOf(value);
+            if(paths.Set(key,value) is {} old)size-=WorkspaceManifest.SizeOf(old);
+            if(value!=null)size+=WorkspaceManifest.SizeOf(value);
         }
         internal void Put(Node node,WorkspaceContent value)
         {
             update[node.Body]=value;
             if(node.Body.Links==0 && node.Key<FirstNew)return;
-            if(data.TryGetValue(value.Key,out var old))size-=WorkspaceManifest.SizeOf(old);
-            data[value.Key]=value;
+            if(data.Set(value.Key,value) is {} old)size-=WorkspaceManifest.SizeOf(old);
             size+=WorkspaceManifest.SizeOf(value);
         }
         internal void Touch(Node parent,ulong now)=>Put(parent,parent.Info with{Write=now,Change=now});
@@ -36,8 +30,14 @@ internal sealed partial class WorkspaceTree
         internal void Remove(Node node)
         {
             Path(node.Key,node.Key<FirstNew?new(node.Key,0,"",node.Folder,true):null);
-            if(node.Body.Links==1 && data.Remove(node.Info.Key,out var old))
+            if(node.Body.Links==1 && data.Set(node.Info.Key,null) is {} old)
                 size-=WorkspaceManifest.SizeOf(old);
+        }
+        bool Fits(long proposed)
+        {
+            // Only inherited names can reserve space for a future tombstone.
+            if(tree.localSnapshot!=null && tree.deleteChecks.Count!=0)throw Invalid();
+            return tree.Fits(proposed,paths.ForLimits,data.ForLimits);
         }
         internal void CheckNewFile(ulong allocation)
         {
@@ -45,18 +45,18 @@ internal sealed partial class WorkspaceTree
             var plan=AllocationCost(allocation,tree.Wide);
             // The draft already includes this file's empty data header, its
             // directory entry and the parent update. Charge just the rows.
-            if(!tree.Fits(size+(long)plan.Blocks*WorkspaceManifest.BlockBytes,paths,data))
+            if(!Fits(size+(long)plan.Blocks*WorkspaceManifest.BlockBytes))
                 throw WorkspaceRefused.Full();
             tree.CheckJournalRoom(plan.Bytes);
         }
         internal void Publish(long? admitted=null)
         {
             tree.Room(0);
-            if(!tree.Fits(size,paths,data))throw new WorkspaceRefused(STATUS_DISK_FULL);
-            var plan=new WorkspaceManifest(Next,paths.Values.ToArray(),data.Values.ToArray());
+            if(!Fits(size))throw new WorkspaceRefused(STATUS_DISK_FULL);
+            var plan=new WorkspaceManifest(Next,paths.Prepare(),data.Prepare());
             tree.CommitRevision(plan,size,admitted);
-            tree.names=paths;
-            tree.contents=data;
+            tree.names=paths.Accept();
+            tree.contents=data.Accept();
             tree.next=Next;
             foreach(var (record,info) in update)record.Item=info;
         }
@@ -82,9 +82,8 @@ internal sealed partial class WorkspaceTree
         int bytes=WorkspaceManifest.SizeOf(value);
         if(!FitsContent(node,bytes))throw WorkspaceRefused.Full();
         long length=ManifestBytes+bytes-WorkspaceManifest.SizeOf(old);
-        int slot=0;
-        while(slot<prior.Contents.Length && !ReferenceEquals(old,prior.Contents[slot]))slot++;
-        if(slot==prior.Contents.Length)throw Invalid();
+        int slot=LowerBound(prior.Contents,node.Key,static row=>row.Key);
+        if(slot==prior.Contents.Length || !ReferenceEquals(old,prior.Contents[slot]))throw Invalid();
         var rows=(WorkspaceContent[])prior.Contents.Clone();
         rows[slot]=value;
         CommitRevision(prior with{Contents=rows},length,admitted);

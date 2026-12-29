@@ -97,7 +97,14 @@ internal sealed partial class WorkspaceTree
         var initial=CurrentManifest();
         long remaining=policy.Check(initial);
         if(capacity<=0 || remaining<0 || remaining>capacity)throw Invalid();
-        if(policy is BlankVolumeAdmission{Standalone:true})localSnapshot=initial;
+        if(policy is BlankVolumeAdmission{Standalone:true})
+        {
+            // A caller can bind after unbound edits. The root and reused
+            // dictionary slots need not be in the order used by the journal.
+            Array.Sort(initial.Names,static (a,b)=>a.Key.CompareTo(b.Key));
+            Array.Sort(initial.Contents,static (a,b)=>a.Key.CompareTo(b.Key));
+            localSnapshot=initial;
+        }
         admission=policy;
         AdmissionSpace=(capacity,remaining);
     }
