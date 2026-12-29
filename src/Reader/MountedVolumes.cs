@@ -16,14 +16,18 @@ public sealed class MountedVolumes:IDisposable
     public bool IsMounted=>Current.IsMounted || Reference?.IsMounted==true;
     public bool Ready=>Volatile.Read(ref stopping)==0 && Current.Ready && Reference?.Ready!=false;
     public bool ResourceStreams=>Current.ResourceStreams;
+    public bool UsesFolder=>Current.UsesFolder;
+    public char? DriveLetter=>Current.DriveLetter;
     public char Letter=>Current.Letter;
     public string Root=>Current.Root;
-    public string Letters=>Reference==null?Letter+":":Letter+": 和 "+Reference.Letter+":";
+    public string Letters=>UsesFolder?Root:Reference==null?Letter+":":Letter+": 和 "+Reference.Letter+":";
     public MountCounters Counters=>Current.Counters;
     internal event Action<MountedVolumes>? Stopped;
 
     internal MountedVolumes(Catalog catalog,DriveMount current,DriveMount? reference,VersionComparison? pair)
     {
+        if(current.UsesFolder && (reference!=null || pair!=null) || reference?.UsesFolder==true)
+            throw new ArgumentException("A temporary folder can show only one volume.");
         primary=catalog;other=pair?.ReferenceTree;
         Comparison=pair;
         Current=current;Reference=reference;
@@ -66,12 +70,23 @@ public sealed class MountedVolumes:IDisposable
                 throw new InvalidOperationException("对照包含历史或受限记录，请明确确认风险后再同时挂载。");
             if(!DriveLetters.Free(a) || !DriveLetters.Free(b))throw new IOException("所选盘符已被占用，请重新选择。");
         }
+        return OpenChecked(catalog,()=>DriveMount.Start(catalog,a,acknowledge,
+            pair==null?MountRole.Single:MountRole.Current,resourceStreams),pair,referenceLetter,acknowledge,resourceStreams);
+    }
+
+    internal static MountedVolumes OpenFolder(Catalog catalog,Func<IMountFolder> reserve,bool acknowledge,bool resourceStreams)
+        =>OpenChecked(catalog,()=>DriveMount.StartFolder(catalog,reserve,acknowledge,resourceStreams),
+            null,null,acknowledge,resourceStreams);
+
+    static MountedVolumes OpenChecked(Catalog catalog,Func<DriveMount> start,VersionComparison? pair,char? referenceLetter,
+        bool acknowledge,bool resourceStreams)
+    {
         DriveMount? first=null,second=null;
         MountedVolumes? result=null;
         try
         {
             pair?.ReferenceTree.Verify();
-            first=DriveMount.Start(catalog,a,acknowledge,pair==null?MountRole.Single:MountRole.Current,resourceStreams);
+            first=start();
             if(pair!=null)
                 second=DriveMount.Start(pair.ReferenceTree,referenceLetter!.Value,acknowledge,MountRole.Reference,resourceStreams);
             result=new(catalog,first,second,pair);

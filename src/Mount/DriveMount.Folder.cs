@@ -33,7 +33,6 @@ public sealed partial class DriveMount
         bool resourceStreams=false)
     {
         VerifySource(catalog,allowUncertain);
-        MountRuntime.Prepare();
         return new DriveMount(catalog,reserve,resourceStreams).StartChecked();
     }
 

@@ -260,9 +260,27 @@ Windows copy speed or a macOS mount.
 
 ### Windows file operations without drive letters
 
-This opt-in test exercises the installed WinFsp driver. First run the
-build profile on a local NTFS checkout. In a fresh PowerShell session
-at the checkout root, run
+Both tests below use the installed WinFsp driver. Run the build profile
+on a local NTFS checkout first. Choose the test for your change. In a
+fresh PowerShell session at the checkout root, use the following for a
+single temporary read-only mount.
+
+```powershell
+$env:APFS_BUILD_OFFLINE = "1"
+$env:APFS_LAB_CHECKOUT = (Get-Location).Path
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe folder-view-lab --synthetic-only
+```
+
+This exercises `Session.AttachFolder` with an in-memory APFS volume. Only
+the parent directory is redirected into a fresh test folder. It checks
+the production junction and root identities, enumerates a Unicode name,
+pins both selections, reads through a verified handle and copies the file
+to NTFS. Windows must refuse write access. The session must release the
+mount point and keep its catalog available. The copy stays under
+`artifacts/scratch`. No device, input path or drive letter is accepted.
+
+For a separate test that edits a generated workspace and then previews
+it through a second mount, use
 
 ```powershell
 $env:APFS_BUILD_OFFLINE = "1"

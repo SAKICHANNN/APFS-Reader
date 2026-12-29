@@ -78,10 +78,38 @@ internal static partial class Suite
         Require(!second.IsMounted && retry.Calls==2 && Directory.EnumerateFileSystemEntries(parent).Count()==1 &&
             File.ReadAllBytes(keep).AsSpan().SequenceEqual(new byte[]{17,33}),"no path-based cleanup");
 
+        using var fresh=new Location(parent,Guid.NewGuid());
+        var completed=new DeferredHost();
+        completed.Release.SetResult();
+        using var single=new DriveMount(tree,()=>fresh,false,completed);
         using var standard=new DriveMount(tree,'r',MountRole.Single,false);
         Require(standard.DriveLetter=='R' && standard.Letter=='R' && !standard.UsesFolder &&
             standard.Root==@"R:\" && standard.SelectionPath(file,false)==@"R:\Samples\Data.bin",
             "letter path still uses the same normalized drive");
+        Reject<ArgumentException>(()=>new Apfs.Reader.MountedVolumes(tree,single,standard,null),"pair with folder");
+        Reject<ArgumentException>(()=>new Apfs.Reader.MountedVolumes(tree,standard,single,null),"folder as reference");
+        using(var group=new Apfs.Reader.MountedVolumes(tree,single,null,null))
+        {
+            Require(group.Ready && group.UsesFolder && group.DriveLetter==null && group.Root==single.Root &&
+                group.Letters==single.Root && group.Reference==null,"session sees a single folder");
+        }
+        Require(!single.Ready && !single.IsMounted && completed.Calls==1,"group stopped its own host");
+
+        using var session=new Apfs.Reader.Session(Fresh(4,[],static (_,_,_)=>throw new InvalidOperationException()),
+            "Example","Example");
+        int attempts=0;
+        IMountFolder Refuse(){attempts++;throw new IOException("Synthetic path conflict");}
+        Reject<InvalidOperationException>(()=>session.AttachFolder(Refuse),"missing catalog");
+        var inspect=session.Inspect(session.Layout.Single());
+        Require(attempts==0,"reservation needs an active catalog");
+        var active=session.Read(inspect.Selection.Volumes.Single());
+        Reject<IOException>(()=>session.AttachFolder(Refuse),"unavailable destination");
+        Require(attempts==1 && session.Mount==null && session.Catalog==active && !session.Failed,
+            "no fallback mount or drive letter");
+        session.CheckSpace();
+        session.Dispose();
+        Reject<ObjectDisposedException>(()=>session.AttachFolder(Refuse),"closed session");
+        Require(attempts==1,"closed session never checked a name");
         Console.WriteLine("PASS  no-letter paths, reservation lifetime, interrupted identity and retry without path deletion");
     }
 }

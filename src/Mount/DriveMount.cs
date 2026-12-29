@@ -169,13 +169,13 @@ public sealed partial class DriveMount:IDisposable
     {
         VerifySource(catalog,allowUncertain);
         if(!DriveLetters.Free(letter))throw new IOException("盘符已被占用，请选择其他盘符。");
-        MountRuntime.Prepare();
         return new DriveMount(catalog,letter,role,resourceStreams).StartChecked();
     }
     DriveMount StartChecked()
     {
         try
         {
+            MountRuntime.Prepare();
             Connect();
             return this;
         }

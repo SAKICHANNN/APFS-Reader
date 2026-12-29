@@ -95,6 +95,12 @@ pinned for the next attempt. The `folder-host` test uses a simulated
 host, including a stalled stop and a retry. All three folder checks
 run as part of the offline build.
 
+The session checks that a catalog is active and requires the same risk
+acknowledgement as it would for a drive letter. The folder cannot be
+combined with a comparison mount. It participates in the same session
+lock, source invalidation and disconnect notifications. A rejected folder
+request does not allocate a letter. See the [one-mount Windows test](../CONTRIBUTING.md#windows-file-operations-without-drive-letters).
+
 ### Starting a local drive
 
 `LocalDrives.Create` takes a new workspace path such as

@@ -226,6 +226,19 @@ public sealed partial class Session:IDisposable
             return Watch(MountedVolumes.Open(catalog,letter,acknowledge,resourceStreams:resourceStreams));
         }
     }
+    /// <summary>Expose this catalog through one temporary, read-only folder until the session detaches.</summary>
+    public MountedVolumes AttachFolder(bool acknowledge=false,bool resourceStreams=false)
+        =>AttachFolder(WorkspaceFileGuard.FolderLocation.ForUser,acknowledge,resourceStreams);
+
+    internal MountedVolumes AttachFolder(Func<IMountFolder> reserve,bool acknowledge=false,bool resourceStreams=false)
+    {
+        lock(gate)
+        {
+            EnsureCanChange();
+            var catalog=Catalog??throw new InvalidOperationException("请先选择并读取目录。");
+            return Watch(MountedVolumes.OpenFolder(catalog,reserve,acknowledge,resourceStreams));
+        }
+    }
     public MountedVolumes AttachBoth(VersionComparison pair,char currentLetter,char referenceLetter,
         bool acknowledge=false,bool resourceStreams=false)
     {
