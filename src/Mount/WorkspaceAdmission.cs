@@ -20,13 +20,26 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
     internal const int Page=4096,MaxItems=1536;
     static readonly ulong Epoch=(ulong)DateTime.UnixEpoch.ToFileTimeUtc();
     public long CapacityBytes {get;}
+    readonly bool standalone;
+
+    // A local drive exports to a fresh catalog. Windows still forbids
+    // duplicate spellings in one parent, regardless of the APFS hash.
+    sealed class Siblings:IEqualityComparer<WorkspaceName>
+    {
+        internal static readonly Siblings Instance=new();
+        public bool Equals(WorkspaceName? x,WorkspaceName? y)=>ReferenceEquals(x,y) ||
+            x!=null && y!=null && x.Parent==y.Parent && StringComparer.OrdinalIgnoreCase.Equals(x.Name,y.Name);
+        public int GetHashCode(WorkspaceName value)=>
+            HashCode.Combine(value.Parent,StringComparer.OrdinalIgnoreCase.GetHashCode(value.Name));
+    }
 
     // The caller has already deducted fixed structures and COW headroom.
     // Charge one extra page per name for variable catalog and index costs.
-    internal BlankVolumeAdmission(int pageBudget)
+    internal BlankVolumeAdmission(int pageBudget,bool standalone=false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageBudget);
         CapacityBytes=(long)pageBudget*Page;
+        this.standalone=standalone;
     }
 
     static bool Time(ulong time)=>time>Epoch && time-Epoch<=long.MaxValue/100;
@@ -40,9 +53,7 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
             throw new WorkspaceRefused(STATUS_INVALID_PARAMETER);
     }
 
-    // Match ImageTree.DirectoryKey and FreshCatalog.Children. Mount cannot
-    // depend on the Reader assembly. Two names in one bucket cannot be saved.
-    static uint Bucket(string name)
+    static void CheckName(string name)
     {
         if(name.Length>120)throw new WorkspaceRefused(STATUS_NAME_TOO_LONG);
         if(!WorkspaceManifest.ValidName(name))throw new WorkspaceRefused(STATUS_OBJECT_NAME_INVALID);
@@ -50,6 +61,12 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
             if(rune.Value is >=0xfdd0 and <=0xfdef || (rune.Value&0xffff)>=0xfffe)
                 throw new WorkspaceRefused(STATUS_OBJECT_NAME_INVALID);
         if(!name.IsNormalized())throw new WorkspaceRefused(STATUS_OBJECT_NAME_INVALID);
+    }
+
+    // Transaction publication has a stricter format than a standalone
+    // export. Retain its existing one-name-per-directory-hash rule.
+    static uint Bucket(string name)
+    {
         uint crc=uint.MaxValue;
         foreach(var scalar in name.Normalize(NormalizationForm.FormD).EnumerateRunes())
         {
@@ -69,13 +86,15 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
     {
         if(candidate.Names.Length>MaxItems)throw new WorkspaceRefused(STATUS_DISK_FULL);
         var nodes=new Dictionary<ulong,WorkspaceName>();
-        var buckets=new HashSet<(ulong,uint)>();
+        HashSet<WorkspaceName>? siblings=standalone?new(Siblings.Instance):null;
+        HashSet<(ulong,uint)>? buckets=standalone?null:new();
         foreach(var entry in candidate.Names)
         {
             if(entry.Deleted || entry.Key<first || !nodes.TryAdd(entry.Key,entry))
                 throw new WorkspaceRefused(STATUS_NOT_SUPPORTED);
-            if(!buckets.Add((entry.Parent,Bucket(entry.Name))))
-                throw new WorkspaceRefused(STATUS_OBJECT_NAME_COLLISION);
+            CheckName(entry.Name);
+            bool unique=siblings?.Add(entry)??buckets!.Add((entry.Parent,Bucket(entry.Name)));
+            if(!unique)throw new WorkspaceRefused(STATUS_OBJECT_NAME_COLLISION);
         }
         foreach(var entry in candidate.Names)
         {

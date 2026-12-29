@@ -139,9 +139,11 @@ and [APFS-FUSE directory comparison](https://github.com/sgan81/apfs-fuse/blob/66
 and its [byte comparison](https://github.com/sgan81/apfs-fuse/blob/66b86bd525e8cb90f9012543be89b1f092b75cf3/ApfsLib/Util.cpp#L282-L297).
 This is an implementation choice based on those readers.
 
-Only the new standalone catalog writer opts in. Names sharing a hash
+The standalone catalog writer and local drive opt in. Names sharing a hash
 must be distinct and already in Unicode NFC. Exact duplicates and
-canonical aliases are refused. Earlier transaction layouts keep the
+canonical aliases are refused. A local drive additionally checks sibling
+names with the Windows case-insensitive comparison before committing an
+edit. Earlier transaction layouts keep the
 stricter admission rule. The `standalone-names` test includes unequal
 UTF-8 lengths, multiple folders, independent payloads and a multi-page
 catalog. Local readback cannot establish macOS interoperability.

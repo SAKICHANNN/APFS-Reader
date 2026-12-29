@@ -72,7 +72,7 @@ public static partial class LocalDrives
         FreshWorkspace.Healthy(catalog);
         FreshWorkspace.VerifyFormat(catalog,StarterMiB,view.Container.Uuid,session.ImageCheck!.StoredSha256,cancel);
         cancel.ThrowIfCancellationRequested();
-        tree.Bind(new BlankVolumeAdmission((int)(CapacityBytes/BlankVolumeAdmission.Page)));
+        tree.Bind(new BlankVolumeAdmission((int)(CapacityBytes/BlankVolumeAdmission.Page),standalone:true));
     }
 
     internal static bool Valid(DriveStatus status)

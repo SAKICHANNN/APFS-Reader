@@ -67,6 +67,7 @@ if(args is ["standalone-catalog"])
     Suite.LabTreeTests("artifacts");
     Suite.LabFreshCatalogTests("artifacts");
     Suite.LabFreshWorkspaceTests("artifacts");
+    Suite.WorkspaceAdmissionTests("artifacts");
     return 0;
 }
 if(args is ["local-drive"]){Suite.LocalDriveTests("artifacts");return 0;}

@@ -175,5 +175,6 @@ internal static partial class Suite
         Require(!bytes.AsSpan(0,end).ContainsAnyExcept((byte)0) &&
             bytes.AsSpan(end).SequenceEqual(new byte[]{10,11,12}),"standalone exact payload");
         DetachedLocalCopies(created,next,final,measured.WorkspaceGeneration,bytes);
+        WorkspaceCalls.LocalNames(session,request,id,final);
     }
 }
