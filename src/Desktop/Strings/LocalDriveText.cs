@@ -95,6 +95,53 @@ public static class LocalDriveText
         (En?"Resume a saved APFS image…":"继续编辑已有的 APFS 镜像…"):
         (En?"Create a fixed-size APFS image instead…":"改用固定容量的 APFS 镜像…");
     public static string Pair=>En?"Keep these files together":"这两个文件需一起保留";
+    public static string ClearEstimate=>En?"Clear estimate":"清除估算";
+    public static string MeasureHint=>En?
+        "Check names and sizes only. Open the drive before copying files yourself.":
+        "只检查文件名和大小。打开磁盘后，请自行复制文件。";
+    internal static string BatchWarning(LocalCopyEstimate? pick,LocalDriveSpace? space)
+    {
+        if(pick is {FitsDrive:true} && space is {HostFreeBytes:>=0} && space.HostFreeBytes<pick.MinimumHostBytes)
+        {
+            string gap=DriveSpace.Format(pick.MinimumHostBytes-space.HostFreeBytes,true);
+            return En?$"At least {gap} more needed. Change location or clear the estimate.":
+                $"至少还差 {gap}。请更换保存位置或清除估算。";
+        }
+        return En?"Choose other files or clear the estimate to start empty.":
+            "请重选文件，或清除估算后创建空盘。";
+    }
+
+    internal static string Batch(LocalCopyEstimate pick,LocalDriveSpace? space)
+    {
+        switch(pick.Limit)
+        {
+            case LocalCopyLimit.Name:
+                return En?"One or more names cannot be used on this drive. Check the spelling or choose other files.":
+                    "有文件名无法在新盘上使用。请检查文件名或重选文件。";
+            case LocalCopyLimit.Duplicate:
+                return En?"Two names match in Windows. Choose files with different names for the same folder.":
+                    "Windows 会把其中两个文件名视为同名。放入同一文件夹时，请选择名称不同的文件。";
+            case LocalCopyLimit.Items:return SetupText.TooMany(LocalDrives.MaxEntries);
+            case LocalCopyLimit.Capacity:
+                string maximum=DriveSpace.Format(LocalDrives.CapacityBytes);
+                return En?$"This selection exceeds the {maximum} drive limit. Choose fewer or smaller files.":
+                    $"所选文件超出 {maximum} 的本机盘上限。请减少文件数量或选择更小的文件。";
+            case LocalCopyLimit.Metadata:
+                return En?"There are too many long names for this much data. Choose fewer files or shorten their names.":
+                    "所选文件较多，目录没有足够空间保存这些长文件名。请减少文件数量或缩短文件名。";
+            case LocalCopyLimit.None:break;
+            default:return SetupText.SizeReadError;
+        }
+        string size=DriveSpace.Format(pick.DriveBytes,true);
+        string need=DriveSpace.Format(pick.MinimumHostBytes,true);
+        string files=pick.FileCount==1?"1 file":$"{pick.FileCount:N0} files";
+        if(space!=null && !pick.HasRoom(space))
+            return En?$"Not enough room for {files}. Choose a location with at least {need} free, or clear the estimate.":
+                $"此处放不下这 {pick.FileCount:N0} 个文件。请选择至少有 {need} 可用空间的位置，或清除估算。";
+        return En?$"{files}  ·  {size} on the new drive. Leave at least {need} free on this PC. Allow extra space for edits. No files copied.":
+            $"已选 {pick.FileCount:N0} 个文件，新盘需 {size}，电脑至少需 {need} 可用空间。请为编辑留出余量。未复制文件。";
+    }
+
     public static string CheckSpace=>En?"Check space":"检查空间";
     internal static string Available(LocalDriveSpace space)
     {

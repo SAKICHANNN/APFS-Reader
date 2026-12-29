@@ -91,6 +91,19 @@
               <TextBlock x:Name="StarterName" TextWrapping="Wrap" FontSize="13" Margin="0,3,0,0"/>
             </StackPanel>
             <TextBlock Text="{x:Static word:LocalDriveText.Limit}" Style="{StaticResource Hint}"/>
+            <StackPanel x:Name="MeasureSection" Visibility="Collapsed">
+              <WrapPanel Margin="0,3,0,0">
+                <Button x:Name="MeasureFiles" Style="{StaticResource Flat}" Click="EstimateClick"
+                        Content="{x:Static word:SetupText.SuggestSize}" Foreground="{DynamicResource Accent}"
+                        ToolTip="{x:Static word:LocalDriveText.MeasureHint}" AutomationProperties.HelpText="{x:Static word:LocalDriveText.MeasureHint}"
+                        AutomationProperties.AutomationId="EstimateLocalFiles" Margin="0,0,12,0" Padding="2,4" MinHeight="32"/>
+                <Button x:Name="ResetBatch" Style="{StaticResource Flat}" Click="ClearBatch"
+                        Content="{x:Static word:LocalDriveText.ClearEstimate}" Padding="2,4" MinHeight="32"
+                        AutomationProperties.AutomationId="ClearLocalEstimate" Visibility="Collapsed"/>
+              </WrapPanel>
+              <TextBlock x:Name="BatchNote" TextWrapping="Wrap" FontSize="13" Margin="0,4,0,0" Visibility="Collapsed"
+                         AutomationProperties.AutomationId="LocalEstimate" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
           </StackPanel>
         </Border>
         <CheckBox x:Name="Confirm" Margin="0,14,0,0" Foreground="{DynamicResource Ink}" VerticalContentAlignment="Center"

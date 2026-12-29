@@ -1,7 +1,6 @@
 using System.IO;
 using System.Windows;
 using Apfs.Reader;
-using Microsoft.Win32;
 
 namespace Apfs.Desktop;
 
@@ -23,32 +22,15 @@ public partial class NewVolumeDialog
         string[] files;
         try
         {
-            var picker=new OpenFileDialog
-            {
-                AddToRecent=false,DereferenceLinks=false,CheckFileExists=true,Multiselect=true,
-                Filter=SetupText.AnyFile,Title=SetupText.PickSizes
-            };
-            if(picker.ShowDialog(this)!=true)return;
-            files=picker.FileNames;
+            if(FileSizeSelection.Pick(this) is not {} selection)return;
+            files=selection;
         }
-        catch(Exception error) when(error is IOException or UnauthorizedAccessException or
-            System.Runtime.InteropServices.COMException or ArgumentException or InvalidOperationException or
-            System.ComponentModel.Win32Exception or System.Security.SecurityException)
+        catch(Exception error) when(FileSizeSelection.Unavailable(error))
         {
             if(CanEstimate)SetEstimate(null,SetupText.SizeReadError);
             return;
         }
         await EstimateFiles(files);
-    }
-
-    static long FileLength(string path)
-    {
-        // Only ask for the selected items' metadata. No recursive walk,
-        // file stream, recent-item list or copy to the future drive.
-        var info=new FileInfo(path);
-        if(!info.Exists || (info.Attributes&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=0)
-            throw new IOException();
-        return info.Length;
     }
 
     internal async Task EstimateFiles(string[] files,Func<string,long>? measure=null)
@@ -59,7 +41,7 @@ public partial class NewVolumeDialog
             SetEstimate(null,SetupText.TooMany(NativeVolumes.MaxEntries));
             return;
         }
-        measure??=FileLength;
+        measure??=FileSizeSelection.Length;
         using var stop=new CancellationTokenSource();
         checkingSource=stop;
         checking=true;

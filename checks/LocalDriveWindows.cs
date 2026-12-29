@@ -123,6 +123,70 @@ internal static partial class Program
             }
             finally{create.Close();}
 
+            var pick=new LocalDriveDialog(false,_=>null,preview:_=>space);
+            try
+            {
+                int measurements=0;
+                long Size(string name)
+                {
+                    measurements++;
+                    return name=="Video A.mp4"?3L<<30:1L<<30;
+                }
+                Need(pick.MeasureSection.Visibility==Visibility.Visible && pick.ResetBatch.Visibility==Visibility.Collapsed &&
+                    pick.MeasureFiles.Focusable && KeyboardNavigation.GetIsTabStop(pick.MeasureFiles),"optional estimator");
+                await pick.EstimateFiles(["Video A.mp4","Clip.mov"],Size);
+                Need(measurements==2 && !pick.BatchNote.Text.Contains("Video A") &&
+                    !pick.BatchNote.Text.Contains("Clip") && pick.BatchNote.Text.Contains("4.01 GB") &&
+                    pick.BatchNote.Text.Contains("4.42 GB") && !pick.Apply.IsEnabled,"only totals, both budgets rounded up");
+                pick.FullPath.Text=workspace;
+                Need(pick.BatchNote.Text.Length>0 && await pick.CheckLocation(),"a location can use the same totals");
+                await Render(pick,lang+"-estimate",558,690);
+                pick.Confirm.IsChecked=true;
+                Need(pick.Selection() is {Create:true},"confirmation still needed");
+                // Location still holds an empty drive, just not this selection.
+                space=new(4L<<30,3L<<30);
+                Need(await pick.CheckSelection()==null && !pick.Apply.IsEnabled && !pick.Confirm.IsEnabled &&
+                    pick.Confirm.IsChecked==false && pick.BatchNote.Text.Contains(lang=="en"?"Not enough":"放不下") &&
+                    measurements==2,"fresh location check catches a shortfall, no files read again");
+                Need(pick.Status.Visibility==Visibility.Visible &&
+                    pick.Status.Text.Contains(DriveSpace.Format((166L<<20)+(256L<<20)+6*4096,true)),
+                    "the footer shows the current shortfall, rounded up");
+                await Render(pick,lang+"-estimate-low",410,330,true);
+                var pos=pick.Status.TranslatePoint(new(),(FrameworkElement)pick.Content);
+                Need(pos.Y>=0 && pick.Status.ActualHeight>0 && pos.Y+pick.Status.ActualHeight<
+                    pick.Apply.TranslatePoint(new(),(FrameworkElement)pick.Content).Y,"shortfall above the footer buttons");
+                pick.FullPath.Text=changed;
+                space=good;
+                Need(pick.Confirm.IsEnabled && !pick.Apply.IsEnabled && await pick.CheckLocation(),
+                    "moving the destination requires a fresh confirmation");
+                pick.Confirm.IsChecked=true;
+                Need(pick.Selection()?.Workspace==changed,"new location");
+                await pick.EstimateFiles(["a.JPG","A.jpg"],Size);
+                Need(!pick.Confirm.IsEnabled && !pick.Apply.IsEnabled &&
+                    pick.BatchNote.Text.Contains(lang=="en"?"names match":"同名"),"case collisions");
+                await pick.EstimateFiles(["big"],_=>long.MaxValue);
+                Need(pick.BatchNote.Text.Contains("32 GB") && !pick.Apply.IsEnabled,"oversize");
+                await pick.EstimateFiles(new string[LocalDrives.MaxEntries+1],_=>throw new Exception("unexpected probe"));
+                Need(pick.BatchNote.Text==SetupText.TooMany(LocalDrives.MaxEntries),"count first");
+                await pick.EstimateFiles([folder.FullName]);
+                Need(pick.BatchNote.Text==SetupText.SizeReadError && pick.Selection()==null,"no recursive estimate");
+                await pick.EstimateFiles([check]);
+                Need(pick.Confirm.IsEnabled && !pick.BatchNote.Text.Contains(Path.GetFileName(check)) &&
+                    !pick.Apply.IsEnabled && pick.Confirm.IsChecked==false,"real metadata only");
+                pick.Confirm.IsChecked=true;
+                await pick.EstimateFiles(["missing"],_=>throw new IOException("private error"));
+                Need(pick.BatchNote.Text==SetupText.SizeReadError && pick.Selection()==null &&
+                    pick.ResetBatch.Visibility==Visibility.Visible,"an error does not retain a prior measurement");
+                pick.ApplyContrast(true);
+                await Render(pick,lang+"-estimate-contrast",478,509,true);
+                pick.ApplyContrast(false);
+                pick.ResetBatch.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                Need(pick.BatchNote.Text=="" && pick.ResetBatch.Visibility==Visibility.Collapsed &&
+                    pick.Confirm.IsEnabled && !pick.Apply.IsEnabled && pick.FullPath.Text==changed,
+                    "clear leaves a blank drive choice and no consent");
+            }
+            finally{pick.Close();}
+
             var starter=new LocalDriveDialog(true,_=>null,workspace,starter:true);
             try
             {
@@ -154,6 +218,9 @@ internal static partial class Program
             };
             try
             {
+                await resume.EstimateFiles(["x"],_=>throw new Exception("no estimate on a saved drive"));
+                Need(resume.MeasureSection.Visibility==Visibility.Collapsed && resume.BatchNote.Text.Length==0,
+                    "a saved drive does not offer an empty drive estimate");
                 Need(resume.SpaceButton.Visibility==Visibility.Collapsed && !await resume.CheckLocation() &&
                     resume.SpaceSummary.Visibility==Visibility.Collapsed,"resume cannot query creation space");
                 Need(resume.PickCheck.IsEnabled && !resume.Apply.IsEnabled && resume.NameField.Visibility==Visibility.Collapsed,
@@ -227,6 +294,36 @@ internal static partial class Program
                 stale.SpaceButton.IsEnabled && !stale.Apply.IsEnabled,"late estimate stays on its original path");
         }
         finally{moved.Set();stale.Close();}
+
+        foreach(bool close in new[]{true,false})
+        {
+            var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var proceed=new ManualResetEventSlim();
+            var measuring=new LocalDriveDialog(false,_=>null,preview:_=>throw new Exception("no space query expected"));
+            measuring.FullPath.Text=workspace;
+            measuring.Confirm.IsChecked=true;
+            int read=0;
+            var work=measuring.EstimateFiles(["first","next"],_=>
+            {
+                read++;
+                entered.TrySetResult();
+                if(!proceed.Wait(TimeSpan.FromSeconds(10)))throw new TimeoutException();
+                return 1;
+            });
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                Need(!measuring.Fields.IsEnabled && !measuring.Apply.IsEnabled && measuring.Back.IsEnabled &&
+                    measuring.Confirm.IsChecked==false,"slow file metadata has no pending consent");
+                if(close)measuring.Close();
+                else measuring.FullPath.Text=changed;
+            }
+            finally{proceed.Set();}
+            await work;
+            Need(measuring.BatchNote.Text=="" && measuring.Plan==null && measuring.Selection()==null &&
+                read==(close?1:2),"discard late estimates");
+            if(!close)measuring.Close();
+        }
 
         using var release=new ManualResetEventSlim();
         var started=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

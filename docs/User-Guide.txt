@@ -210,6 +210,12 @@ Create a drive on your PC
    new drive will have. If you type a path, choose Check space (检查空间).
    Use it again if available space changes. This check creates no files.
    The app checks again when you choose Create and open.
+   To check a batch, choose Estimate from files (按文件估算容量).
+   Choose files for one folder. The app checks names and sizes and shows
+   the space needed on the new drive and the minimum free space on this PC.
+   Allow more for temporary files and later saves. Change location if the
+   window reports a shortfall. Clear estimate lets you start empty.
+   This step copies nothing. Copy your files in Explorer once the drive opens.
 2. Keep the .starter.apfs and .apfswork files together. The starter stays
    empty. The workspace contains your files and earlier changes. Keep an
    independent backup of both. Neither file alone is the full drive.

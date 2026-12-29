@@ -46,7 +46,7 @@ public partial class LocalDriveDialog:Window
         Height=Math.Clamp(work.Height-65,MinHeight,Math.Max(MinHeight,starter?804:resume?768:728));
         Title=Heading.Text=resume?LocalDriveText.Resume:SetupText.NewLocal;
         Intro.Text=LocalDriveText.Intro(resume);
-        SpaceButton.Visibility=resume?Visibility.Collapsed:Visibility.Visible;
+        MeasureSection.Visibility=SpaceButton.Visibility=resume?Visibility.Collapsed:Visibility.Visible;
         NameField.Visibility=resume?Visibility.Collapsed:Visibility.Visible;
         CheckField.Visibility=resume?Visibility.Visible:Visibility.Collapsed;
         LabelInput.Text=SetupText.MyFilesLabel;
@@ -112,10 +112,10 @@ public partial class LocalDriveDialog:Window
         }
         Resources["Sheet"]=high?SystemColors.WindowBrush:Brushes.White;
         Resources["IconTile"]=high?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(227,237,255));
-        foreach(var c in new Control[]{FullPath,LabelInput,Pick,SpaceButton,UseComputer,PickCheck,ViewOnly,CopyImage,Fixed,Confirm,KeepHere,Apply,Back})
+        foreach(var c in new Control[]{FullPath,LabelInput,Pick,SpaceButton,MeasureFiles,ResetBatch,UseComputer,PickCheck,ViewOnly,CopyImage,Fixed,Confirm,KeepHere,Apply,Back})
         {
             if(high)c.Style=new Style(c.GetType());
-            else if(c==Apply || c==Fixed || c==SpaceButton || c==CopyImage || c==ViewOnly)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
+            else if(c==Apply || c==Fixed || c==SpaceButton || c==MeasureFiles || c==ResetBatch || c==CopyImage || c==ViewOnly)c.Style=(Style)FindResource(c==Apply?"Primary":"Flat");
             else c.ClearValue(StyleProperty);
         }
     }
@@ -169,7 +169,8 @@ public partial class LocalDriveDialog:Window
         if(!initialized || closed || invalidCheck || operation!=null || Confirm.IsChecked!=true ||
             Companion()==null || NameWarning()!=null)return null;
         string workspace=FullPath.Text;
-        if(!resume)return room is {CanCreate:false}?null:new(workspace,LabelInput.Text,null,KeepHere.IsChecked==true);
+        if(!resume)return room is {CanCreate:false} || EstimateProblem?null:
+            new(workspace,LabelInput.Text,null,KeepHere.IsChecked==true);
         string? digest=known(workspace)??selectedCheck;
         if(digest is not {Length:64} || !digest.All(char.IsAsciiHexDigit) || digest.All(c=>c=='0'))return null;
         return new(workspace,null,digest,KeepHere.IsChecked==true);
@@ -204,6 +205,7 @@ public partial class LocalDriveDialog:Window
         if(closed)return;
         string? starter=Companion();
         SpaceButton.IsEnabled=!resume && starter!=null && operation==null;
+        ShowBatch();
         SpaceSummary.Text=room is {CanCreate:true}?LocalDriveText.Available(room):"";
         SpaceSummary.Visibility=SpaceSummary.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
         SpaceSummary.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
@@ -220,7 +222,7 @@ public partial class LocalDriveDialog:Window
         Apply.IsEnabled=Selection()!=null;
         if(operation==null)Say(room is {CanCreate:false}?LocalDriveText.Available(room):
             FullPath.Text.Length!=0 && starter==null?
-            LocalDriveText.PathProblem:NameWarning()??"",true);
+            LocalDriveText.PathProblem:NameWarning()??(EstimateProblem?LocalDriveText.BatchWarning(batch,room):""),true);
     }
 
     async void PickClick(object sender,RoutedEventArgs e)
@@ -325,7 +327,7 @@ public partial class LocalDriveDialog:Window
                 if(started==revision)
                 {
                     room=result;
-                    if(room is not {CanCreate:true})Confirm.IsChecked=false;
+                    if(room is not {CanCreate:true} || EstimateProblem)Confirm.IsChecked=false;
                 }
                 Refresh();
                 if(started==revision && room==null)Say(LocalDriveText.Problem,true);
