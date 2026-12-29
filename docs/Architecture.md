@@ -705,6 +705,21 @@ still depends on the image and can contain older, deleted data. Compacting a
 workspace can discard its history. A torn final write needs the separate
 interrupted-workspace recovery path.
 
+### Remembering a device edit in one window
+
+`RecentDeviceEdits` keeps the exact changes file path in memory. A new
+attempt invalidates the old suggestion for that partition. Recording a
+shortcut requires a verified opening, an uninterrupted session and an
+acknowledged close. The last observed revision is a lower bound on the
+closing revision. A missing drive or a matching filename cannot supply
+a receipt.
+
+The disk number and drive letter may change. The current hardware token,
+disk geometry, partition, container, checkpoint and volume version must
+still match. A suggestion supplies inputs to the usual reopen checks.
+It provides no authority to attach a drive or skip verification. Keep a
+separate receipt for use after the manager closes.
+
 ## Checks you can use
 
 - A **catalog** (`.apfsindex`) is a searchable directory listing. It can expose private names and cannot serve file bytes.

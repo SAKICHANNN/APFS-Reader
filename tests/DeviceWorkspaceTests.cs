@@ -45,6 +45,7 @@ internal static partial class Suite
         var current=start with{WorkspaceGeneration=2,WorkspaceBytes=20480};
         var detached=current with{WorkspaceSha256=final};
         DeviceReceiptChecks(device,item,detached,create);
+        RecentDeviceEditChecks(device,item,start,detached,pin);
         foreach(var x in new[]{create,reopen})
         {
             var validated=x.Validate(false);
