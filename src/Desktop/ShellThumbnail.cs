@@ -1,3 +1,4 @@
+using Apfs.Mount;
 using Microsoft.Win32.SafeHandles;
 using System.Buffers.Binary;
 using System.IO;
@@ -19,7 +20,12 @@ internal static class ShellThumbnail
     static int busy;
 
     internal static bool IsSafe(char letter,string path)=>letter is >= 'D' and <= 'Z' &&
-        ExplorerSelection.IsSafe(letter,path) && Path.GetExtension(path).ToUpperInvariant() is ".JPG" or ".JPEG" or ".MP4";
+        ExplorerSelection.IsSafe(letter,path) && Supported(path);
+    internal static bool SafeFolderItem(string prefix,string path)=>prefix.Length>3 &&
+        ExplorerSelection.WithinMount(prefix,path) && Supported(path);
+    internal static bool IsSafe(DriveMount drive,string path)=>drive.DriveLetter is char c?
+        IsSafe(c,path):SafeFolderItem(drive.Root[..^1],path);
+    static bool Supported(string path)=>Path.GetExtension(path).ToUpperInvariant() is ".JPG" or ".JPEG" or ".MP4";
 
     // A type gate only. A valid prefix is not proof the media can be decoded.
     internal static bool MatchesHeader(string path,ReadOnlySpan<byte> prefix,ulong length)
@@ -64,13 +70,22 @@ internal static class ShellThumbnail
         };
     }
 
+    internal static Task<BitmapSource> ExtractAsync(DriveMount drive,string path,SafeFileHandle file,
+        Func<bool> stillMounted,CancellationToken cancel)=>
+        ExtractAsync(IsSafe(drive,path),path,file,stillMounted,cancel,
+            ()=>drive.UsesFolder?drive.VerifySelectionVolume(cancel):Volume(path));
+
     internal static Task<BitmapSource> ExtractAsync(char letter,string path,SafeFileHandle file,
-        Func<bool> stillMounted,CancellationToken cancel)
+        Func<bool> stillMounted,CancellationToken cancel)=>
+        ExtractAsync(IsSafe(letter,path),path,file,stillMounted,cancel,()=>Volume(path));
+
+    static Task<BitmapSource> ExtractAsync(bool allowed,string path,SafeFileHandle file,
+        Func<bool> stillMounted,CancellationToken cancel,Func<uint> volume)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(stillMounted);
         cancel.ThrowIfCancellationRequested();
-        if(!IsSafe(letter,path))throw new IOException("仅支持当前盘符下路径明确的 JPEG 或 MP4 文件。");
+        if(!allowed)throw new IOException("仅支持当前挂载下路径明确的 JPEG 或 MP4 文件。");
         var result=new TaskCompletionSource<BitmapSource>(TaskCreationOptions.RunContinuationsAsynchronously);
         if(Interlocked.CompareExchange(ref busy,1,0)!=0)throw new IOException("上一张缩略图仍在处理，请稍后重试。");
         try
@@ -85,7 +100,7 @@ internal static class ShellThumbnail
         void Check()
         {
             cancel.ThrowIfCancellationRequested();
-            if(!stillMounted())throw new IOException("只读盘符已变化，已停止读取缩略图。");
+            if(!stillMounted())throw new IOException("只读挂载已变化，已停止读取缩略图。");
             cancel.ThrowIfCancellationRequested();
         }
         void Worker()
@@ -102,7 +117,7 @@ internal static class ShellThumbnail
                     var dispatcher=Dispatcher.CurrentDispatcher;
                     _=dispatcher.BeginInvoke(new Action(()=>
                     {
-                        try{image=Extract(path,file,Check);}
+                        try{image=Extract(path,file,Check,volume);}
                         catch(Exception ex){failure=ex;}
                         finally{dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);}
                     }));
@@ -132,10 +147,10 @@ internal static class ShellThumbnail
         return serial;
     }
 
-    static BitmapSource Extract(string path,SafeFileHandle file,Action check)
+    static BitmapSource Extract(string path,SafeFileHandle file,Action check,Func<uint> volume)
     {
         check();
-        uint serial=Volume(path);
+        uint serial=volume();
         check();
         // The caller already checked this handle against the mount's serial,
         // APFS object ID and length. Do not reopen the path for header reads.
@@ -153,7 +168,7 @@ internal static class ShellThumbnail
         void CheckVolume()
         {
             check();
-            if(Volume(path)!=serial)throw new IOException("盘符对应的卷已变化，无法提取缩略图。");
+            if(volume()!=serial)throw new IOException("挂载的卷已变化，无法提取缩略图。");
             check();
         }
         IShellItem? item=null;

@@ -32,6 +32,14 @@ internal static partial class Program
             Assert(!ShellThumbnail.IsSafe('R',bad),"unsafe media path");
         Assert(!ShellThumbnail.IsSafe('C',@"C:\a.jpg") && !ShellThumbnail.IsSafe('r',@"r:\a.jpg"),"unsafe letter");
 
+        const string prefix=@"C:\Example\APFS Reader 0123456789abcdef0123456789abcdef";
+        Assert(ShellThumbnail.SafeFolderItem(prefix,prefix+@"\Album\Sample.JpG") &&
+            ShellThumbnail.SafeFolderItem(prefix,prefix+@"\旅途.MP4"),"verified folder path form");
+        foreach(string outside in new[]{prefix+"2\\File.jpg",prefix+"\\s.lnk\\Image.jpg",prefix+"\\..\\Image.jpg",
+            prefix+"\\Album\\File.png",prefix+"\\Data:Photo.jpg",path,@"C:\Example\Other.jpg"})
+            Assert(!ShellThumbnail.SafeFolderItem(prefix,outside),"unsafe folder thumbnail");
+        Assert(!ShellThumbnail.SafeFolderItem("C:",@"C:\Example\Other.jpg"),"no system drive fallback");
+
         byte[] jpeg=[255,216,255,224,0,16,74,70,73,70,0,1,2,0,0,1];
         byte[] mp4=[0,0,0,32,102,116,121,112,105,115,111,109,0,0,2,0];
         Assert(ShellThumbnail.MatchesHeader(path,jpeg,32768) &&

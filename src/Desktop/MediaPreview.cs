@@ -1,4 +1,5 @@
 using Apfs.Core;
+using Apfs.Mount;
 using Apfs.Export;
 using Apfs.Reader;
 using System.IO;
@@ -25,8 +26,8 @@ public partial class MainWindow
 
     static bool MediaExtension(Entry e)=>!e.IsFolder &&
         Path.GetExtension(e.Name).ToUpperInvariant() is ".JPEG" or ".JPG" or ".MP4";
-    static bool MediaAllowed(char letter,Entry entry)=>entry is {Readable:true,IsFolder:false,Length:>=16} &&
-        SafeDrivePath(entry) && ShellThumbnail.IsSafe(letter,letter+":"+entry.Path);
+    static bool MediaAllowed(DriveMount drive,Entry entry)=>entry is {Readable:true,IsFolder:false,Length:>=16} &&
+        SafeDrivePath(entry,drive.Root.Length-1) && ShellThumbnail.IsSafe(drive,drive.Root[..^1]+entry.Path);
 
     void UpdateMediaMenu(bool ready)
     {
@@ -34,7 +35,7 @@ public partial class MainWindow
         ThumbnailMenu.Visibility=VisibleIf(entry!=null && MediaExtension(entry));
         var group=Reader?.Mount;
         bool available=ready && group is {Ready:true,Reference:null} && entry!=null &&
-            MediaAllowed(group.Letter,entry) && PathCapture==null && RevealCapture==null;
+            MediaAllowed(group.Current,entry) && PathCapture==null && RevealCapture==null;
         bool busy=Volatile.Read(ref extracting)!=0 || !PendingThumbnail.IsCompleted || revealRequest!=null;
         ThumbnailMenu.IsEnabled=available && !busy;
         ThumbnailMenu.ToolTip=busy?"上一项仍在处理中。":group?.Reference!=null?
@@ -71,11 +72,11 @@ public partial class MainWindow
         if(!ListingAvailable || PathCapture!=null || RevealCapture!=null ||
             Listing.SelectedItems.Count!=1 || Listing.SelectedItem is not FileRow row ||
             Reader is not {Catalog:{} tree,Mount:{Ready:true,Reference:null} group} session ||
-            !MediaAllowed(group.Letter,row.Entry))return;
+            !MediaAllowed(group.Current,row.Entry))return;
         var entry=row.Entry;
         var drive=group.Current;
         var listing=PendingListing;
-        string full=drive.Letter+":"+entry.Path;
+        string full=drive.Root[..^1]+entry.Path;
         string view=tree.Snapshot is {} snapshot?$"快照 {snapshot.Xid}":$"卷版本 {tree.Volume.Xid}";
         string origin=$"{DirectoryIndex.Label(tree.Volume.Name)}  ·  {view}";
         bool Mounted()=>group.Ready && !tree.Faulted && !session.Failed && session.Mount==group;
@@ -98,7 +99,7 @@ public partial class MainWindow
             BitmapSource image;
             using(var file=drive.OpenSelectedFile(entry,token))
             {
-                image=await ShellThumbnail.ExtractAsync(drive.Letter,full,file,Mounted,token).ConfigureAwait(false);
+                image=await ShellThumbnail.ExtractAsync(drive,full,file,Mounted,token).ConfigureAwait(false);
             }
             // A Shell extraction is not a content verification. Only confirm
             // that the same item and session still exist before display.

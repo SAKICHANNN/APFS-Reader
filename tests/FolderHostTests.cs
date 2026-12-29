@@ -38,6 +38,7 @@ internal static partial class Suite
         view.Stopped+=signal.Set;
         Require(view.Ready && view.DriveLetter==null && view.UsesFolder && view.Role==MountRole.Single &&
             view.ResourceStreams && view.Root==lease.MountPoint+@"\","single folder with no drive letter");
+        Reject<OperationCanceledException>(()=>view.VerifySelectionVolume(new(true)),"canceled volume check");
         Reject<InvalidOperationException>(()=>_=view.Letter,"no invented letter");
         Require(view.SelectionPath(file,false)==Path.Combine(view.Root,"Samples","Data.bin") &&
             view.SelectionPath(file,true)==view.SelectionPath(file,false),"data and shell point to the same file");
@@ -54,10 +55,11 @@ internal static partial class Suite
         File.WriteAllBytes(keep,[17,33]);
         try
         {
-            Reject<IOException>(view.Check,"lost folder identity");
+            Reject<IOException>(()=>view.VerifySelectionVolume(),"lost folder identity");
             Require(slow.Entered.Task.Wait(5000) && !view.Ready && view.IsMounted &&
                 !signal.IsSet && view.Counters.Errors==1,"the host is stopping");
             lease.CheckParent();
+            Reject<ObjectDisposedException>(()=>view.VerifySelectionVolume(),"late selection volume check");
             Reject<ObjectDisposedException>(view.Check,"late verification rejected");
         }
         finally{slow.Release.TrySetResult();}

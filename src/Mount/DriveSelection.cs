@@ -57,7 +57,12 @@ public sealed partial class DriveMount
             throw new IOException("Windows 返回的卷、文件标识、属性或大小与所选项目不符，已停止定位。");
     }
 
-    void CheckSelectionDrive(CancellationToken cancel)
+    /// <summary>
+    /// Check the current mount while a selected file is open and return
+    /// its session serial. A folder's containing drive has a different
+    /// serial. Never wait for host teardown while a file handle is held.
+    /// </summary>
+    public uint VerifySelectionVolume(CancellationToken cancel=default)
     {
         cancel.ThrowIfCancellationRequested();
         if(catalog.Faulted)throw new IOException("来源已断开，无法定位。");
@@ -68,6 +73,7 @@ public sealed partial class DriveMount
             CheckVolume();
         });
         cancel.ThrowIfCancellationRequested();
+        return serial;
     }
 
     internal void ConfirmSelection(Entry entry,uint observedSerial,ulong id,FileAttributes attributes,ulong length)
@@ -108,7 +114,7 @@ public sealed partial class DriveMount
         const uint ReadAttributes=0x80,OpenExisting=3,BackupSemantics=0x02000000,OpenReparsePoint=0x00200000;
         cancel.ThrowIfCancellationRequested();
         string path=SelectionPath(entry,data);
-        CheckSelectionDrive(cancel);
+        VerifySelectionVolume(cancel);
         const uint GenericRead=0x80000000,OpenNoRecall=0x00100000;
         var handle=data?
             CreateFileW(@"\\?\"+path,GenericRead,FileShare.Read,0,OpenExisting,OpenReparsePoint|OpenNoRecall,0):
@@ -121,7 +127,7 @@ public sealed partial class DriveMount
             if(!GetFileInformationByHandle(handle,out var info))
                 throw new IOException("Windows 未能返回所选项目的标识。",new Win32Exception(Marshal.GetLastPInvokeError()));
             ConfirmSelection(entry,info.Serial,info.Id,info.Attributes,info.Size);
-            CheckSelectionDrive(cancel);
+            VerifySelectionVolume(cancel);
             ConfirmSelectionReady(cancel);
             return handle;
         }
