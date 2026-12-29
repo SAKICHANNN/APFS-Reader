@@ -30,6 +30,21 @@ public partial class DeviceWorkspaceDialog
         r.Checkpoint==volume.Checkpoint && r.PartitionBytes==device.Size && r.IndexBytes==ops.IndexBytes &&
         Digest(r.PartitionSha256) && Digest(r.IndexSha256) && Digest(r.BindingSha256);
 
+    // Consistency of the fields shown before consent. The worker still
+    // authenticates the journal, commit chain, catalog and copied bytes.
+    static bool PossiblePreview(WorkspaceRecoveryResult r)
+    {
+        const int page=4096;
+        if(!Digest(r.SourceId) || !Digest(r.SourceSha256) || !Digest(r.TargetSha256) ||
+            r.TargetBytes<page || r.SourceBytes<r.TargetBytes || r.TargetBytes%page!=0 ||
+            r.RecoveredTailBytes!=r.SourceBytes-r.TargetBytes ||
+            (r.RecoveredTailBytes==0)!=r.SourceSha256.Equals(r.TargetSha256,StringComparison.OrdinalIgnoreCase) ||
+            r.Blocks<0 || r.PayloadBytes<r.Blocks || r.PayloadBytes>65536L*r.Blocks)return false;
+        if(r.Generation==0)return r.SourceBytes==page && r.Blocks==0;
+        // Each save needs at least a metadata page and a seal, after the header.
+        return r.Generation>0 && r.Generation<=(r.TargetBytes/page-1)/2;
+    }
+
     void ResetResult()
     {
         preview=null;
@@ -151,21 +166,22 @@ public partial class DeviceWorkspaceDialog
                 {
                     var result=await ops.Preview(source,volume,cancel,progress);
                     cancel.ThrowIfCancellationRequested();
-                    Result(start,SetupText.PreviewReady,result.Warning+
-                        SetupText.OriginalLogDigest(result.TargetBytes),result.SourceSha256);
+                    if(!PossiblePreview(result))throw new IOException(SetupText.InvalidPreview);
+                    Result(start,SetupText.PreviewReady,SetupText.RecoverySummary(result,false),result.SourceSha256);
                     preview=new(volume,source,result);
                 });
                 return;
             }
             if(pending.Volume!=volume || pending.Source!=source || pending.Result.Generation<1 ||
-                source.Destination==null)throw new IOException(SetupText.RecoveryChanged);
+                displayed?.Start!=start || Receipt.Text!=pending.Result.SourceSha256 || source.Destination==null)
+                throw new IOException(SetupText.RecoveryChanged);
             var request=source with{ExpectedWorkspace=pending.Result.SourceSha256};
             await Run(async (cancel,progress)=>
             {
                 var copy=await ops.Recover(request,volume,cancel,progress);
                 if(copy!=pending.Result)throw new IOException(SetupText.BadRecoveryReceipt);
-                Result(start,SetupText.SavedRecovery,copy.Warning+
-                    SetupText.CopyLogDigest,copy.TargetSha256,source.Destination);
+                Result(start,SetupText.SavedRecovery,SetupText.RecoverySummary(copy,true),
+                    copy.TargetSha256,source.Destination);
             });
         }
         catch(Exception error)

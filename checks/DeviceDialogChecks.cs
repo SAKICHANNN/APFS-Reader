@@ -33,7 +33,7 @@ internal static partial class Program
         long size=((device.Size+(1<<20)-1)>>20)*32+96;
         int scans=0,captures=0,previews=0,publications=0;
         bool failRead=false,failCopy=false;
-        var result=new WorkspaceRecoveryResult(new('D',64),40,327680,323584,4096,whole,prefix,4,16200,
+        var result=new WorkspaceRecoveryResult(new('D',64),40,360448,356352,4096,whole,prefix,4,16200,
             "将保留 40 次完整提交，不含最后 4096 字节未提交记录。最近的编辑可能缺失。");
         var api=new DeviceDialogOperations(size,(cancel,progress)=>
         {
@@ -129,7 +129,8 @@ internal static partial class Program
         Need(d.LogFile.Text==log && d.LogDigest.Text=="" && d.Apply.IsEnabled,"no receipt needed for review");
         Click(d.Apply);
         Need(previews==1 && publications==0 && d.Receipt.Text==whole && !d.Apply.IsEnabled &&
-            d.Use.Visibility==Visibility.Collapsed && d.Summary.Text.Contains("4096"),"preview only, explicit loss");
+            d.Use.Visibility==Visibility.Collapsed && d.Summary.Text.Contains($"{4096:N0} 字节未保存") &&
+            d.Summary.Text.Contains("最新版本") && d.Summary.Text.Contains("第 40 次保存"),"preview only, explicit loss");
         d.Destination.Text=log.ToUpperInvariant();
         Need(!d.Apply.IsEnabled && d.Outcome.Visibility==Visibility.Collapsed,"cannot overwrite original");
         d.Destination.Text=copy;
@@ -405,6 +406,7 @@ internal static partial class Program
             reopened.ExpectedIndex==digest && reopened.ExpectedWorkspace==whole && reopened.Workspace==log &&
             reopened.PartitionIndex==index && scans==2 && publications==2 && captures==1,
             "new window and disk number reuse neither paths, consent nor sessions");
+        await RecoveryDetailsChecks(run,device,selected,api,index,log,copy,digest,result);
         await AdvancedSelectionChecks(device,selected,other,api,index,log,copy,digest,result);
         await EnglishDeviceReceipts(run,end,identifiable,selected,api,differentPath);
         await RecentDeviceWindows(run,end,identifiable,selected,api,differentPath);

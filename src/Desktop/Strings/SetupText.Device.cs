@@ -194,10 +194,28 @@ public static partial class SetupText
         UiLanguage.English ?
             "Preview complete. No copy has been saved." :
             "只读预览完成，尚未另存";
-    internal static string OriginalLogDigest(object? value0) =>
-        UiLanguage.English ?
-            $" The copy will keep {value0:N0} bytes. This SHA-256 covers the entire original workspace, including the uncommitted tail." :
-            $" 将保留 {value0:N0} 字节。以下为原工作区完整 SHA-256，含未提交尾部。";
+    internal static string InvalidPreview => UiLanguage.English ?
+        "The recovery details do not agree. Keep the original and check the workspace again." :
+        "恢复信息不一致。请保留原件，重新检查工作区。";
+
+    internal static string RecoverySummary(Reader.WorkspaceRecoveryResult r,bool saved)
+    {
+        bool en=UiLanguage.English;
+        long tail=r.RecoveredTailBytes;
+        string state=r.Generation==0?NoCommits:tail==0?
+            en?"All records were saved. No bytes excluded.":"所有记录均已保存，没有排除任何字节。":
+            en?$"Recent edits may be missing. The last {tail:N0} unsaved {(tail==1?"byte is":"bytes are")} excluded.":
+                $"最近的编辑可能缺失。末尾 {tail:N0} 字节未保存，不计入副本。";
+        string size=r.Generation==0?"":
+            en?$"\nThrough save {r.Generation:N0}  ·  {r.TargetBytes:N0} of {r.SourceBytes:N0} bytes retained.":
+                $"\n保留至第 {r.Generation:N0} 次保存  ·  {r.TargetBytes:N0} / {r.SourceBytes:N0} 字节";
+        string owner=saved?
+            en?"SHA-256 of the copy. Check the contents and keep the original, index and disk.":
+                "以下为副本的 SHA-256。请核对内容，保留原件、索引和原盘。":
+            en?"SHA-256 of the entire original. This cannot confirm it is the latest version.":
+                "以下为原工作区完整 SHA-256。无法据此确认它是最新版本。";
+        return state+size+"\n"+owner;
+    }
     internal static string RecoveryChanged =>
         UiLanguage.English ?
             "The recovery range or destination changed. Preview it again." :
@@ -210,10 +228,6 @@ public static partial class SetupText
         UiLanguage.English ?
             "Recovery copy saved. The original workspace was kept." :
             "已另存恢复副本，原工作区已保留";
-    internal static string CopyLogDigest =>
-        UiLanguage.English ?
-            " This is the copy’s SHA-256. Verify the contents. Keep the source disk, index and original log." :
-            " 以下为副本 SHA-256。请先核对内容，保留源盘、索引和原日志。";
     internal static string CancelOperation => UiLanguage.English ? "Cancel" : "取消操作";
     internal static string ReadingDevice => UiLanguage.English ? "Reading the local device receipt…" : "正在读取本机的设备凭证…";
     internal static string AccessHint =>
