@@ -27,7 +27,7 @@ internal sealed record WorkspaceName(ulong Key,ulong Parent,string Name,bool Fol
     {
         if(!WorkspaceManifest.ValidName(name))return default;
         int bytes=Encoding.UTF8.GetByteCount(name);
-        if(name.Length>120)return new(true,false,bytes);
+        if(name.Length>WindowsNames.MaxPreservedLength)return new(true,false,bytes);
         foreach(var rune in name.EnumerateRunes())
             if(rune.Value is >=0xfdd0 and <=0xfdef || (rune.Value&0xffff)>=0xfffe)
                 return new(true,false,bytes);

@@ -190,11 +190,17 @@ Create a drive on your PC
    A local drive supports up to 32,768 files and folders combined.
    The top folder of the drive does not count. Older background sessions
    may show free space alone.
+   A file or folder name can contain up to 240 UTF-16 units. Most letters
+   take one unit and many emoji take two. Older apps can still have a
+   shorter limit for the full path. Use shorter names or fewer folders
+   if an app cannot open a long path.
    Long filenames also use space. At the item limit you can still edit
    existing files if space is available. Move or remove an item before
    adding another. Keep a separate copy of anything you need.
    Keep the current app with large drives. Older builds may refuse a
    workspace with more than 1,536 items, even after the count goes down.
+   They can also refuse names longer than 120 units or hidden items.
+   To see hidden items in Explorer, turn on View > Show > Hidden items.
 4. When done, close your files, disconnect the drive in the app and choose
    Save check (保存核对记录). Save the new .apfscheck somewhere trusted.
    If you close the window after disconnecting, you can save any missing

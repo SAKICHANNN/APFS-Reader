@@ -82,9 +82,10 @@ replayed directory against the export rules before attaching to WinFsp.
 The Windows drive has a **16 GiB logical budget** including one 4 KiB
 page per file or folder and each file's length rounded up to a page.
 A single file in the root can use 16 GiB minus 4 KiB. The directory
-allows up to 32,768 entries with up to 32 levels and 120 UTF-16 code
-units per name. This higher item limit applies only to local drives
-that build a new catalog on export. The manager and Windows both report
+allows up to 32,768 entries with up to 32 levels and 240 UTF-16 code
+units per name. This matches the longest component that survives an
+APFS round trip without a Windows alias. Fixed transaction volumes keep
+their 120-unit limit and their existing per-item space allowance. The manager and Windows both report
 the minimum of the logical space, the usable local journal space and
 the data described by the remaining manifest space. Many long names
 can make that last constraint significant. Earlier edits use additional

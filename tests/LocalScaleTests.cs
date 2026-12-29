@@ -43,7 +43,8 @@ internal static partial class Suite
         // Subsequent edits still take the regular journal and replay path.
         string Name(int i)=>i switch
         {
-            0=>FirstPeer,1=>LastPeer,2=>AlbumPeer,3=>FilmPeer,_=>$"IMG_{i:D6}.jpg"
+            0=>FirstPeer,1=>LastPeer,2=>AlbumPeer,3=>FilmPeer,
+            4=>new string('图',240),5=>new string('z',234)+"📷.jpg",_=>$"IMG_{i:D6}.jpg"
         };
         const ulong first=WorkspaceTree.FirstNew;
         ulong now=WorkspaceTree.Now;
@@ -124,6 +125,37 @@ internal static partial class Suite
         Require(LocalDrives.Remaining(longTree)<left && !longTree.Failed,
             "existing files remain editable at the entry cap");
         longLog.VerifyCommitted(default);
+        // 32,768 rows of 512 bytes, except the first row saves 106
+        // bytes. After the 56-byte envelope exactly 50 bytes remain.
+        // A legal 240-unit name can still be too large for this revision.
+        using var tightLog=new WorkspaceLog(new ContinuationFile(handle),identity,true);
+        tightLog.StartFingerprint();
+        string stem=new string('图',140)+"AB";
+        var tightNames=names.Select((n,i)=>n with{Name=i==0?new string('图',106)+"ABCD":
+            stem+i.ToString("D6")}).ToArray();
+        var tight=new WorkspaceManifest(first+limit,tightNames,files).Encode();
+        Require(tight.Length==WorkspaceManifest.Limit-50,"exact long-name budget");
+        tightLog.Commit(tight);
+        var tightTree=new WorkspaceTree(source,tightLog,()=>32L<<30);
+        LocalDrives.Bind(request,session,tightTree,tightLog.Fingerprint,default);
+        var live=new WorkspaceFileSystem(tightTree,46,new MountCounters(),message=>throw new Exception(message));
+        var firstFile=tightTree.Find("\\"+tightNames[0].Name)!;
+        string longest="\\"+new string('界',240);
+        var previous=(tightLog.FileBytes,tightLog.Generation,tightLog.Fingerprint);
+        int refused=0;
+        try{tightTree.Rename(firstFile,longest,false);}
+        catch(WorkspaceRefused ex){refused=ex.Status;}
+        Require(refused==STATUS_DISK_FULL && !tightTree.Failed && tightTree.Find(longest)==null &&
+            previous==(tightLog.FileBytes,tightLog.Generation,tightLog.Fingerprint) &&
+            tightTree.Find("\\"+tightNames[0].Name)==firstFile && LocalDrives.Remaining(tightTree)==0 &&
+            live.GetVolumeInfo(out var zero)==0 && zero.FreeSize==0,"long rename refused before any append");
+        tightTree.Rename(tightTree.Find("\\"+tightNames[1].Name)!,@"\a",false);
+        tightTree.Rename(firstFile,longest,false);
+        var again=new WorkspaceTree(source,tightLog,()=>32L<<30);
+        LocalDrives.Bind(request,session,again,tightLog.Fingerprint,default);
+        Require(again.Find(longest)?.Key==firstFile.Key && again.Find(@"\a")?.Key==first+1 &&
+            again.LocalItems==limit && !again.Failed,"shorten another name and retry after a full directory");
+        tightLog.VerifyCommitted(default);
         Console.WriteLine($"PASS  {count-before} local drive scale checks, entries {limit}, manifest {encoded.Length}, log {log.FileBytes}");
         Console.WriteLine($"SCALE  image {output.Length}, prefix {measured.Prefix}, four edits {edit.ElapsedMilliseconds} ms, total {watch.ElapsedMilliseconds} ms");
     }

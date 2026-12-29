@@ -72,7 +72,7 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
     {
         var host=(FileSystemHost)state;
         host.SectorSize=512;host.SectorsPerAllocationUnit=8;
-        host.MaxComponentLength=tree.AdmissionSpace==null?(ushort)255:(ushort)120;
+        host.MaxComponentLength=tree.ComponentLimit;
         host.FileSystemName="APFS-LOCAL";host.VolumeSerialNumber=serial;
         host.VolumeCreationTime=tree.Root.Info.Creation;
         host.FileInfoTimeout=0;host.DirInfoTimeout=0;host.VolumeInfoTimeout=tree.AdmissionSpace==null?500u:0u;host.SecurityTimeout=0;

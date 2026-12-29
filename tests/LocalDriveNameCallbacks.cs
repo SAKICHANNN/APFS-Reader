@@ -23,8 +23,11 @@ internal static partial class Suite
                 catch{lab.Dispose();throw;}
             }
             string after;
+            string longest=new string('画',240);
+            string longer=longest+"x";
             var samples=new Dictionary<string,byte[]>
             {
+                [longest]=[23,55],[new string('a',234)+"🌍.jpg"]=[94,56,29],
                 [FirstPeer]=[1,9,3],[LastPeer]=[5,9,0,11],[AlbumPeer]=[0,5],[FilmPeer]=[7,1,2,4,5]
             };
             using(var lab=OpenChecked(before))
@@ -58,6 +61,13 @@ internal static partial class Suite
                 lab.Close(hidden);
                 lab.Close(folder);
                 string? fingerprint=lab.Log.Fingerprint;
+                Require(lab.Tree.ComponentLimit==240 &&
+                    lab.Fs.Create("\\"+longer,0,Edit,0,[],0,out _,out _,out _,out _)==STATUS_NAME_TOO_LONG,
+                    "overlong component refused on create");
+                var original=lab.Open("\\"+longest);
+                Require(lab.Fs.Rename(original.Node,original.Desc,"\\"+longest,"\\"+longer,false)==STATUS_NAME_TOO_LONG,
+                    "overlong rename retains original");
+                lab.Close(original);
                 Require(lab.Fs.Create("\\"+AlbumPeer.ToUpperInvariant(),0,Edit,0,[],0,out _,out _,out _,out _)==
                     STATUS_OBJECT_NAME_COLLISION,"Windows case alias stays blocked");
                 Require(lab.Fs.Create("\\Cafe\u0301.jpg",0,Edit,0,[],0,out _,out _,out _,out _)==

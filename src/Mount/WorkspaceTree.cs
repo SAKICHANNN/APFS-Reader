@@ -47,6 +47,12 @@ internal sealed partial class WorkspaceTree
     internal long FreeBytes=>Math.Max(0,CommitRoom-4096);
     IWorkspaceAdmission? admission;
     internal (long CapacityBytes,long RemainingBytes)? AdmissionSpace {get;private set;}
+    internal ushort ComponentLimit=>admission switch
+    {
+        null=>255,
+        BlankVolumeAdmission policy=>policy.ComponentLimit,
+        _=>BlankVolumeAdmission.FixedNameLength
+    };
     internal int? LocalItems=>admission is BlankVolumeAdmission{Standalone:true}?names.Count:null;
     internal long StoredBytes=>log.FileBytes;
     internal bool Failed {get=>field || log.Faulted;private set;}

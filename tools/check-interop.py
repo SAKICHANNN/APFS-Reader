@@ -75,8 +75,10 @@ def expected(kind):
             items[name] = bytes((19 * number + i) % 256 for i in range(size))
         return items
     require(kind == "local", "Unexpected image")
-    items = {f"IMG_{i:06d}.jpg": b"" for i in range(4, 32768) if i not in (37, 500)}
+    items = {f"IMG_{i:06d}.jpg": b"" for i in range(6, 32768) if i not in (37, 500)}
     items.update({name: b"" for name in (FIRST, LAST, ALBUM, FILM, "旅行.jpg")})
+    items["图" * 240] = b""
+    items["z" * 234 + "📷.jpg"] = b""
     items["replacement.raw"] = bytes([7, 2, 9, 11, 16, 5, 4])
     return items
 
@@ -108,7 +110,7 @@ def check_directory(root, kind):
                 if content:
                     require(entry.read(len(content)) == content, f"Wrong file data at {path}")
                     payload += len(content)
-            if content or entry.name in (FIRST, LAST, FILM, ALBUM, "旅行.jpg"):
+            if content or len(entry.name) > 200 or entry.name in (FIRST, LAST, FILM, ALBUM, "旅行.jpg"):
                 # A B-tree enumeration alone can miss a name lookup problem.
                 found = parent.get_sub_file_entry_by_name(entry.name)
                 require(found is not None and found.name == entry.name and found.identifier == entry.identifier,

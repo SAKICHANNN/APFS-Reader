@@ -34,13 +34,22 @@ internal static partial class Suite
             Reject<WorkspaceRefused>(()=>policy.Check(invalid),"changed spelling invalidates admission");
             Require(policy.Check(ordered)==expected,"no state retained after a refused entry");
         }
-        foreach(string text in new[]{"Cafe\u0301","a\ufdd0","x\U0001fffe",new string('a',121)})
+        foreach(string text in new[]{"Cafe\u0301","a\ufdd0","x\U0001fffe",new string('a',241)})
         {
             var changed=alpha with{Name=text};
             Require(changed.Valid && !changed.Portable,"export restrictions independent of manifest");
             var invalid=ordered with{Names=[changed,beta]};
             Require(WorkspaceManifest.Decode(invalid.Encode()).Names[0]==changed,"valid local spelling survives");
             Reject<WorkspaceRefused>(()=>policy.Check(invalid),"invalid export spelling denied");
+        }
+        var fixedVolume=new BlankVolumeAdmission(16);
+        foreach(string text in new[]{new string('a',121),new string('画',240),new string('a',238)+"🌍"})
+        {
+            var longName=alpha with{Name=text};
+            var valid=ordered with{Names=[longName,beta]};
+            Require(longName.Portable && policy.Check(valid)==expected &&
+                WorkspaceManifest.Decode(valid.Encode()).Names[0]==longName,"standalone long name survives replay");
+            Reject<WorkspaceRefused>(()=>fixedVolume.Check(valid),"fixed catalog keeps 120-unit limit");
         }
         var restored=(alpha with{Name="NUL"}) with{Name="夏天🌍.jpg"};
         var moved=ordered with{Names=[restored,beta]};

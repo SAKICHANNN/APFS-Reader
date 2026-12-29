@@ -113,6 +113,8 @@ public sealed class Entry
 
 public static partial class WindowsNames
 {
+    // A longer component needs a generated alias when projected on Windows.
+    public const ushort MaxPreservedLength=240;
     static readonly HashSet<string> Devices = new("CON PRN AUX NUL CLOCK$ CONIN$ CONOUT$".Split(' '),StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> Names=Devices.GetAlternateLookup<ReadOnlySpan<char>>();
     public static bool Reserved(string n)=>IsReserved(n);
@@ -154,17 +156,17 @@ internal sealed class WinNames
         }
         if(escaped!=null)name=escaped.Append(name.AsSpan(start)).ToString();
         if(WindowsNames.Reserved(name)) name="_"+name;
-        if(name.Length<=240 && taken.Add(name))return name;
+        if(name.Length<=WindowsNames.MaxPreservedLength && taken.Add(name))return name;
         string ext=System.IO.Path.GetExtension(name);
         if(ext.Length>28)ext="";
         string stem=name[..(name.Length-ext.Length)];
         string label=$"~{oid:x}";
-        name=Limit(stem,240-label.Length-ext.Length)+label+ext;
+        name=Limit(stem,WindowsNames.MaxPreservedLength-label.Length-ext.Length)+label+ext;
         if(taken.Add(name))return name;
         // A case-sensitive directory can contain many links to one inode
         // that differ only in case. Track each truncated alias family rather
         // than probing all prior aliases again for every name.
-        string prefix=Limit(stem,240-label.Length-ext.Length-7)+label;
+        string prefix=Limit(stem,WindowsNames.MaxPreservedLength-label.Length-ext.Length-7)+label;
         string group=prefix+'\0'+ext;
         next??=new(StringComparer.OrdinalIgnoreCase);
         for(int i=next.GetValueOrDefault(group,1);i<=0xffffff;i++)

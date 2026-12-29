@@ -179,7 +179,7 @@ internal static class FreshWorkspace
     static void Component(string name)
     {
         // Windows projection normalizes to NFC and aliases longer components.
-        Need(name.Length<=240,"的名称过长。请在工作区中缩短名称，最多 240 个 UTF-16 代码单元。",name);
+        Need(name.Length<=WindowsNames.MaxPreservedLength,"的名称过长。请在工作区中缩短名称，最多 240 个 UTF-16 代码单元。",name);
         Need(WorkspaceManifest.ValidName(name),"不能作为 Windows 文件名。请在工作区中改名后重试。",name);
         Need(name.IsNormalized(),"的 Unicode 名称在重新打开后会改变。请在工作区中改名，使用 NFC 形式或更简单的名称。",name);
     }

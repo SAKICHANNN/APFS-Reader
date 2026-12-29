@@ -18,6 +18,8 @@ internal interface IWorkspaceAdmission
 internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
 {
     internal const int Page=4096,MaxItems=1536;
+    internal const ushort FixedNameLength=120;
+    internal ushort ComponentLimit=>standalone?Apfs.Core.WindowsNames.MaxPreservedLength:FixedNameLength;
     // Standalone saves rebuild their catalog. Revisions of fixed-size
     // volumes must still fit their original transaction geometry.
     internal const int StandaloneItems=32_768;
@@ -66,9 +68,9 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
             throw new WorkspaceRefused(STATUS_INVALID_PARAMETER);
     }
 
-    static void CheckName(WorkspaceName entry)
+    void CheckName(WorkspaceName entry)
     {
-        if(entry.Name is {Length:>120})throw new WorkspaceRefused(STATUS_NAME_TOO_LONG);
+        if(entry.Name is {} name && name.Length>ComponentLimit)throw new WorkspaceRefused(STATUS_NAME_TOO_LONG);
         if(!entry.Portable)throw new WorkspaceRefused(STATUS_OBJECT_NAME_INVALID);
     }
 
