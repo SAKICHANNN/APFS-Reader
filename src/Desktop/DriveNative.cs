@@ -172,34 +172,48 @@ public partial class DriveCenter
         catch(Exception ex){Say(Display.Error(ex),true);}
     }
 
-    internal Task StartVolume(string path,int size,string label,char letter,NativeResumePlan? prior=null,
-        bool continueHistory=false,string? historyKey=null,bool createDisk=false)=>Run(async cancel=>
+    internal Task WatchNativeOpening(char letter,bool version,bool history,
+        Func<CancellationToken,IProgress<string>,Task<DriveStatus>> open,
+        Func<DriveStatus,CancellationToken,Task> confirm)=>Run(async cancel=>
     {
         if(Everyday)EndHomeSelection();
-        Say(Everyday?(prior==null?DriveText.CreatingDrive(letter):DriveText.CreatingVersion(letter)):continueHistory?DriveText.CheckingHistory(letter):DriveText.PrepareNative(letter));
+        string pending=Everyday?(version?DriveText.CreatingVersion(letter):DriveText.CreatingDrive(letter)):
+            history?DriveText.CheckingHistory(letter):DriveText.PrepareNative(letter);
+        Say(pending);
         var owner=running;
         bool complete=false;
-        var progress=new Progress<string>(p=>
+        var progress=new Progress<string>(message=>
         {
-            if(!complete && !Everyday && owner==running && !cancel.IsCancellationRequested)Say(p);
+            if(complete || owner!=running || cancel.IsCancellationRequested)return;
+            if(NativeVolumes.TryReadPreparation(message,out var step,out int percent))
+                Say(DriveText.OpeningPass(letter,step,percent),passPercent:percent);
+            else Say(Everyday || UiLanguage.English?pending:message);
         });
         DriveStatus drive;
-        try
-        {
-            if(createDisk && (prior!=null || Everyday) || continueHistory && prior==null || !continueHistory && historyKey!=null ||
-                prior!=null && (prior.MiB!=size || prior.Label!=label))
-                throw new InvalidOperationException(DriveText.SourceChanged);
-            drive=createDisk?await NativeVolumes.StartDiskAsync(path,size,label,letter,cancel:cancel,progress:progress):
-                prior==null?await NativeVolumes.StartAsync(path,size,label,letter,cancel,progress):
-                continueHistory?await NativeVolumes.ContinueAsync(prior,path,letter,cancel,progress,historyKey):
-                await NativeVolumes.ResumeAsync(prior,path,letter,cancel,progress);
-        }
+        try{drive=await open(cancel,progress);}
         catch(OperationCanceledException)
         {
             Say(DriveText.NativeCanceled,true);
             return;
         }
         finally{complete=true;}
+        Say(DriveText.ConfirmingDrive(letter));
+        await confirm(drive,cancel);
+    });
+
+    internal Task StartVolume(string path,int size,string label,char letter,NativeResumePlan? prior=null,
+        bool continueHistory=false,string? historyKey=null,bool createDisk=false)=>WatchNativeOpening(letter,
+        prior!=null,continueHistory,async (cancel,progress)=>
+        {
+            if(createDisk && (prior!=null || Everyday) || continueHistory && prior==null || !continueHistory && historyKey!=null ||
+                prior!=null && (prior.MiB!=size || prior.Label!=label))
+                throw new InvalidOperationException(DriveText.SourceChanged);
+            return createDisk?await NativeVolumes.StartDiskAsync(path,size,label,letter,cancel:cancel,progress:progress):
+                prior==null?await NativeVolumes.StartAsync(path,size,label,letter,cancel,progress):
+                continueHistory?await NativeVolumes.ContinueAsync(prior,path,letter,cancel,progress,historyKey):
+                await NativeVolumes.ResumeAsync(prior,path,letter,cancel,progress);
+        },async (drive,cancel)=>
+    {
         nativeTargets.Add(drive.SessionId,(drive.NativeVolumeId!.Value,path,
             continueHistory?prior!.Image:NativeVolumes.BasePath(path)));
         try

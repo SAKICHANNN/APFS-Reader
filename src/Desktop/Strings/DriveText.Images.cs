@@ -1,3 +1,5 @@
+using Apfs.Reader;
+
 namespace Apfs.Desktop;
 
 public static partial class DriveText
@@ -69,6 +71,37 @@ public static partial class DriveText
         UiLanguage.English ?
             "Install WinFsp x64 with its .NET interface before creating a drive." :
             "请先安装 WinFsp x64 及配套组件，再新建磁盘。";
+    internal static string OpeningPass(char letter,NativePreparationStep step,int percent)
+    {
+        string action=(step,UiLanguage.English) switch
+        {
+            (NativePreparationStep.WritingStarter,true) => "Creating the empty drive",
+            (NativePreparationStep.WritingStarter,false) => "正在创建空白磁盘",
+            (NativePreparationStep.ReadingStarter,true) => "Checking the empty drive",
+            (NativePreparationStep.ReadingStarter,false) => "正在回读空白磁盘",
+            (NativePreparationStep.CheckingSource,true) => "Checking the source",
+            (NativePreparationStep.CheckingSource,false) => "正在核对来源",
+            (NativePreparationStep.CheckingLayout,true) => "Checking the drive layout",
+            (NativePreparationStep.CheckingLayout,false) => "正在检查磁盘布局",
+            (NativePreparationStep.RecheckingLayout,true) => "Rechecking the drive layout",
+            (NativePreparationStep.RecheckingLayout,false) => "正在复核磁盘布局",
+            (NativePreparationStep.CheckingWorkspace,true) => "Checking the workspace",
+            (NativePreparationStep.CheckingWorkspace,false) => "正在核对工作区",
+            (NativePreparationStep.WritingImage,true) => "Writing the new copy",
+            (NativePreparationStep.WritingImage,false) => "正在写入新副本",
+            (NativePreparationStep.ReadingImage,true) => "Reading back the new copy",
+            (NativePreparationStep.ReadingImage,false) => "正在回读新副本",
+            (NativePreparationStep.ComparingImage,true) => "Comparing the copy with the source",
+            (NativePreparationStep.ComparingImage,false) => "正在比对新副本和来源",
+            _ => UiLanguage.English?"Preparing the drive":"正在准备磁盘"
+        };
+        return $"{letter}:  ·  {action}  ·  {percent}%";
+    }
+
+    internal static string ConfirmingDrive(char letter) => UiLanguage.English ?
+        $"Confirming that Windows can open {letter}: …" :
+        $"正在确认 Windows 能否打开 {letter}: …";
+
     internal static string CreatingDrive(object? value0) =>
         UiLanguage.English ?
             $"Creating {value0}: on this PC. Keep its files in place." :

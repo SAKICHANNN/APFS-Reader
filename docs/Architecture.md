@@ -161,6 +161,19 @@ every name and the replacement file's bytes. A second directory of long
 Unicode names checks reported free space. This measures the supported
 directory size. It does not time 32,768 individual creates in Explorer.
 
+### Opening a native image
+
+Local setup uses the existing progress messages for the starter, source,
+layout, workspace, staged copy, readback and comparison. The manager
+recognizes exact labels and whole percentages. Unknown text never drives
+the progress bar. A full bar ends a pass. The worker must still confirm
+the drive and the manager must find that same session in the refreshed list.
+
+The worker queues updates outside the pipe writer. Slow readers can lose
+intermediate values once the queue reaches 32 messages. Each update names
+its own pass. On reporting failure the worker cancels and joins preparation
+before returning. A queued update cannot replace a later error or result.
+
 ### Disconnecting a native image
 
 A manager can ask the worker for two short updates as it disconnects.

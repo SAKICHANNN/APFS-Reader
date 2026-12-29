@@ -308,8 +308,11 @@ Create a fixed-size image
    with room for them. It does not copy the files. Allow more space for
    edits, new folders or other files. Check the free space required on your
    PC too. Show file paths identifies the companion files you need to keep.
-3. Choose Create and open. After editing in Windows, close your files and
-   choose Disconnect and save. Wait for verification before moving anything.
+3. Choose Create and open. The percentage is for the step shown, such as
+   writing or checking the copy. Each new step starts at zero. Wait for the
+   drive to appear in File Explorer before copying your files. After editing,
+   close your files and choose Disconnect and save. Wait for verification
+   before moving anything.
 4. Save the edit receipt (.apfsreceipt) separately in a trusted location.
    Keep the original, companion files and receipt. Choose Resume drive,
    then Resume a saved APFS image to check the saved image and start a

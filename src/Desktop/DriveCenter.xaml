@@ -397,6 +397,7 @@
           <TextBlock x:Name="Elapsed" Style="{DynamicResource DriveNote}" TextAlignment="Center"
                      AutomationProperties.Name="{x:Static word:DriveText.Elapsed}" Visibility="Collapsed" MinWidth="54"/>
           <ProgressBar x:Name="Busy" IsIndeterminate="True" Visibility="Collapsed" MinWidth="54" Height="4"
+                       AutomationProperties.LabeledBy="{Binding ElementName=Notice}"
                        Margin="0,3,0,0" Foreground="{DynamicResource DriveAccent}"/>
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="87" VerticalAlignment="Center">

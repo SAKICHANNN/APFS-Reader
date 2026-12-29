@@ -9,6 +9,83 @@ namespace Apfs.DesktopTests;
 
 internal static partial class Program
 {
+    static async Task OpeningChecks(DriveCenter win,DriveStatus status)
+    {
+        bool en=UiLanguage.English;
+        var ready=new TaskCompletionSource<DriveStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checkedList=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IProgress<string>? feed=null;
+        DriveStatus? reply=null;
+        var opening=win.WatchNativeOpening('T',false,false,(_,updates)=>
+        {
+            feed=updates;
+            return ready.Task;
+        },(s,_)=>
+        {
+            reply=s;
+            return checkedList.Task;
+        });
+        Need(feed!=null && win.Notice.Text==DriveText.CreatingDrive('T') && win.Busy.IsIndeterminate &&
+            !win.Actions.IsEnabled && win.Cancel.IsEnabled && win.Cancel.IsVisible,"new drive is pending");
+        feed!.Report("正在回读新镜像并核对 SHA-256  ·  47%");
+        await Until(()=>win.Busy.Value==47 && !win.Busy.IsIndeterminate,"actual active pass");
+        Need(win.Notice.Text==(en?"T:  ·  Reading back the new copy  ·  47%":"T:  ·  正在回读新副本  ·  47%") &&
+            System.Windows.Automation.AutomationProperties.GetLabeledBy(win.Busy)==win.Notice,
+            "current phase is localized and labels the progress bar");
+        await Until(()=>win.Elapsed.IsVisible,"elapsed time is separate from the phase");
+        await CenterSnap(win,en?"home-en-opening":"home-zh-opening");
+        feed.Report("private example  ·  99%");
+        await Until(()=>win.Busy.IsIndeterminate && win.Busy.Value==0,"unknown report is not progress");
+        Need(!win.Notice.Text.Contains("private") && !win.Notice.Text.Contains('%'),"no unrecognized text at home");
+        feed.Report("正在比对新镜像与来源  ·  100%");
+        await Until(()=>win.Notice.Text.Contains(en?"Comparing":"比对") && win.Notice.Text.Contains("100%"),"last phase");
+        Need(win.Busy.IsIndeterminate && !opening.IsCompleted && reply==null &&
+            !win.Actions.IsEnabled,"100 percent cannot connect a drive");
+        ready.SetResult(status);
+        await Until(()=>reply==status,"worker returned, pending refresh");
+        feed.Report("正在写入空白底本  ·  21%");
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        Need(win.Notice.Text==DriveText.ConfirmingDrive('T') && !win.Actions.IsEnabled &&
+            win.Busy.IsIndeterminate,"no progress after the worker's reply");
+        checkedList.SetResult();
+        await opening;
+        Need(win.Actions.IsEnabled && !win.Busy.IsVisible && !win.Cancel.IsVisible,"returned control");
+
+        reply=null;
+        var refused=new TaskCompletionSource<DriveStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var failed=win.WatchNativeOpening('T',true,false,(_,p)=>{feed=p;return refused.Task;},
+            (s,_)=>{reply=s;return Task.CompletedTask;});
+        Need(win.Notice.Text==DriveText.CreatingVersion('T'),"version-specific message");
+        feed.Report("正在核对来源镜像  ·  11%");
+        await Until(()=>win.Busy.Value==11,"source pass");
+        refused.SetException(new System.IO.IOException("Test opening refused"));
+        await failed;
+        feed.Report("正在核对来源镜像  ·  99%");
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        Need(reply==null && win.Notice.Text.Contains("Test opening refused") &&
+            win.Busy.IsIndeterminate && win.Busy.Value==0 && win.Actions.IsEnabled,"refusal clears the percentage");
+
+        var canceled=new TaskCompletionSource<DriveStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken current=default;
+        var stopping=win.WatchNativeOpening('T',false,false,(token,p)=>
+        {
+            current=token;
+            feed=p;
+            return canceled.Task;
+        },(s,_)=>{reply=s;return Task.CompletedTask;});
+        feed.Report("正在写入独立的新镜像  ·  64%");
+        await Until(()=>win.Busy.Value==64,"write pass");
+        win.Cancel.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        feed.Report("正在写入独立的新镜像  ·  96%");
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+        Need(current.IsCancellationRequested && !win.Cancel.IsEnabled && win.Busy.IsIndeterminate &&
+            win.Notice.Text==DriveText.Stopping,"cancel cannot be hidden by a queued update");
+        canceled.SetCanceled(current);
+        await stopping;
+        Need(reply==null && win.Actions.IsEnabled && win.Notice.Text==DriveText.NativeCanceled,
+            "keep files after cancellation");
+    }
+
     static async Task EnglishHome()
     {
         var zh=CultureInfo.GetCultureInfo("zh-CN");
@@ -17,12 +94,20 @@ internal static partial class Program
         Need(UiLanguage.Start([],zh).Length==0 && !UiLanguage.English && DriveText.FindDisks=="查找硬盘","Chinese default");
         Need(DriveText.SavingImage('T',NativeSaveStep.CheckingFiles).Contains("保存改动") &&
             DriveText.SavingImage('T',NativeSaveStep.VerifyingImage).Contains("保持硬盘连接"),"Chinese save steps");
+        var phases=Enum.GetValues<NativePreparationStep>();
+        var chinese=phases.Select(step=>DriveText.OpeningPass('T',step,37)).ToArray();
+        Need(chinese.Distinct().Count()==phases.Length && chinese.All(s=>s.Contains("正在") &&
+            s.Contains("T:") && s.EndsWith("37%")),"distinct Chinese preparation passes");
         Need(UiLanguage.Start(["--drives"],en) is ["--drives"] && UiLanguage.English,"English default");
         Need(UiLanguage.Start(["--lang","zh","--image","照片.img"],en) is ["--image","照片.img"] &&
             !UiLanguage.English,"explicit language preserves filenames");
         Need(UiLanguage.Start(["--lang","bad","--browse"],en) is ["--lang","bad","--browse"],"unknown language rejected");
         Need(UiLanguage.Start(["--lang","en"],zh).Length==0 && UiLanguage.English &&
             CultureInfo.CurrentCulture==culture,"English interface, unchanged culture");
+
+        var english=phases.Select(step=>DriveText.OpeningPass('T',step,37)).ToArray();
+        Need(english.Distinct().Count()==phases.Length && english.All(s=>s.All(c=>c<256) &&
+            s.Contains("T:") && s.EndsWith("37%")),"distinct English preparation passes");
 
         const string label="我的相册";
         var disk=new Target(8,1,"Archive · "+label,"USB",512,16L<<30,1<<20,4L<<30,Guid.NewGuid(),Guid.NewGuid());
@@ -48,7 +133,7 @@ internal static partial class Program
 
         int scans=0,attempts=0;
         var active=new List<DriveStatus>();
-        var win=new DriveCenter(list:_=>Task.FromResult<IReadOnlyList<DriveStatus>>(active.ToArray()),letters:()=>['U','V'])
+        DriveCenter Manager()=>new DriveCenter(list:_=>Task.FromResult<IReadOnlyList<DriveStatus>>(active.ToArray()),letters:()=>['U','V'])
         {
             HomeOps=new(_=>{scans++;return Task.FromResult(new AvailableDisks([disk],1));},
                 (_,_,_,_)=>{attempts++;throw new InvalidOperationException();},
@@ -56,6 +141,24 @@ internal static partial class Program
             ShowActivated=false,ShowInTaskbar=false,Opacity=0,
             WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000
         };
+        UiLanguage.Start([],zh);
+        var zhManager=Manager();
+        zhManager.Width=710;
+        zhManager.Height=490;
+        zhManager.EnableBrowser(()=>{});
+        zhManager.ShowHome(true);
+        zhManager.Show();
+        try
+        {
+            await Until(()=>zhManager.Actions.IsEnabled && zhManager.IsVisible,"Chinese drive manager");
+            await OpeningChecks(zhManager,status);
+        }
+        finally
+        {
+            zhManager.Close();
+            UiLanguage.Start([],en);
+        }
+        var win=Manager();
         void KeyDown(Key key)
         {
             var ev=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(win)!,Environment.TickCount,key)
@@ -78,6 +181,8 @@ internal static partial class Program
             win.Height=490;
             await CenterSnap(win,"home-en-small");
             string previous=win.Notice.Text;
+            await OpeningChecks(win,status);
+            win.Notice.Text=previous;
             var first=new TaskCompletionSource<DriveStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
             IProgress<NativeSaveStep>? listener=null;
             DriveStatus? confirmed=null;

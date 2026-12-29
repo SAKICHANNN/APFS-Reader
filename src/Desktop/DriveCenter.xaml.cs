@@ -388,8 +388,11 @@ public partial class DriveCenter:Window
 
     bool contrastEnabled;
 
-    void Say(string text,bool warning=false)
+    void Say(string text,bool warning=false,int? passPercent=null)
     {
+        // A percentage covers one pass. Waiting for a reply has no byte total.
+        Busy.IsIndeterminate=passPercent is not (>=0 and <100);
+        Busy.Value=Busy.IsIndeterminate?0:passPercent.GetValueOrDefault();
         displayedDigest=null;
         CopyDigest.Visibility=Visibility.Collapsed;
         Notice.Text=text;

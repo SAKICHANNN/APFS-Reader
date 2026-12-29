@@ -72,7 +72,7 @@ public static partial class DriveText
     public static string OpenMac => UiLanguage.English ? "Open a Mac disk" : "打开 Mac 硬盘";
     public static string DrivePrompt =>
         UiLanguage.English ?
-            "Connect your disk and choose Find disks. Your originals stay read-only." :
+            "Connect a disk and choose Find disks. Files stay read-only." :
             "连接硬盘后点「查找硬盘」。查看和复制文件不会改动原件。";
     public static string FindDisks => UiLanguage.English ? "Find disks" : "查找硬盘";
     internal static string FindingDisks => UiLanguage.English ? "Looking for Mac disks…" : "正在查找 Mac 硬盘…";
