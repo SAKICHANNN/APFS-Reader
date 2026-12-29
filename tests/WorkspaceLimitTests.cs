@@ -36,6 +36,7 @@ internal static partial class Suite
             const int Prefix=16+36+8;
             bool frozen;
             internal bool FailWrite;
+            internal bool EndsInCheckpoint=>pages[^1].AsSpan().StartsWith("COMMIT01"u8);
             public override bool CanWrite=>!frozen && base.CanWrite;
             internal MemoryLog FreezeTo(string path)
             {

@@ -89,6 +89,19 @@ a sparse write past 16 GiB, replay and a nearly full 32 MiB manifest.
 The test uses the installed WinFsp interface without attaching a volume.
 Its backing stream shares repeated pages in memory.
 
+### Small appends to a large file
+
+Use `local-append` with the same test executable. The profile seeds a
+16 GiB plus 64 KiB file with one stored byte per page. It makes 260
+managed write calls at each request size, first 64 KiB and then 1 MiB,
+using a separate journal for each run. It reports data records, metadata,
+full checkpoints and elapsed callback time. A second read-only stream
+verifies the journal fingerprint and every appended byte after closing.
+
+The test uses several GiB of memory. Its timings exclude setup, storage
+latency and the kernel path. Compare journal byte counts across changes
+on the same input. Do not interpret these times as Explorer throughput.
+
 ### Full local file transfer
 
 Run `local-dense` for a continuous transfer through the managed WinFsp
