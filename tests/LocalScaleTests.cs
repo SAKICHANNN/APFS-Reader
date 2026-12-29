@@ -55,6 +55,8 @@ internal static partial class Suite
         files[5]=files[5] with{Attributes=0x2120};
         files[6]=files[6] with{Attributes=0x2020};
         files[7]=files[7] with{Attributes=0x120};
+        files[8]=files[8] with{Attributes=0x24};
+        files[9]=files[9] with{Attributes=0x2124};
         files[500]=files[500] with{Attributes=WorkspaceTree.ReadOnly|WorkspaceTree.Archive};
         var manifest=new WorkspaceManifest(first+limit,names,files);
         var encoded=manifest.Encode();

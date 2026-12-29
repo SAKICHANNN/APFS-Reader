@@ -57,7 +57,7 @@ internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
     {
         if(folder)
         {
-            if(standalone)attrs&=~(Hidden|WindowsFileHints.NotIndexed);
+            if(standalone)attrs&=~(Hidden|WindowsFileHints.Allowed(folder));
             return (attrs&~Archive)==WorkspaceTree.Directory;
         }
         if(attrs is Normal or Archive)return true;

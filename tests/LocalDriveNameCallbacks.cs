@@ -97,12 +97,21 @@ internal static partial class Suite
                 lab.Close(retained);
                 var folderHint=lab.New(@"\offline",0x2000,Directory);
                 lab.Close(folderHint);
+                var systemFolder=lab.New(@"\Library",4,Directory);
+                var ini=lab.New(@"\Library\desktop.ini",6);
+                Require(lab.Put(ini,[255,254,59,0])==0 && lab.Fs.GetFileInfo(ini.Node,ini.Desc,out file)==0 &&
+                    file.FileAttributes==0x26,"hidden system file keeps its attributes on write");
+                Require(lab.Fs.SetBasicInfo(ini.Node,ini.Desc,2,0,0,0,0,out file)==0 && file.FileAttributes==2 &&
+                    lab.Fs.SetBasicInfo(ini.Node,ini.Desc,6,0,0,0,0,out file)==0 && file.FileAttributes==6,
+                    "clear and restore System independently of Hidden");
+                lab.Close(ini);
+                lab.Close(systemFolder);
                 long generation=lab.Tree.Generation;
                 Require(lab.Fs.SetBasicInfo(folder.Node,folder.Desc,0x110,0,0,0,0,out _)==STATUS_NOT_SUPPORTED,
                     "temporary applies only to regular files");
                 Require(lab.Fs.SetBasicInfo(folder.Node,folder.Desc,0x13,0,0,0,0,out _)==STATUS_NOT_SUPPORTED,
                     "ReadOnly directories are outside the local image format");
-                foreach(uint unsupported in new uint[]{4,5,6,7,0x106,0x2006})
+                foreach(uint unsupported in new uint[]{8,0x400,0x806,0x1004,0x4006,0x80000006})
                     Require(lab.Fs.SetBasicInfo(hidden.Node,hidden.Desc,unsupported,0,0,0,0,out _)==STATUS_NOT_SUPPORTED,
                         "other flags cannot piggyback on Hidden");
                 lab.Close(hidden);
@@ -163,6 +172,14 @@ internal static partial class Suite
                     "temporary does not imply deletion and cleared hints leave no metadata");
                 saved.Close(temp);
                 saved.Close(doc);
+                var ini=saved.Open(@"\Library\desktop.ini",R);
+                var library=catalog.Find("Library")!;
+                Require(saved.Tree.Find(@"\Library")!.Info.Attributes==0x14 &&
+                    saved.Fs.GetFileInfo(ini.Node,ini.Desc,out file)==0 && file.FileAttributes==6 &&
+                    saved.Bytes(ini).SequenceEqual(new byte[]{255,254,59,0}) &&
+                    WindowsFileHints.Read(catalog,library)==4 && WindowsFileHints.Read(catalog,library.Children.Single())==4 &&
+                    library.Children.Single().Inode!.IsHidden,"System survives journal replay and APFS export");
+                saved.Close(ini);
                 var retained=saved.Open(@"\interrupted.tmp",R);
                 Require(saved.Fs.GetFileInfo(retained.Node,retained.Desc,out file)==0 && file.FileAttributes==0x120 &&
                     saved.Bytes(retained).SequenceEqual(new byte[]{0,17,33,71}) &&

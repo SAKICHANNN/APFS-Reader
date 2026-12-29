@@ -78,14 +78,31 @@ internal static partial class Suite
             Reject<WorkspaceRefused>(()=>t.Write(f,0,[1]),"read-only write");
             Reject<WorkspaceRefused>(()=>t.Resize(f,0),"read-only truncation");
             Require(t.Generation==before,"read-only operations cannot commit");
-            Refuse(s,t,"combined read-only and archive bits");
+            using(var locked=FreshWorkspace.Export(s,t))
+            {
+                var c=InspectFresh(locked);
+                Require(c.Find(@"\RAW.BIN")!.Inode!.Mode==0x8124 && Contents(c,@"\RAW.BIN").SequenceEqual(source),
+                    "read-only and archive retain permissions and content");
+                locked.VerifyWorkspace();
+            }
             t.Basic(f,WorkspaceTree.Archive,0,0,0,0);
             foreach(var node in new[]{d,t.Root})
             {
-                foreach(uint flags in new uint[]{1,2|4,0x100|0x2000})
+                foreach(uint flags in new uint[]{1,1|2|4,0x100|0x2000})
                 {
                     t.Basic(node,flags|WorkspaceTree.Archive,0,0,0,0);
                     Refuse(s,t,"directory attributes "+node.Path+" "+flags);
+                }
+                t.Basic(node,2|4|WorkspaceTree.Archive,0,0,0,0);
+                if(node==t.Root)Refuse(s,t,"system attributes on root");
+                else
+                {
+                    using var system=FreshWorkspace.Export(s,t);
+                    var view=InspectFresh(system);
+                    var folder=view.Find(node.Path)!;
+                    Require(folder.Inode!.IsHidden && WindowsFileHints.Read(view,folder)==4,
+                        "non-root folder retains Hidden and System");
+                    system.VerifyWorkspace();
                 }
                 t.Basic(node,WorkspaceTree.Archive,0,0,0,0);
             }

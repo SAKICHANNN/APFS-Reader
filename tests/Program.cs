@@ -96,6 +96,7 @@ if(args is ["local-intervals"]){Suite.LocalIntervals();return 0;}
 if(args is ["local-append"]){Suite.LocalAppendProfile("artifacts");return 0;}
 if(args is ["local-dense"]){Suite.LocalDense("artifacts");return 0;}
 if(args is ["standalone-names"]){Suite.StandaloneNames();return 0;}
+if(args is ["standalone-limits"]){Suite.LabFreshAdversarialTests("artifacts");return 0;}
 if(args is ["standalone-catalog"])
 {
     Suite.LabTreeTests("artifacts");

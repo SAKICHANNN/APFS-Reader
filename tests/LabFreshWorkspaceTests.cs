@@ -79,8 +79,9 @@ internal static partial class Suite
             {
                 var tree=Tree(s,log);
                 var dir=tree.Create(@"\照片",true,0);
+                tree.Basic(dir,2|4|0x100,0,0,0,0);
+                RejectFresh(()=>FreshWorkspace.Export(s,tree),"multiple flags on a directory","照片","隐藏","系统","临时","工作区");
                 tree.Basic(dir,2|4,0,0,0,0);
-                RejectFresh(()=>FreshWorkspace.Export(s,tree),"multiple flags on a directory","照片","隐藏","系统","工作区");
                 tree.Basic(tree.Root,1,0,0,0,0);
                 RejectFresh(()=>FreshWorkspace.Export(s,tree),"root attributes","根目录","只读");
             }
@@ -131,10 +132,15 @@ internal static partial class Suite
             {
                 var tree=Tree(s,log);
                 var n=tree.Create(@"\flags",false,0);
-                foreach(var (flag,attribute) in new (uint,string)[]{(1|4,"只读"),(2|4,"隐藏"),(4,"系统"),(0x104,"临时"),(0x2004,"不索引内容")})
+                foreach(uint flag in new uint[]{1|4,2|4,4,0x104,0x2004})
                 {
                     tree.Basic(n,flag,0,0,0,0);
-                    RejectFresh(()=>FreshWorkspace.Export(s,tree),"lossy DOS attribute "+flag,"flags",attribute,"调整属性");
+                    using var flagged=FreshWorkspace.Export(s,tree);
+                    var view=InspectFresh(flagged);
+                    var item=view.Find("flags")!;
+                    Require(WindowsFileHints.Read(view,item)==(flag&0x2104) && item.Inode!.IsHidden==((flag&2)!=0) &&
+                        item.Inode.Permissions==((flag&1)!=0?"0444":"0644"),"separate DOS attributes "+flag);
+                    flagged.VerifyWorkspace();
                 }
                 tree.Basic(n,0,0,0,0,0);
                 var folderFlag=tree.Create(@"\locked-dir",true,1);
@@ -156,8 +162,8 @@ internal static partial class Suite
                 var child=tree.Create(@"\Private\document",false,2);
                 tree.Write(child,0,[17,12,9]);
                 tree.Create(@"\Visible",false,0);
-                tree.Basic(child,0x2123,0,0,0,0);
-                tree.Basic(folderItem,0x2002,0,0,0,0);
+                tree.Basic(child,0x2127,0,0,0,0);
+                tree.Basic(folderItem,0x2006,0,0,0,0);
                 tree.Create(@"\ReadOnly",false,1);
                 tree.Basic(tree.Root,2,0,0,0,0);
                 RejectFresh(()=>FreshWorkspace.Export(s,tree),"hidden root","根目录","隐藏");
@@ -167,13 +173,13 @@ internal static partial class Suite
                 var hidden=copy.Find("Private")!;
                 Require(hidden.Inode!.BsdFlags==0x8000 && hidden.Children.Single().Inode!.BsdFlags==0x8000 &&
                     copy.Find("Visible")!.Inode!.BsdFlags==0 && copy.Root.Inode!.BsdFlags==0 &&
-                    folderItem.Info.Attributes==0x2012 && child.Info.Attributes==0x2123 &&
+                    folderItem.Info.Attributes==0x2016 && child.Info.Attributes==0x2127 &&
                     hidden.Children.Single().Inode!.Permissions=="0444" && copy.Find("ReadOnly")!.Inode!.Mode==0x8124 &&
                     copy.Find("Visible")!.Inode!.Mode==0x81a4,"independent Hidden and ReadOnly flags");
                 Reject<InvalidDataException>(()=>FreshWorkspace.Describe(copy.Find("ReadOnly")!),
                     "transaction source refuses ReadOnly mode");
-                Require(WindowsFileHints.Read(copy,hidden)==0x2000 &&
-                    WindowsFileHints.Read(copy,hidden.Children.Single())==0x2100,"folder and child have separate hints");
+                Require(WindowsFileHints.Read(copy,hidden)==0x2004 &&
+                    WindowsFileHints.Read(copy,hidden.Children.Single())==0x2104,"folder and child have separate hints");
                 Reject<InvalidDataException>(()=>FreshWorkspace.Describe(hidden),"transaction source still strict");
                 Store(image,"hidden.apfs");
             }
@@ -187,7 +193,7 @@ internal static partial class Suite
                 Reject<InvalidDataException>(()=>FreshWorkspace.Export(changed,recovery),"cannot silently drop source flags");
                 var editor=new WorkspaceTree(c,log,()=>1L<<30,imageAttributes:true);
                 var file=editor.Find(@"\Private\document")!;
-                Require(editor.Find(@"\Private")!.Info.Attributes==0x2012 && file.Info.Attributes==0x2123 &&
+                Require(editor.Find(@"\Private")!.Info.Attributes==0x2016 && file.Info.Attributes==0x2127 &&
                     !file.CanEdit && editor.Find(@"\ReadOnly")!.Info.Attributes==0x21,
                     "reopen hidden folder and read-only files from standalone APFS");
                 editor.Basic(file,0x80,0,0,0,0);
@@ -200,7 +206,7 @@ internal static partial class Suite
                 byte[] content=new byte[3];
                 view.Read(entry,0,content);
                 Require(parent.Inode!.IsHidden && entry.Name=="renamed" && entry.Inode!.BsdFlags==0 &&
-                    entry.Attributes.Count==0 && WindowsFileHints.Read(view,parent)==0x2000 &&
+                    entry.Attributes.Count==0 && WindowsFileHints.Read(view,parent)==0x2004 &&
                     entry.Inode.Permissions=="0644" && view.Find("ReadOnly")!.Inode!.Mode==0x8124 &&
                     content.AsSpan().SequenceEqual(new byte[]{17,54,9}),"clear one child, retain parent and content");
                 next.VerifyWorkspace();

@@ -79,7 +79,7 @@ internal static partial class Suite
         Require(visible.SequenceEqual(readOnly),"only owner write permission changes on disk");
         var hinted=plain with{FileHints=0x2100};
         Reject<InvalidDataException>(()=>Build([hinted]),"no Windows hints in transaction catalog");
-        Reject<InvalidDataException>(()=>Inode(plain with{FileHints=4}),"no system flag in private data");
+        Reject<InvalidDataException>(()=>Inode(plain with{FileHints=8}),"reserved flags refused in private data");
         Reject<InvalidDataException>(()=>Inode(Item(16,2,"dir",folder:true) with{FileHints=0x100}),
             "no temporary directory");
         var record=FreshCatalog.Build([hinted],200,stamp,standalone:true).Records
@@ -96,6 +96,27 @@ internal static partial class Suite
             var altered=record.Value.ToArray();
             altered[index]^=1;
             Require(WindowsFileHints.Decode(altered.AsSpan(4),false)==0,"ignore unknown marker version or bits");
+        }
+        foreach(bool folder in new[]{false,true})
+        foreach(uint flags in new uint[]{0,4,0x100,0x104,0x2000,0x2004,0x2100,0x2104,0x2105,0x4004})
+        {
+            bool valid=flags!=0 && (flags&~(folder?0x2004u:0x2104u))==0;
+            var raw=new byte[12];
+            if(!valid)
+                Reject<InvalidDataException>(()=>WindowsFileHints.Write(raw,flags,folder),"unknown or misplaced hint");
+            else
+            {
+                WindowsFileHints.Write(raw,flags,folder);
+                Require(raw.AsSpan(0,8).SequenceEqual((flags&4)==0?"APFSWIN1"u8:"APFSWIN2"u8) &&
+                    U32(raw,8)==flags && WindowsFileHints.Decode(raw,folder)==flags,"canonical Windows attribute");
+            }
+            WriteUInt32LittleEndian(raw.AsSpan(8),flags);
+            foreach(string marker in new[]{"APFSWIN1","APFSWIN2","APFSWIN3"})
+            {
+                Encoding.ASCII.GetBytes(marker,raw);
+                bool accepted=valid && marker==((flags&4)==0?"APFSWIN1":"APFSWIN2");
+                Require(WindowsFileHints.Decode(raw,folder)==(accepted?flags:0),"version-specific Windows mask");
+            }
         }
         RoundTrip(ImageTreeKind.ExtentRef,empty.Extents);
 

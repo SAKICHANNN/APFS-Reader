@@ -88,7 +88,13 @@ def check_directory(root, kind):
     total = len(remaining)
     seen = {root.identifier}
     folders = [(root, "")]
-    hints = {"z" * 234 + "📷.jpg": 0x2100, "IMG_000006.jpg": 0x2000, "IMG_000007.jpg": 0x100}
+    hints = {
+        "z" * 234 + "📷.jpg": b"APFSWIN1\x00\x21\x00\x00",
+        "IMG_000006.jpg": b"APFSWIN1\x00\x20\x00\x00",
+        "IMG_000007.jpg": b"APFSWIN1\x00\x01\x00\x00",
+        "IMG_000008.jpg": b"APFSWIN2\x04\x00\x00\x00",
+        "IMG_000009.jpg": b"APFSWIN2\x04\x21\x00\x00",
+    }
     payload, lookups = 0, 0
     while folders:
         parent, prefix = folders.pop()
@@ -115,7 +121,7 @@ def check_directory(root, kind):
                     if path in hints:
                         hint = entry.get_extended_attribute_by_name("APFSReader.WindowsFileHints")
                         require(hint is not None and hint.size == 12 and
-                                hint.read(12) == b"APFSWIN1" + hints.pop(path).to_bytes(4, "little"),
+                                hint.read(12) == hints.pop(path),
                                 f"Wrong Windows file hints at {path}")
                 if content:
                     require(entry.read(len(content)) == content, f"Wrong file data at {path}")

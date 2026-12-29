@@ -158,6 +158,8 @@ internal static partial class Suite
                 string edge=@"\"+new string('x',118)+"🌍";
                 Denied(tree,STATUS_NAME_TOO_LONG,()=>tree.Create(edge+"x",false,0));
                 Denied(tree,STATUS_NOT_SUPPORTED,()=>tree.Create(@"\hidden",false,2));
+                Denied(tree,STATUS_NOT_SUPPORTED,()=>tree.Create(@"\system",true,4));
+                Denied(tree,STATUS_NOT_SUPPORTED,()=>tree.Create(@"\system.bin",false,6));
                 var file=tree.Create(edge,false,0);
                 Require(file.Key==WorkspaceTree.FirstNew,"refused edits do not consume keys");
                 Denied(tree,STATUS_NOT_SUPPORTED,()=>tree.Overwrite(file,0x4000,true));

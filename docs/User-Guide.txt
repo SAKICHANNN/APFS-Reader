@@ -265,7 +265,10 @@ Create a drive on your PC
    Keep the current app with large drives. Older builds may refuse a
    workspace with more than 1,536 items, even after the count goes down.
    They can also refuse long names, hidden items or read-only files.
-   To see hidden items in Explorer, turn on View > Show > Hidden items.
+   In Explorer, View > Show > Hidden items reveals ordinary hidden files.
+   Windows may still hide protected system files such as desktop.ini.
+   To check for one, open a saved image in the read-only browser. You
+   can see the original names there without changing Explorer settings.
    If a copied file is read-only, close it first. To edit it, right-click
    the file in Explorer, choose Properties, clear Read-only and select OK.
    This works for individual files on an editable local drive. It cannot

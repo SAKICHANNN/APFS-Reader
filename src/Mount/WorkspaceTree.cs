@@ -26,7 +26,7 @@ internal sealed partial class WorkspaceTree
     internal const ushort ReadOnlyFileMode=0x8124;
     internal const uint Directory=0x10,ReadOnly=1,Hidden=2,Archive=0x20,Offline=0x1000,Normal=0x80;
     internal const ulong FirstNew=1UL<<63;
-    const uint Editable=ReadOnly|Hidden|4|Archive|0x100|0x2000; // hidden, system, temporary, not indexed
+    const uint Editable=ReadOnly|Hidden|Archive|WindowsFileHints.Mask;
     const int MaxDepth=256,MaxPath=32760;
     const long Reserve=128L*1024*1024;
     static readonly StringComparer Names=StringComparer.OrdinalIgnoreCase;

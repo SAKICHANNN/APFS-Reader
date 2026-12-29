@@ -251,11 +251,14 @@ to folders, fixed transaction images or device recovery. The optional
 [second reader](../CONTRIBUTING.md#independent-apfs-readback) checks each
 file mode in the exported local drive.
 
-### Temporary files and indexing
+### Windows file and folder attributes
 
 A local drive accepts
-[Temporary and Not content indexed](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants)
-on regular files. A folder can carry the indexing hint. An app can write a
+[System and Not content indexed](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants)
+on files and non-root folders. For example, Explorer can mark a folder
+as System and its [desktop.ini](https://learn.microsoft.com/en-us/windows/win32/shell/how-to-customize-folders-with-desktop-ini)
+as both Hidden and System. The filesystem stores these independently.
+Only regular files can carry Temporary. An app can write a
 draft, flush it, clear Temporary and replace an existing document. Temporary
 alone never authorizes deletion. A separate
 [delete-on-close request](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
@@ -264,14 +267,22 @@ retains committed bytes if the deletion never committed.
 
 Standalone images preserve these hints in one application-specific
 [inline APFS extended attribute](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=82)
-named `APFSReader.WindowsFileHints`. Its 12-byte value starts with the eight
-ASCII bytes `APFSWIN1` followed by a little-endian unsigned 32-bit mask.
-The allowed bits are `0x100` for Temporary on files and `0x2000` for the
-indexing hint. A zero mask omits the attribute entirely. Unknown markers,
+named `APFSReader.WindowsFileHints`. Its 12-byte value is an eight-byte
+ASCII marker followed by a little-endian unsigned 32-bit mask.
+
+| Marker | Required bit | Optional bits |
+| --- | --- | --- |
+| `APFSWIN1` | At least one optional bit | `0x100` Temporary on files, `0x2000` Not content indexed |
+| `APFSWIN2` | `0x4` System | Same as version 1 |
+
+A zero mask omits the attribute entirely. Clearing System returns to the
+original encoding when other hints remain. A version 1 attribute cannot
+turn on System. A version 2 value without System is invalid. Unknown markers,
 other attributes and unexpected combinations cannot be silently dropped
 when saving a standalone image.
 
-Only image editing interprets this attribute. The hints do not change the
+Only image editing interprets this attribute. A read-only view still lists
+hidden system items. The hints do not change the
 journal's flush rules and do not guarantee that an indexing service will
 exclude the contents. Other APFS readers may ignore or remove these hints.
 Fixed transaction layouts retain their earlier attribute restrictions.
