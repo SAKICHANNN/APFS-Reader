@@ -17,7 +17,35 @@ public static partial class NativeVolumes
         if(!SizesMiB.Contains(mib))throw new ArgumentException($"可写新卷支持 {string.Join("、",SizesMiB)} MiB。");
         int pages=ChunkActiveImage.Supports((long)mib<<20)?
             ChunkLayout.For(mib).VolumeWidth-16:VolumeTransaction.PayloadPages(mib);
-        return (long)pages*4096;
+        return (long)pages*BlankVolumeAdmission.Page;
+    }
+
+    /// <summary>Largest file in a new empty drive, including room for its name.</summary>
+    public static long MaxFileBytes(int mib)=>CapacityBytes(mib)-BlankVolumeAdmission.Page;
+
+    public const int MaxEntries=BlankVolumeAdmission.MaxItems;
+
+    /// <summary>
+    /// Smallest new flat image with room for these logical file lengths
+    /// and additional folders, or null when no offered size is large enough.
+    /// This checks the file budget only. Names, metadata and local disk
+    /// space are still validated separately.
+    /// </summary>
+    public static int? MinimumImageMiB(ReadOnlySpan<long> lengths,int folders=0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(folders);
+        if(folders>MaxEntries || lengths.Length>MaxEntries-folders)return null;
+        long pages=folders+lengths.Length;
+        // At most 1,536 lengths, even if each input is long.MaxValue.
+        // Sum page counts before comparing them to avoid byte overflow.
+        foreach(long length in lengths)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            pages+=BlankVolumeAdmission.Pages(length);
+        }
+        foreach(int size in SizesMiB)
+            if(CapacityBytes(size)/BlankVolumeAdmission.Page>=pages)return size;
+        return null;
     }
 
     // Space needed at creation. Journaling later edits can consume more.

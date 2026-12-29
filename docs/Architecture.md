@@ -48,6 +48,15 @@ file. See [size selection](../src/Reader/NativeVolumes.cs) and
 [workspace operations](../src/Mount/WorkspaceData.cs). Larger experimental
 layouts in tests do not establish Windows or macOS compatibility.
 
+For a new flat image, `NativeVolumes.MinimumImageMiB` compares the offered
+sizes with the same 4 KiB accounting used for edits. Each file is rounded
+up separately. Each name, including an empty file or folder, costs one
+additional page. At most 1,536 entries are allowed. The 16 GiB layout has
+690,249 pages in this budget. One file can therefore hold 2,827,255,808
+bytes. Creating it requires at least 20,404,035,584 free bytes on the host.
+A size estimate cannot reserve space or validate names and file attributes.
+The host preflight and the per-operation admission checks still apply.
+
 ### What a successful edit commits
 
 A local write appends file data and a complete manifest or a delta against

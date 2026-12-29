@@ -217,6 +217,7 @@ def main():
         test("workspace-history")
         test("workspace-read-windows")
         test("recovery-scan")
+        test("new-drive-space")
         versions=test("workspace-versions").read_text("utf-8-sig").splitlines()
         inputs=[line.split()[1:] for line in versions if line.startswith("VERSION-INPUTS  ")]
         if len(inputs)!=1 or len(inputs[0])!=5 or not re.fullmatch("version-[a-f0-9]{32}",inputs[0][0]) or not all(

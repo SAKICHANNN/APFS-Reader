@@ -17,7 +17,7 @@ internal interface IWorkspaceAdmission
 
 internal sealed class BlankVolumeAdmission:IWorkspaceAdmission
 {
-    const int Page=4096,MaxItems=1536;
+    internal const int Page=4096,MaxItems=1536;
     static readonly ulong Epoch=(ulong)DateTime.UnixEpoch.ToFileTimeUtc();
     public long CapacityBytes {get;}
 
