@@ -39,6 +39,16 @@ public static partial class VolumeText
         UiLanguage.English ?
             $"Active reads {value0:N0}  ·  About {value1:N0} open for reading  ·  {value2}" :
             $"处理中 {value0:N0} 次  ·  约 {value1:N0} 个可读句柄  ·  {value2}";
+    internal static string TemporaryFolder => UiLanguage.English ? "temporary folder" : "临时文件夹";
+    internal static string ReadOnlyFolder => UiLanguage.English ? "Read-only folder" : "只读文件夹";
+    internal static string FolderStatus => UiLanguage.English ? "Folder activity" : "文件夹活动";
+    internal static string FolderDisconnectHint => UiLanguage.English ?
+        "The temporary folder will disappear. Copies you saved elsewhere will stay there." :
+        "断开后，临时文件夹会消失。已经复制到其他位置的文件会保留。";
+    internal static string FolderDone => UiLanguage.English ? "Folder disconnected" : "临时文件夹已断开";
+    internal static string FolderResult(bool readable) => UiLanguage.English ?
+        (readable ? "Folder disconnected. You can still browse here." : "Folder disconnected. Reading has stopped.") :
+        (readable ? "临时文件夹已断开。仍可在此窗口浏览文件。" : "临时文件夹已断开。来源已停止读取。");
     internal static string ReadOnlyDrive => UiLanguage.English ? "Read-only drive" : "只读盘";
     internal static string ReadTotal => UiLanguage.English ? "Total read" : "累计读取量";
     internal static string ActivityLabel => UiLanguage.English ? "Activity" : "活动";
@@ -146,8 +156,8 @@ public static partial class VolumeText
             $"{value0}:   卸载前  {value1}\n        卸载后  {value2}";
     internal static string FinalCounts =>
         UiLanguage.English ?
-            "These are the final available counts. Disconnecting a drive letter does not eject the device." :
-            "以上为最后可获得的计数。卸载盘符不会自动弹出设备。";
+            "These are the final available counts. Disconnecting does not eject the device." :
+            "以上为最后可获得的计数。断开挂载不会自动弹出设备。";
     internal static string Done => UiLanguage.English ? "Read-only drive disconnected" : "只读盘符已卸载";
     internal static string DoneBrowse =>
         UiLanguage.English ?

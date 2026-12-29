@@ -72,17 +72,18 @@ public partial class MainWindow
             var updates=new List<Action>();
             void Add(DriveMount drive,string label,string version)
             {
-                var top=MountReading(label+VolumeText.ReadOnlyDrive,15,true);
+                string id=drive.DriveLetter?.ToString()??"Folder";
+                var top=MountReading(label,15,true);
                 var totals=MountReading(label+VolumeText.ReadTotal,14);
                 var details=MountReading(label+VolumeText.ActivityLabel,13);
                 var denied=MountReading(label+VolumeText.LastDenial,13);
                 var fault=MountReading(label+VolumeText.LastError,13);
-                AutomationProperties.SetAutomationId(denied,"MountDenied"+drive.Letter);
+                AutomationProperties.SetAutomationId(denied,"MountDenied"+id);
                 denied.Foreground=Brush("#924509");
-                AutomationProperties.SetAutomationId(totals,"MountTotal"+drive.Letter);
-                AutomationProperties.SetAutomationId(details,"MountActivity"+drive.Letter);
+                AutomationProperties.SetAutomationId(totals,"MountTotal"+id);
+                AutomationProperties.SetAutomationId(details,"MountActivity"+id);
                 fault.Foreground=Brush("#924509");
-                top.Text=drive.Root+"    "+label+"  ·  "+version;
+                top.Text=(drive.UsesFolder?"":drive.Root+"    ")+label+"  ·  "+version;
                 controls.Add(new Border{Padding=new Thickness(14,9,14,9),CornerRadius=new CornerRadius(9),
                     Margin=new Thickness(0,0,4,9),Background=Brush("#F0F5FC"),
                     Child=new StackPanel{Children={top,totals,details,denied,fault}}});
@@ -105,7 +106,7 @@ public partial class MainWindow
                     fault.Visibility=VisibleIf(fault.Text.Length!=0);
                 });
             }
-            Add(group.Current,group.Reference==null?VolumeText.ReadOnlyDrive:VolumeText.Current,
+            Add(group.Current,group.UsesFolder?VolumeText.ReadOnlyFolder:group.Reference==null?VolumeText.ReadOnlyDrive:VolumeText.Current,
                 group.Comparison?.Current.Label??VolumeText.VolumeVersion(s.Catalog!.Volume.Xid));
             if(group.Reference is {} other)Add(other,VolumeText.Reference,group.Comparison!.Reference.Label);
             if(s.Catalog!.Stats.PathsToReview>0)controls.Add(Body((group.Reference==null?"":VolumeText.CurrentPrefix)+
@@ -120,7 +121,7 @@ public partial class MainWindow
             controls.Add(Body(VolumeText.FinishInExplorer));
             void Update(){foreach(var action in updates)action();}
             Update();
-            var dialog=Ask(VolumeText.MountStatus,"\uE9D9",controls,[("stop",VolumeText.DisconnectMore),("close",VolumeText.ReturnFolder)]);
+            var dialog=Ask(group.UsesFolder?VolumeText.FolderStatus:VolumeText.MountStatus,"\uE9D9",controls,[("stop",VolumeText.DisconnectMore),("close",VolumeText.ReturnFolder)]);
             pairQuestion=dialog;
             var timer=new DispatcherTimer(DispatcherPriority.Background,Dispatcher){Interval=TimeSpan.FromSeconds(1)};
             timer.Tick+=(_,_)=>{if(!dialog.IsCompleted && group.Ready && Reader?.Mount==group)Update();};

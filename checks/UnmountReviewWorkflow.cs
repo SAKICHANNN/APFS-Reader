@@ -41,6 +41,36 @@ internal static partial class Program
         Action("卸载");
         Need((await job.WaitAsync(limit))?.Action=="unmount" && samples==2,"resample ordinary confirmation");
 
+        int beforeFolders=samples;
+        var folder=idle with {Letter=null,Owner=new Apfs.Mount.MountCounters(),Denied=2};
+        now=new(folder);
+        job=w.ReviewUnmount(Sample,false,advice);
+        await Dialog("卸载 临时文件夹");
+        Need(Line("StopCountsFolder").Text.Contains("只读文件夹") && ExplainsCounts() &&
+            Rendered<TextBlock>(w.ModalContent).Any(t=>t.Text.Contains("临时文件夹会消失")),"folder prompt");
+        now=new(folder with {Owner=new Apfs.Mount.MountCounters()});
+        Action("卸载");
+        Need(await job.WaitAsync(limit)==null,"a replacement folder never inherits consent");
+        now=new(folder);
+        job=w.ReviewUnmount(Sample,false,advice);
+        await Dialog("卸载 临时文件夹");
+        now=new(folder with {Reads=8,Activity=new(1,1,TimeSpan.Zero)});
+        Action("卸载");
+        await Dialog(changed);
+        Need(Line("ActiveAtStopFolder").Text.Contains("处理中 1 次"),"folder reads require a second decision");
+        Action("返回");
+        Need(await job.WaitAsync(limit)==null,"keep the temporary folder open");
+        var priorFolder=new Snapshot(folder);
+        await w.ShowUnmountResult(priorFolder,priorFolder,priorFolder,true);
+        Need(w.ToastText.Text.Contains("临时文件夹已断开") && !w.ToastText.Text.Contains("盘符"),"folder summary");
+        var late=w.ShowUnmountResult(priorFolder,priorFolder,new(folder with {Errors=1}),false);
+        await Dialog("临时文件夹已断开");
+        Need(Line("StopResultFolder").Text.Contains("异常 1 次"),"folder errors after approval");
+        Action("知道了");
+        await late.WaitAsync(limit);
+
+        int afterFolders=samples;
+        Need(afterFolders-beforeFolders==4,"each folder decision sampled twice");
         now=pair;
         job=w.ReviewUnmount(Sample,false,advice);
         await Dialog("卸载 Q: 和 R:");
@@ -50,7 +80,7 @@ internal static partial class Program
             Line("ActiveAtStopR").Text.Contains("处理中 1 次") && ExplainsCounts(),"per-letter incidents and activity");
         await Smallest("unmount-review-pair",w.ModalButtons,w.DialogViewport,w.Dismiss);
         Action("返回");
-        Need(await job.WaitAsync(limit)==null && samples==3,"return never accepts");
+        Need(await job.WaitAsync(limit)==null && samples==afterFolders+1,"return never accepts");
 
         // Decay or a falling count of open handles cannot cause a warning loop.
         job=w.ReviewUnmount(Sample,false,advice);

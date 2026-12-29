@@ -351,7 +351,7 @@ public partial class MainWindow
         options.ArgumentList.Add(path);
         Process.Start(options)?.Dispose();
     }
-    static string StopAdvice(MountedVolumes group)=>group.Reference==null?
+    static string StopAdvice(MountedVolumes group)=>group.UsesFolder?VolumeText.FinishInExplorer:group.Reference==null?
         VolumeText.FinishCopy:
         VolumeText.FinishBoth;
     async Task<bool> ConfirmUnmount()=>Reader?.Mount is not {} group ||
