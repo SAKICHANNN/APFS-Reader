@@ -110,8 +110,20 @@ When you disconnect an image workspace, leave the drive manager open.
 If it receives a complete record, it checks the same workspace against
 that record the next time you connect. Look for the message above the
 workspace selector. A mismatch stops the connection before editing.
-Keep both copies and check which one you want. The in-memory record
-lasts only while that drive manager is open.
+Keep both copies and check which one you want.
+
+To check the version after restarting the app, choose Save check
+(保存核对记录) after disconnecting. Put the .apfscheck file in a separate
+trusted folder. When you return, select the image and choose Edit locally,
+Open workspace, then Use saved check (使用核对记录). Select your latest
+record. The app reads the record immediately and compares the workspace
+when you verify or reconnect. A different file or an older complete
+version can look valid on its own.
+
+The check contains no paths or documents. It cannot restore missing files.
+Someone with both files could replace them together. Use only the record
+you kept separately. If you choose an unreadable record, select the
+workspace again. The app never searches for a check beside the image.
 
 Keep the original source, the .apfswork file and all associated receipts.
 The workspace stores changes. It needs the same source to reconstruct the

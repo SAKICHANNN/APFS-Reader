@@ -193,6 +193,7 @@ internal static partial class Program
         finally{center.Close();}
         Originals();
         await SparseImageDialogs(work,image,copy,Hash(Read(copy)));
+        await WorkspaceCheckDialogs(work,image,source,one,workSha,step);
         Originals();
         Console.WriteLine("PASS earlier versions, review, selection, cancellation and separate verified save");
     }

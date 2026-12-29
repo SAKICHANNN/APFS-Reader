@@ -36,6 +36,7 @@ public partial class DriveCenter
         HomeSaved.Visibility=Visibility.Collapsed;
         HomeSavedTitle.Text=HomeSavedHint.Text="";
         HistoryPanel.Header=DriveText.ReceiptCount(HistoryRows.Items.Count);
+        if(SelectedImageCheck is {} check){ShowImageCheck(check);return;}
         if(!Everyday)return;
         if(SelectedDeviceReceipt is {} pair){ShowSavedDevice(pair);return;}
         if(SelectedReceipt is not {} receipt || HistoryRows.SelectedItem is not Publication item)return;
@@ -65,6 +66,7 @@ public partial class DriveCenter
 
     async void ExportReceiptClick(object sender,RoutedEventArgs e)
     {
+        if(sender==HomeExport && SelectedImageCheck is {} check){await ChooseCheckDestination(check);return;}
         if(sender==HomeExport && Everyday && SelectedDeviceReceipt!=null){ExportDeviceClick(sender,e);return;}
         if(running!=null || closing || SelectedReceipt is not {} receipt)return;
         try

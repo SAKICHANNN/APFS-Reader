@@ -9,7 +9,7 @@ public partial class DriveCenter
     readonly Dictionary<Guid,(DriveStatus Start,ImageInputs Inputs)> localSessions=[];
     readonly Dictionary<string,ImageInputs> closedLogs=new(StringComparer.OrdinalIgnoreCase);
 
-    sealed record ImageLog(string Image,string File,Guid Volume,long Generation,string Digest)
+    sealed record ImageLog(string Image,string File,Guid Volume,long Generation,string Digest,ImageWorkspaceReceipt? Check)
     {
         public string Label {get;}=DriveText.JournalReceipt(DateTimeOffset.Now,DriveCenter.Label(File),Generation);
         public override string ToString()=>Label;
@@ -19,12 +19,14 @@ public partial class DriveCenter
     {
         if(!NativeImages.HasImageWorkspaceReceipt(status))
             throw new IOException(DriveText.JournalHashMissing);
+        ImageWorkspaceReceipt? check=status is {NativeTargetName:null,Errors:0,NeedsAttention:false}?
+            ImageWorkspaceReceipt.Capture(status):null;
         DisplayReceipt(new ImageLog(status.SourceName,status.WorkspaceName!,status.VolumeId,
-            status.WorkspaceGeneration,status.WorkspaceSha256!));
+            status.WorkspaceGeneration,status.WorkspaceSha256!,check));
         closing=false;
     }
 
-    ImageInputs? CurrentImage()
+    internal ImageInputs? CurrentImage()
     {
         if(Sources.SelectedItem is not DriveChoice {Review:false,Request:var request} ||
             request.Demo || request.Device!=null || request.Images.Length!=1 || request.Snapshot!=null ||
@@ -41,8 +43,8 @@ public partial class DriveCenter
     // A verified journal includes the source identity. A rename of the
     // selected image must not disable checking the same workspace file.
     string? ExpectedEdits=>LocalChanges.IsChecked==true && !createLog && logPath!=null &&
-        Sources.SelectedItem is DriveChoice{Request.Images.Length:1} &&
-        closedLogs.TryGetValue(logPath,out var saved)?saved.Expected:null;
+        Sources.SelectedItem is DriveChoice{Request.Images.Length:1}?
+            closedLogs.TryGetValue(logPath,out var saved)?saved.Expected:importedCheck?.WorkspaceSha256:null;
 
     internal sealed record ConnectionPlan(DriveRequest Request,string? Expected)
     {
@@ -65,7 +67,7 @@ public partial class DriveCenter
     void RefreshImageAction()
     {
         var pair=CurrentImage();
-        LocalHint.Text=ExpectedEdits==null?DriveText.FullRead:DriveText.CheckBeforeOpen;
+        RefreshCheckSelection();
         EarlierLog.Visibility=SaveImage.Visibility=pair==null?Visibility.Collapsed:Visibility.Visible;
         SaveImage.ToolTip=pair?.Expected==null?
             DriveText.ExportHintDisconnected:
@@ -92,6 +94,7 @@ public partial class DriveCenter
             status.WorkspaceGeneration<owned.Start.WorkspaceGeneration ||
             status.WorkspaceBytes<owned.Start.WorkspaceBytes)return false;
         localSessions.Remove(status.SessionId);
+        if(string.Equals(logPath,owned.Inputs.Workspace,StringComparison.OrdinalIgnoreCase))ResetImageCheck();
         closedLogs[owned.Inputs.Workspace]=owned.Inputs with{Expected=digest};
         RefreshImageAction();
         return true;
@@ -151,7 +154,9 @@ public partial class DriveCenter
         {
             RememberImageLog(pair.Status);
             localSessions.Remove(pair.Status.SessionId);
+            if(string.Equals(logPath,pair.Workspace,StringComparison.OrdinalIgnoreCase))ResetImageCheck();
             closedLogs[pair.Workspace]=new(pair.Image,pair.Workspace,pair.Status.WorkspaceSha256);
+            RefreshImageAction();
             if(choose && dialog.Result is {} result)ChooseResult(result);
             else if(dialog.Result==null)
             {

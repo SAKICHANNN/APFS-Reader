@@ -45,8 +45,8 @@ public static partial class DriveText
             "正在核对原镜像和工作区…";
     internal static string ReceiptMismatch =>
         UiLanguage.English ?
-            "The workspace differs from the receipt saved in this window. It may be an older version. Keep the files and check the source." :
-            "工作区与本窗口保存的卸载摘要不符，可能换用了旧日志。请保留文件并核对来源。";
+            "This workspace differs from the saved version. Keep both copies and check the original." :
+            "工作区与核对记录不符，可能选中了旧版本。请保留两份文件并核对来源。";
     internal static string WorkspaceVerified(object? value0,object? value1) =>
         UiLanguage.English ?
             $"Verified {value0} ({value1}). The original workspace is still selected." :
@@ -65,8 +65,8 @@ public static partial class DriveText
             "本次测量不能排除旧副本。";
     internal static string MatchesReceipt =>
         UiLanguage.English ?
-            "Matches the receipt saved in this window." :
-            "与本窗口的卸载摘要相符。";
+            "Matches the saved workspace check." :
+            "与工作区核对记录相符。";
     internal static string CommitChecked(object? value0,object? value1,object? value2) =>
         UiLanguage.English ?
             $"Verified commit {value0:N0} and {value1:N0} data blocks. {value2}" :

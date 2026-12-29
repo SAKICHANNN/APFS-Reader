@@ -187,6 +187,7 @@ public partial class DriveCenter:Window
     void ResetLog()
     {
         ClearRecovery();
+        ResetImageCheck();
         logPath=null;createLog=false;
         LocalHint.Text=DriveText.FullRead;
         LogName.Text=DriveText.SelectWorkspace;
@@ -232,6 +233,7 @@ public partial class DriveCenter:Window
         if(!Path.IsPathFullyQualified(path) || !path.EndsWith(".apfswork",StringComparison.OrdinalIgnoreCase))
             throw new IOException(DriveText.ChooseLocal);
         ClearRecovery();
+        if(create || createLog || !string.Equals(logPath,path,StringComparison.OrdinalIgnoreCase))ResetImageCheck();
         logPath=path;createLog=create;
         LogName.Text=(create?DriveText.NewPrefix:DriveText.OpenPrefix)+Label(Path.GetFileName(path));
         LogName.ToolTip=Label(path);
@@ -278,10 +280,11 @@ public partial class DriveCenter:Window
         });
         try
         {
-            var pair=destination==null?CurrentImage():null;
+            string? expected=destination==null?ExpectedEdits:null;
+            bool measure=destination==null && (expected!=null || CurrentImage()!=null);
             var result=await Task.Run(()=>selected.Request.MaintainWorkspace(file,destination,cancel,progress,
-                measureDigest:pair!=null),cancel);
-            if(pair?.Expected is {} trusted &&
+                measureDigest:measure),cancel);
+            if(expected is {} trusted &&
                 !trusted.Equals(result.WorkspaceSha256,StringComparison.OrdinalIgnoreCase))
                 throw new IOException(DriveText.ReceiptMismatch);
             string note=destination!=null && result.TargetBytes is long size?
@@ -289,7 +292,7 @@ public partial class DriveCenter:Window
                 result.Generation==0?DriveText.NoSavedChanges:
                 DriveText.CompactedSize(Display.Size(result.SourceBytes),Display.Size(result.PackedBytes));
             if(result.WorkspaceSha256!=null)
-                note+=pair?.Expected==null?DriveText.OlderCopy:DriveText.MatchesReceipt;
+                note+=expected==null?DriveText.OlderCopy:DriveText.MatchesReceipt;
             Say(DriveText.CommitChecked(result.Generation,result.Blocks,note)+
                 (result.WorkspaceSha256==null?"":DriveText.WorkspaceHash(result.WorkspaceSha256)));
             OfferDigest(result.WorkspaceSha256);

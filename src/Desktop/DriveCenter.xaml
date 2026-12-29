@@ -159,6 +159,9 @@
                 </DockPanel>
                 <StackPanel x:Name="LogActions" Visibility="Collapsed" Margin="0,7,0,0">
                   <WrapPanel>
+                    <Button x:Name="PickImageCheck" Visibility="Collapsed" AutomationProperties.AutomationId="PickImageCheck"
+                            Style="{DynamicResource DriveButton}" Click="PickImageCheckClick" Tag="&#xE8E5;"
+                            Margin="0,0,7,4" Padding="10,5" MinHeight="32" ToolTip="{x:Static word:DriveText.CheckTip}"/>
                     <Button x:Name="CheckLog" Content="{x:Static word:DriveText.VerifyEdits}" Tag="&#xE73E;" Click="MaintenanceClick"
                             Margin="0,0,7,4" Padding="10,5" MinHeight="32" ToolTip="{x:Static word:DriveText.VerifyEditsHint}"/>
                     <Button x:Name="CompactLog" Content="{x:Static word:DriveText.Compact}" Tag="&#xE792;" Click="MaintenanceClick"
