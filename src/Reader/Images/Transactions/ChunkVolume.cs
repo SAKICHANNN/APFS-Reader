@@ -17,6 +17,7 @@ internal sealed partial class ChunkVolume:IDisposable
     readonly ChunkFrame[] frames;
     readonly ChunkCatalog[] states;
     readonly Delta? delta;
+    readonly Dictionary<long,byte[]> fingerprints=[];
     internal ChunkPageView View {get;}
     internal ChunkVerification Verification {get;}
     // Tokens bind one generation only, without retaining a parent chain.
@@ -29,7 +30,7 @@ internal sealed partial class ChunkVolume:IDisposable
     internal ChunkLayout Layout=>identity.Layout;
 
     ChunkVolume(Identity identity,ChunkFrame[] frames,ChunkCatalog[] states,Delta? delta,
-        ChunkPageView view,ChunkReadMode mode,CancellationToken cancel)
+        ChunkPageView view,ChunkReadMode mode,CancellationToken cancel,ChunkVolume? prior=null)
     {
         this.identity=identity;
         this.frames=frames;
@@ -38,7 +39,17 @@ internal sealed partial class ChunkVolume:IDisposable
         View=view;
         try
         {
-            Verification=Verify(view,mode,cancel);
+            // A changed provider must not be accepted as both the expected
+            // bytes and the actual ones, even after a later edit removes it.
+            Verification=Inspect(view,mode,cancel,(xid,hashes)=>
+            {
+                if(prior!=null && xid<Xid)
+                {
+                    prior.CheckPayload(xid,hashes);
+                    hashes=prior.fingerprints[xid];
+                }
+                fingerprints.Add(xid,hashes);
+            });
             cancel.ThrowIfCancellationRequested();
         }
         catch{view.Dispose();throw;}
@@ -54,8 +65,18 @@ internal sealed partial class ChunkVolume:IDisposable
         return new(id,frames,[],null,ChunkPageView.Blank(g,container,volume,label,created),ChunkReadMode.Full,cancel);
     }
 
+    void CheckPayload(long xid,byte[] hashes)
+    {
+        Need(fingerprints.TryGetValue(xid,out var expected) && hashes.AsSpan().SequenceEqual(expected),
+            "changed checkpoint payload");
+    }
+
     internal ChunkVerification Verify(ISource source,ChunkReadMode mode=ChunkReadMode.Full,
-        CancellationToken cancel=default)
+        CancellationToken cancel=default)=>
+        Inspect(source,mode,cancel,Verification.Mode==ChunkReadMode.Full?CheckPayload:null);
+
+    ChunkVerification Inspect(ISource source,ChunkReadMode mode,CancellationToken cancel,
+        Action<long,byte[]>? record)
     {
         cancel.ThrowIfCancellationRequested();
         byte[] Read(int block)
@@ -69,7 +90,7 @@ internal sealed partial class ChunkVolume:IDisposable
         ChunkRing.Verify(Layout,Read,frames);
         ChunkSpace.Verify(Layout,Read,frames);
         return ChunkVerify.Verify(Layout,source,identity.Container,identity.Volume,identity.Label,
-            identity.Created,states,mode,cancel);
+            identity.Created,states,mode,cancel,record);
     }
 
     // A sampled transaction is usable only for logical boundary tests. It
@@ -96,7 +117,7 @@ internal sealed partial class ChunkVolume:IDisposable
         foreach(var group in new[]{ring.Retired,space,ring.Map,ring.Checkpoint,ring.Clean})
             foreach(var pair in group)pages.Add(pair.Key,pair.Value);
         cancel.ThrowIfCancellationRequested();
-        return new(identity,history,catalogs,new(VersionToken,ring,objects,space),View.Overlay(pages,state.Extents),mode,cancel);
+        return new(identity,history,catalogs,new(VersionToken,ring,objects,space),View.Overlay(pages,state.Extents),mode,cancel,this);
     }
 
     // Only use this compiler with canonical blank templates or a previous
@@ -178,7 +199,8 @@ internal sealed partial class ChunkVolume:IDisposable
     {
         if(delta==null || Verification.Mode!=ChunkReadMode.Full)
             throw new InvalidOperationException("No fully checked delta.");
-        return sink.Apply(Layout,frames,delta.Ring,states[^1].Extents,delta.Objects,delta.Space,View,cancel);
+        return sink.Apply(Layout,frames,delta.Ring,states[^1].Extents,delta.Objects,delta.Space,View,
+            fingerprints[Xid],cancel);
     }
 
     static void UpdateVolume(byte[] p,ChunkCatalog state,int map,int refs,int used)

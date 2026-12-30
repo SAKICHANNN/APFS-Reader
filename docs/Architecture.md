@@ -447,6 +447,23 @@ This isolates layout and offset handling. Storage allocation, Windows
 application behavior and restart after interrupted writes need separate
 tests.
 
+### Keeping file contents stable during a native write
+
+A multi-chunk transaction can read its proposed file and its expected
+contents through two views of the same provider. A second comparison alone
+can miss a change shared by both views. During the first full comparison
+the writer records a SHA-256 digest per 512 KiB window. Each file starts a
+new sequence. The last window stops at EOF and the writer separately checks
+that the remaining bytes in the page are zero.
+
+Before each payload write, the writer checks the proposed bytes against
+that earlier digest. It also compares the retained checkpoints against their
+original digests on each full verification. A disagreement stops publication
+even if a later revision removed the affected file. A sampled comparison
+cannot authorize a write. These in-memory checks still require a stable
+source and the final whole-image receipt. They cannot detect a change made
+before the first comparison.
+
 ### Sparse images on NTFS
 
 A new, empty starter file can leave its unused tail unallocated. The

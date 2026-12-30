@@ -12,14 +12,15 @@ internal delegate int ChunkRead(PublicationStage stage,long offset,Span<byte> de
 // No path, handle, retry or entry point for an arbitrary write.
 internal sealed class ChunkSink(long length,ChunkWrite write,Action<PublicationStage> flush,ChunkRead read)
 {
-    const int B=ChunkLayout.BlockSize,Window=512*1024;
+    const int B=ChunkLayout.BlockSize,Window=ChunkPayload.Window;
     int state;
     readonly record struct Range(long Offset,long Size,ChunkPageExtent? Body=null);
     sealed record Batch(PublicationStage Stage,Range[] Ranges);
 
     internal long Apply(ChunkLayout g,IReadOnlyList<ChunkFrame> frames,ChunkRingPages ring,
         IReadOnlyList<ChunkPageExtent> extents,IReadOnlyDictionary<int,byte[]> objects,
-        IReadOnlyDictionary<int,byte[]> space,ChunkPageView final,CancellationToken cancel=default)
+        IReadOnlyDictionary<int,byte[]> space,ChunkPageView final,ReadOnlySpan<byte> fingerprints,
+        CancellationToken cancel=default)
     {
         if(Interlocked.CompareExchange(ref state,1,0)!=0)
         {
@@ -39,6 +40,8 @@ internal sealed class ChunkSink(long length,ChunkWrite write,Action<PublicationS
             ArgumentNullException.ThrowIfNull(final);
             Need(length==g.Length && length==final.Length,"target size");
             var batches=Plan(g,frames,ring,extents,objects,space,final,cancel);
+            Need(fingerprints.Length==batches.Single(b=>b.Stage==PublicationStage.Payload).Ranges
+                .Sum(r=>ChunkPayload.Size(r.Body!.Length)),"payload fingerprint count");
             var buffer=new byte[2*Window];
             try
             {
@@ -46,12 +49,12 @@ internal sealed class ChunkSink(long length,ChunkWrite write,Action<PublicationS
                 using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 foreach(var batch in batches)
                 {
-                    Transfer(batch,final,buffer,hash,false,cancel);
+                    Transfer(batch,final,buffer,hash,false,fingerprints,cancel);
                     var sent=hash.GetHashAndReset();
                     Ready(cancel);
                     flush(batch.Stage); // Even empty Retired and Payload batches are barriers.
                     Ready(cancel);
-                    Transfer(batch,final,buffer,hash,true,cancel);
+                    Transfer(batch,final,buffer,hash,true,fingerprints,cancel);
                     Need(sent.AsSpan().SequenceEqual(hash.GetHashAndReset()),"stage changed across flush");
                     bytes+=batch.Ranges.Sum(r=>r.Size);
                 }
@@ -169,8 +172,10 @@ internal sealed class ChunkSink(long length,ChunkWrite write,Action<PublicationS
         Need(index==bodies.Length,"unexpected staged file");
     }
 
-    void Transfer(Batch batch,ChunkPageView final,byte[] buffer,IncrementalHash hash,bool verify,CancellationToken cancel)
+    void Transfer(Batch batch,ChunkPageView final,byte[] buffer,IncrementalHash hash,bool verify,
+        ReadOnlySpan<byte> fingerprints,CancellationToken cancel)
     {
+        int index=0;
         foreach(var run in batch.Ranges)
         for(long at=0;at<run.Size;)
         {
@@ -194,6 +199,7 @@ internal sealed class ChunkSink(long length,ChunkWrite write,Action<PublicationS
                 {
                     var body=run.Body!;
                     int count=(int)Math.Min(size,body.Length-at);
+                    ChunkPayload.Check(fingerprints,index++,expected[..count]);
                     if(body.Read(at,other[..count])!=count)
                         throw new EndOfStreamException($"Short staged payload at {offset}.");
                     other[count..].Clear();

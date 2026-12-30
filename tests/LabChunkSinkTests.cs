@@ -1,4 +1,5 @@
 using Apfs.Mount;
+using System.Security.Cryptography;
 using Apfs.Reader.Images;
 using Apfs.Reader.Transactions;
 using static Apfs.Reader.Transactions.PublicationStage;
@@ -94,6 +95,7 @@ internal static partial class Suite
         Dictionary<int,byte[]> objects=[];
         SortedDictionary<int,byte[]> space=[];
         ChunkPageExtent[] bodies=[];
+        byte[] expected=[];
         ChunkFrame[] frames=[];
         public void Dispose()=>image.Dispose();
         static ulong Get(byte[] page,int at)=>ReadUInt64LittleEndian(page.AsSpan(at));
@@ -114,6 +116,19 @@ internal static partial class Suite
             var items=size==0?Array.Empty<FreshItem>():[NewItem(16,2,"body",size),NewItem(17,2,"tail",13)];
             var c=FreshCatalog.Build(items,(ulong)start,FreshTime);
             bodies=items.Select(i=>new ChunkPageExtent((int)c.DataStarts[i.Id],i.Length,Pattern)).ToArray();
+            // Compute independently from the known pattern. The >4 GiB case
+            // cancels on the very first write. Leave later digests invalid.
+            expected=new byte[items.Sum(i=>checked((int)((i.Length+524287)/524288)*32))];
+            int cursor=0;
+            var buffer=new byte[524288];
+            foreach(var item in items)
+            for(long at=0;at<item.Length;at+=buffer.Length)
+            {
+                var bytes=buffer.AsSpan(0,(int)Math.Min(item.Length-at,buffer.Length));
+                Pattern(at,bytes);
+                cursor+=SHA256.HashData(bytes,expected.AsSpan(cursor,32));
+                if(size>uint.MaxValue)break;
+            }
             int root=start+(int)c.DataBlocks;
             objects=[];
             void Tree(int at,ImageTreeKind kind,ImageTreeRecord[] rows)
@@ -160,7 +175,7 @@ internal static partial class Suite
         }
 
         long Apply(ChunkSink sink,CancellationToken cancel=default)
-            =>sink.Apply(g,frames,ring,bodies,objects,space,image,cancel);
+            =>sink.Apply(g,frames,ring,bodies,objects,space,image,expected,cancel);
 
         internal void Run()
         {
@@ -244,6 +259,13 @@ internal static partial class Suite
             Reject<InvalidOperationException>(()=>Apply(once),"outer publication poisoned");
             Require(reentrant.Barriers.SequenceEqual([Retired]),"no continuation after reentry");
 
+            var validProof=expected;
+            expected=validProof[..^1];
+            Stop<InvalidDataException>(new(g.Length),Blank);
+            expected=validProof.ToArray();
+            expected[^1]^=1;
+            Stop<InvalidDataException>(new(g.Length),Retired);
+            expected=validProof;
             var reader=bodies[0];
             var old=image;
             byte[] bad=old.Page(reader.Block);

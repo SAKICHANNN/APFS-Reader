@@ -23,7 +23,7 @@ internal static class ChunkVerify
     // No readback from these providers establishes their original identity.
     internal static ChunkVerification Verify(ChunkLayout g,ISource source,Guid container,Guid volume,
         string label,ulong created,IReadOnlyList<ChunkCatalog> catalogs,ChunkReadMode mode,
-        CancellationToken cancel=default)
+        CancellationToken cancel=default,Action<long,byte[]>? record=null)
     {
         ArgumentNullException.ThrowIfNull(g);
         ArgumentNullException.ThrowIfNull(source);
@@ -81,6 +81,7 @@ internal static class ChunkVerify
                 Need(seen.Count==(plan?.Items.Count??0),"visible item count");
                 if(plan!=null)
                 {
+                    using var fingerprint=mode==ChunkReadMode.Full && record!=null?new ChunkPayload(plan):null;
                     int cursor=g.VolumeStart(xid),index=0;
                     foreach(var item in plan.Items)
                     {
@@ -109,7 +110,7 @@ internal static class ChunkVerify
                             plan.Catalog.DataStarts.TryGetValue(item.Id,out ulong block) && block==(ulong)cursor &&
                             data.Parts is [var run] && run.Logical==0 && run.Physical==offset && run.Count==allocated &&
                             data.Allocated==allocated && e.Allocation==AllocationCheck.Matched,"physical file mapping");
-                        compared+=Compare(tree,e,body,mode,actual,reference,cancel);
+                        compared+=Compare(tree,e,body,mode,actual,reference,fingerprint,cancel);
                         if(allocated!=item.Length)
                         {
                             var tail=actual.AsSpan(0,(int)(allocated-item.Length));
@@ -120,6 +121,7 @@ internal static class ChunkVerify
                     }
                     Need(index==plan.Extents.Count && plan.Catalog.DataStarts.Count==index &&
                         (ulong)(cursor-g.VolumeStart(xid))==plan.Catalog.DataBlocks,"extent coverage");
+                    if(fingerprint!=null)record!(xid,fingerprint.Finish());
                 }
                 Need(seen.Count==0,"unexpected entry");
                 tree.Verify(true,cancel);
@@ -150,7 +152,7 @@ internal static class ChunkVerify
     }
 
     static long Compare(Catalog tree,Entry file,ChunkPageExtent body,ChunkReadMode mode,
-        byte[] actual,byte[] reference,CancellationToken cancel)
+        byte[] actual,byte[] reference,ChunkPayload? fingerprint,CancellationToken cancel)
     {
         void Check(long offset,int length)
         {
@@ -166,6 +168,7 @@ internal static class ChunkVerify
             cancel.ThrowIfCancellationRequested();
             if(!a.SequenceEqual(b))
                 throw new InvalidDataException($"APFS body mismatch at XID {tree.Volume.Xid}, inode {file.ObjectId}, window {offset}.");
+            fingerprint?.Append(a,offset+length==file.Length);
         }
         if(mode==ChunkReadMode.Sample && file.Length>3*B)
         {

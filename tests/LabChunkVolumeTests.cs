@@ -14,6 +14,7 @@ internal static partial class Suite
             ChunkVolumeCases.Cycle(mib,mib==4096?37:mib==192?85:9);
         ChunkVolumeCases.LargeTree();
         ChunkVolumeCases.Faults();
+        ChunkVolumeCases.ChangedProvider();
         ChunkVolumeCases.Beyond32Bits();
         Console.WriteLine($"PASS  {count-before} integrated multi-chunk volume checks");
     }
@@ -185,6 +186,40 @@ internal static partial class Suite
             Reject<InvalidDataException>(()=>valid.Verify(broken),"changed file data");
             Reject<InvalidDataException>(()=>valid.Verify(start.View),"wrong predecessor");
             Require(start.Verify(start.View)==start.Verification,"immutable blank after refusals");
+        }
+
+        // The overlay and the expected body can share one backing stream.
+        // If both drift together, comparing them again is not sufficient.
+        internal static void ChangedProvider()
+        {
+            using var start=Create(192);
+            int version=2;
+            const int window=512*1024;
+            int Read(long at,Span<byte> bytes)
+            {
+                Pattern(2,at,bytes);
+                if(version!=2 && at<=window+123 && at+bytes.Length>window+123)
+                    bytes[(int)(window+123-at)]^=1;
+                return bytes.Length;
+            }
+            using var next=start.Next(T+1000,[
+                new(16,2,"one",17,(offset,b)=>Pattern(2,offset,b),T,T,T,T),
+                new(17,2,"two",window+155,Read,T,T,T,T)]);
+            version=3;
+            var target=new StageTarget(start.View.Length);
+            Reject<InvalidDataException>(()=>next.Apply(target.New()),"refuse changed backing stream before publication");
+            Require(target.Barriers.SequenceEqual([Retired]) &&
+                target.Writes.Select(x=>x.Count).SequenceEqual([B,window]),
+                "reject the changed tail before the first differing write");
+            Reject<InvalidDataException>(()=>next.Verify(next.View),"recheck the original content identity");
+            Reject<InvalidDataException>(()=>next.Next(T+2000,[]),"cannot inherit a changed checkpoint");
+            version=2;
+            Require(next.Verify(next.View)==next.Verification,"reproducible whole verification");
+            var stable=new StageTarget(start.View.Length);
+            stable.Complete(next.Apply(stable.New()));
+            using var empty=next.Next(T+2000,[]);
+            version=3;
+            Reject<InvalidDataException>(()=>empty.Verify(empty.View),"retained file still bound after deletion");
         }
 
         internal static void Beyond32Bits()
