@@ -262,6 +262,7 @@ def main():
             test("existing-queue")
             test("existing-space")
             test("existing-stream")
+            test("existing-publish")
             test("fresh-image")
             test("sparse-output")
             test("workspace-data")

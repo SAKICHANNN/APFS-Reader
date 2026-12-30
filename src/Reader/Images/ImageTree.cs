@@ -319,8 +319,9 @@ internal sealed partial class ImageTree
     static void Put16(Span<byte> b,int o,int n)=>WriteUInt16LittleEndian(b[o..],checked((ushort)n));
     static void Put32(Span<byte> b,int o,uint n)=>WriteUInt32LittleEndian(b[o..],n);
     static void Put64(Span<byte> b,int o,ulong n)=>WriteUInt64LittleEndian(b[o..],n);
-    static ulong Checksum(ReadOnlySpan<byte> block)
+    internal static ulong Checksum(ReadOnlySpan<byte> block)
     {
+        Need(block.Length==Size,"checksum page size");
         ulong sum=0,weighted=0;
         for(int i=8;i<Size;i+=4)
         {
