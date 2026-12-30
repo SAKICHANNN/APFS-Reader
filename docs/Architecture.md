@@ -369,9 +369,9 @@ the source size as before.
 The existing-catalog experiments use the [Unicode 9.0 repertoire described
 by Apple](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/APFS_Guide/FAQ/FAQ.html).
 Code points are checked before decomposition. For case-insensitive names the
-comparison uses [canonical caseless matching](https://www.unicode.org/versions/Unicode16.0.0/core-spec/chapter-3/#G33992)
+comparison uses [canonical caseless matching](https://www.unicode.org/versions/Unicode16.0.0/core-spec/chapter-3/#G53523)
 with the full default [Unicode 9 case mappings](https://www.unicode.org/Public/9.0.0/ucd/CaseFolding.txt).
-The runtime supplies [stable canonical decomposition](https://www.unicode.org/reports/tr15/#Versioning_and_Stability).
+The runtime supplies [stable canonical decomposition](https://www.unicode.org/reports/tr15/#Versioning).
 Only the hash input changes. Stored names keep their original UTF-8 bytes.
 
 Both experimental policies reject tied hashes within one directory.
