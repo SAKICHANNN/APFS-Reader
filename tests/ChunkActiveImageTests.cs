@@ -171,10 +171,24 @@ internal static partial class Suite
                 Require(image.State is {Xid:1,Generation:0} && !File.Exists(path) &&
                     image.ContainerId!=seed.ContainerId && image.Volume!=seed.VolumeId,"new and private");
                 Console.WriteLine($"OPEN  {clock.Elapsed.TotalSeconds:F2}s");
+                var sourceField=typeof(ChunkActiveImage).GetField("current",
+                    System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!;
+                byte[]? opening=null;
                 void Flush(int xid,bool last=false)
                 {
                     var start=clock.Elapsed;
                     image.Flush(last);
+                    // Read the real stage through its existing read-only view.
+                    // The raw header stays byte-identical until the final drain.
+                    var actual=(ISource)sourceField.GetValue(image)!;
+                    var header=new byte[4096];
+                    actual.Read(0,header);
+                    opening??=header;
+                    var box=new Container(actual);
+                    Require(box.Latest.Xid==(ulong)xid && box.Log.IsEmpty &&
+                        System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(16))==
+                        (last?(ulong)xid:1) && header.AsSpan().SequenceEqual(opening)!=last,
+                        "the checkpoint advances independently of the clean copy");
                     Require(image.State.Xid==xid && image.State.Generation==tree.Generation &&
                         !File.Exists(path),"exact unpublished checkpoint");
                     Require(image.Disk==disk && (image.DiskSha256!=null)==(last && disk!=null),

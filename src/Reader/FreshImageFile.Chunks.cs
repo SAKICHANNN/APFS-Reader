@@ -9,6 +9,7 @@ namespace Apfs.Reader;
 internal sealed partial class FreshImageFile
 {
     object? chunkToken;
+    ChunkPrimary? chunkPrimary;
     bool confirmingChunk;
 
     internal static FreshImageFile StartChunks(string target,ChunkVolume blank,
@@ -51,6 +52,7 @@ internal sealed partial class FreshImageFile
         try
         {
             file.chunkToken=model.VersionToken;
+            file.chunkPrimary=new ChunkPrimary(model);
             file.windowDigests=new byte[checked(32*model.Layout.MiB)];
             var write=meter?.Track(NativePreparationStep.WritingImage);
             write?.Invoke(0,model.Layout.Length);
@@ -85,7 +87,8 @@ internal sealed partial class FreshImageFile
             {
                 Require(Stage.Sealed);
                 cancel.ThrowIfCancellationRequested();
-                CheckRevision(!chunksFinal && !revisable && inspected && chunkToken==before.VersionToken &&
+                CheckRevision(!chunksFinal && !revisable && inspected && chunkPrimary!=null &&
+                    chunkToken==before.VersionToken &&
                     next.Follows(chunkToken) && next.Layout.Length==length && before.Layout.Length==length &&
                     next.Xid==before.Xid+1 && windowDigests?.Length==32*before.Layout.MiB);
                 stage=Stage.Revising;
@@ -109,8 +112,8 @@ internal sealed partial class FreshImageFile
                     Require(Stage.Revising);
                     cancel.ThrowIfCancellationRequested();
                     CheckRevision((int)part==barriers+(kind==AccessKind.Read?0:1) &&
-                        part is >=PublicationStage.Retired and <=PublicationStage.Clean &&
-                        at>=0 && count>0 && count<=length-at && at%PageBytes==0 && count%PageBytes==0 &&
+                        part is >=PublicationStage.Retired and <=PublicationStage.Checkpoint &&
+                        at>=PageBytes && count>0 && count<=length-at && at%PageBytes==0 && count%PageBytes==0 &&
                         file.Length==StoredBytes);
                 }
                 int Write(PublicationStage part,long at,ReadOnlySpan<byte> bytes)
@@ -126,7 +129,7 @@ internal sealed partial class FreshImageFile
                 {
                     Require(Stage.Revising);
                     cancel.ThrowIfCancellationRequested();
-                    CheckRevision((int)part==barriers+1 && barriers<7);
+                    CheckRevision((int)part==barriers+1 && barriers<(int)PublicationStage.Checkpoint);
                     file.Flush(true);
                     CheckStage();
                     barriers++;
@@ -138,17 +141,17 @@ internal sealed partial class FreshImageFile
                     file.ReadExactly(bytes);
                     return bytes.Length;
                 }
-                var sink=new ChunkSink(length,Write,Flush,Read);
+                var sink=new ChunkSink(length,Write,Flush,Read,keepPrimary:true);
                 long changed=next.Apply(sink,cancel);
                 Require(Stage.Revising);
-                CheckRevision(barriers==7 && changed>0 && changed<=length);
+                CheckRevision(barriers==(int)PublicationStage.Checkpoint && changed>0 && changed<=length);
                 windows.After(next);
                 CheckStage();
                 Require(Stage.Revising);
                 chunkToken=next.VersionToken;
                 stage=Stage.Sealed;
                 var output=current=new Reader(this);
-                CheckRevision(next.Verify(output,cancel:cancel)==next.Verification);
+                chunkPrimary!.Verify(next,output,cancel);
                 Require(Stage.Sealed);
                 cancel.ThrowIfCancellationRequested();
                 return output;

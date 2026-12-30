@@ -447,6 +447,30 @@ This isolates layout and offset handling. Storage allocation, Windows
 application behavior and restart after interrupted writes need separate
 tests.
 
+### Publishing a native checkpoint
+
+A multi-chunk local image stays under a private temporary name while the
+drive is in use. At each changed flush the writer retires the oldest
+descriptor if necessary, writes file data, objects, allocation state, the
+checkpoint map and finally the new checkpoint. Each phase has a flush and
+readback boundary. The original block zero stays byte-for-byte unchanged
+throughout these checkpoints. APFS uses it to locate the descriptor area
+and finds the latest state there. See the [mount procedure in the Apple
+File System Reference](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=26).
+
+The reader first discovers the latest checkpoint in the actual staging
+file. A separate check compares the proposed finished image, substituting
+the final header in memory only after matching the original bytes. A
+changed or torn primary fails the check. On final drain a changed image
+gets one clean copy of block zero, a flush and a full on-disk verification.
+The existing publication checks still require the whole image digest,
+any GPT envelope and a successful host shutdown.
+
+This reduces exposure to an interrupted block-zero write. The final write
+can still tear. An incomplete stage is never a published image. Preserve
+the base and journal for recovery and leave partial files alone. See the
+[sector cut tests](../CONTRIBUTING.md#power-cuts-during-native-checkpoint-writes).
+
 ### Keeping file contents stable during a native write
 
 A multi-chunk transaction can read its proposed file and its expected

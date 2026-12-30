@@ -61,6 +61,9 @@ internal sealed partial class FreshImageFile
             {
                 Read(index);
                 next.View.Read((long)index*MiB,model);
+                // The NTFS stage still contains the opening header. Audit
+                // that exact page as well as every neighbouring byte.
+                if(index==0)owner.chunkPrimary!.ExpectOriginal(model);
                 CheckRevision(model.AsSpan().SequenceEqual(disk));
                 Digest(model,owner.Window(index));
             }
@@ -87,13 +90,32 @@ internal sealed partial class FreshImageFile
                 windows.Check(0);
                 auditCursor=1+auditCursor%(latest.Layout.MiB-1);
                 windows.Check(auditCursor);
-                CheckRevision(latest.Verify(reader,cancel:cancel)==latest.Verification);
+                chunkPrimary!.Verify(latest,reader,cancel);
                 Require(Stage.Sealed);
                 CheckStage();
                 cancel.ThrowIfCancellationRequested();
             }
             catch{Fail();throw;}
         }
+    }
+
+    // A private stage can be left incomplete on failure. Do not expose
+    // it under the requested filename or reopen its handle for repair.
+    // Only the final drain writes block zero. Flush and verify it through
+    // the real reader with no overlay before allowing publication.
+    void FinishPrimary(ChunkVolume latest,ISource reader,CancellationToken cancel)
+    {
+        Require(Stage.Sealed);
+        CheckStage();
+        using(var windows=new WindowAudit(this,cancel))windows.Check(0);
+        var header=latest.View.Page(0);
+        cancel.ThrowIfCancellationRequested();
+        var file=guard.Stream;
+        file.Position=Position(0,PageBytes);
+        file.Write(header);
+        file.Flush(true);
+        CheckStage();
+        CheckRevision(latest.Verify(reader,cancel:cancel)==latest.Verification);
     }
 
     // Full end-to-end verification is mandatory even for an empty drive,
@@ -107,6 +129,7 @@ internal sealed partial class FreshImageFile
                 InspectChunks(latest,reader,cancel);
                 string expected=latest.View.Sha256(cancel);
                 CheckRevision(ValidDigest(expected) && (hash==null || expected==hash));
+                if(hash==null)FinishPrimary(latest,reader,cancel);
                 CheckWhole(expected,cancel);
                 Require(Stage.Sealed);
                 chunksFinal=true;
