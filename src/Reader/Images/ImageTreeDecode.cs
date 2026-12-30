@@ -7,18 +7,33 @@ internal sealed partial class ImageTree
     // PageCount on the result is the compact rebuild cost, not pages.Count.
     internal static ImageTree Decode(ImageTreeKind kind,ulong rootOid,ulong maxXid,
         IReadOnlyDictionary<ulong,byte[]> pages,bool standalone=false,CatalogNames names=CatalogNames.Current)
+        =>Load(kind,rootOid,maxXid,pages.GetValueOrDefault,pages.Count,pages.Count,standalone,names);
+
+    // Physical child IDs are page numbers. Resolve a branch only after
+    // validating its parent, subject to a hard limit independent of the
+    // root's claimed node count. Virtual catalogs still need a verified OMAP.
+    internal static ImageTree Physical(ImageTreeKind kind,ulong rootOid,ulong maxXid,
+        Func<ulong,byte[]> read,int limit)
+    {
+        Need(kind is ImageTreeKind.ObjectMap or ImageTreeKind.ExtentRef && limit is >0 and <=32768,
+            "physical tree type or bound");
+        return Load(kind,rootOid,maxXid,read,limit,null,false,CatalogNames.Current);
+    }
+
+    static ImageTree Load(ImageTreeKind kind,ulong rootOid,ulong maxXid,Func<ulong,byte[]?> read,
+        int limit,int? supplied,bool standalone,CatalogNames names)
     {
         var format=new ImageTree(kind,names);
         var seen=new HashSet<ulong>();
         var rows=new List<ImageTreeRecord>();
         uint longestKey=0,longestValue=0;
-        ulong keys=0;
+        ulong keys=0,nodes=0;
 
         void Walk(ulong oid,int? expectedLevel,ulong upper,byte[]? separator)
         {
             bool root=expectedLevel==null;
-            if(!format.ValidId(oid) || !seen.Add(oid) || !pages.TryGetValue(oid,out var candidate) ||
-               candidate is not {Length:Size})
+            if(!format.ValidId(oid) || seen.Count>=limit || !root && (ulong)seen.Count>=nodes || !seen.Add(oid) ||
+                read(oid) is not {Length:Size} candidate)
                 throw new InvalidDataException("Missing, repeated or invalid APFS lab node.");
             var b=candidate.ToArray();
             ulong xid=U64(b,16);
@@ -38,7 +53,8 @@ internal sealed partial class ImageTree
                 longestKey=U32(b,end+16);
                 longestValue=U32(b,end+20);
                 keys=U64(b,end+24);
-                Need(U64(b,end+32)==(ulong)pages.Count,"node count");
+                nodes=U64(b,end+32);
+                Need(nodes>0 && nodes<=(ulong)limit && (supplied==null || nodes==(ulong)supplied),"node count");
             }
             var entries=format.ReadNode(b,leaf,root);
             if(separator!=null)Need(entries[0].Key.AsSpan().SequenceEqual(separator),"child separator");
@@ -52,7 +68,7 @@ internal sealed partial class ImageTree
         }
 
         Walk(rootOid,null,maxXid,null);
-        Need(seen.Count==pages.Count && (ulong)rows.Count==keys,"unreachable pages or leaf count");
+        Need((ulong)seen.Count==nodes && (ulong)rows.Count==keys,"unreachable pages or leaf count");
         return new ImageTree(kind,rows.ToArray(),longestKey,longestValue,false,standalone,names);
     }
 

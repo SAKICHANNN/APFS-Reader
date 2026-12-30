@@ -364,6 +364,22 @@ local disk space, and the usual input and output verification. An explicit
 size is never increased. Omitting a size in `Save` or `SaveSparse` keeps
 the source size as before.
 
+### Locating metadata in an existing volume
+
+`ExistingVolume` operates on a detached byte copy. The inventory is limited
+to a 4 KiB block size, one allocation chunk and a single current volume.
+It checks the clean header against the latest checkpoint, resolves both
+object maps and verifies the allocation totals. Physical tree children
+come from checked parent pages. Virtual catalog pages require a unique
+mapping, including the mapped transaction identifier.
+
+The inventory separates container metadata from volume allocations.
+It rejects unsupported features, snapshots, overlapping claims and shared
+physical extents. Two directory entries for a single inode can still share
+one owned stream. The inventory alone grants no write access and contains
+no disk handle. The `existing-volume` fixture check includes both public
+catalogs and a generated multi-page extent tree.
+
 ### Filename rules for existing catalogs
 
 The existing-catalog experiments use the [Unicode 9.0 repertoire described
