@@ -225,7 +225,8 @@ internal sealed partial class ReadOnlyFileSystem:FileSystemBase
         if(offset>=size)return STATUS_END_OF_FILE;
         if(buffer==IntPtr.Zero || length>int.MaxValue)return STATUS_INVALID_PARAMETER;
         int remaining=(int)Math.Min(length,size-offset);
-        var scratch=ArrayPool<byte>.Shared.Rent(Math.Min(1024*1024,remaining));
+        int copied=0;
+        var scratch=ArrayPool<byte>.Shared.Rent(Math.Min(ReadTransfer.Window,remaining));
         if(!counters.TryBeginRead())
         {
             ArrayPool<byte>.Shared.Return(scratch);
@@ -235,33 +236,40 @@ internal sealed partial class ReadOnlyFileSystem:FileSystemBase
         {
             while(remaining>0)
             {
-                int part=Math.Min(remaining,scratch.Length);
-                long pos=checked((long)offset+transferred);
+                int part=Math.Min(remaining,ReadTransfer.Window);
+                long pos=checked((long)offset+copied);
                 if(handle?.Tail is DecodedTail tail)tail.Read(e,pos,scratch.AsSpan(0,part));
                 else catalog.Read(e,pos,scratch.AsSpan(0,part),fork);
-                Marshal.Copy(scratch,0,IntPtr.Add(buffer,(int)transferred),part);
+                Marshal.Copy(scratch,0,IntPtr.Add(buffer,copied),part);
+                copied+=part;
                 remaining-=part;
-                transferred+=(uint)part;
             }
             // The last copy to the caller follows the catalog's own read check.
             if(catalog.Faulted)
             {
-                transferred=0;
                 counters.Fail(catalog.Failure??"卷在读取时已断开。");
                 return STATUS_DEVICE_NOT_CONNECTED;
             }
-            counters.Add(transferred);
+            counters.Add((uint)copied);
+            transferred=(uint)copied;
             return STATUS_SUCCESS;
         }
         catch(Exception ex)
         {
-            transferred=0;counters.Fail(ex.Message);
+            counters.Fail(ex.Message);
             return catalog.Faulted?STATUS_DEVICE_NOT_CONNECTED:STATUS_DATA_ERROR;
         }
         finally
         {
-            counters.EndRead();
-            ArrayPool<byte>.Shared.Return(scratch,true);
+            try
+            {
+                if(transferred==0)ReadTransfer.Discard(buffer,scratch,copied);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(scratch,true);
+                counters.EndRead();
+            }
         }
     }
     public override int ReadDirectory(object node,object desc,string pattern,string marker,IntPtr buffer,uint length,out uint count)

@@ -23,10 +23,10 @@ internal sealed partial class WorkspaceFileSystem
             int copied=0;
             try
             {
-                scratch=ArrayPool<byte>.Shared.Rent(Math.Min(1024*1024,count));
+                scratch=ArrayPool<byte>.Shared.Rent(Math.Min(ReadTransfer.Window,count));
                 while(copied<count)
                 {
-                    int part=Math.Min(scratch.Length,count-copied);
+                    int part=Math.Min(ReadTransfer.Window,count-copied);
                     if(tree.Read(n,(long)offset+copied,scratch.AsSpan(0,part))!=part)
                         throw new IOException("工作区读取提前结束。");
                     Marshal.Copy(scratch,0,IntPtr.Add(buffer,copied),part);
@@ -41,18 +41,7 @@ internal sealed partial class WorkspaceFileSystem
             {
                 try
                 {
-                    // A later window may have failed. Only clear the prefix
-                    // we actually copied; a pre-transfer refusal writes nothing.
-                    if(transferred==0 && copied!=0 && scratch!=null)
-                    {
-                        Array.Clear(scratch);
-                        while(copied>0)
-                        {
-                            int nbytes=Math.Min(copied,scratch.Length);
-                            copied-=nbytes;
-                            Marshal.Copy(scratch,0,IntPtr.Add(buffer,copied),nbytes);
-                        }
-                    }
+                    if(transferred==0 && scratch!=null)ReadTransfer.Discard(buffer,scratch,copied);
                 }
                 finally
                 {

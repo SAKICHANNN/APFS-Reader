@@ -23,6 +23,7 @@ internal static partial class Suite
         MountRuntime.Prepare();
         LargeFile.Callbacks(catalog);
         if(mount)LargeFile.Windows(catalog);
+        else LargeFile.FailedReads(root);
     }
 
     static class LargeFile
@@ -41,6 +42,8 @@ internal static partial class Suite
         {
             readonly byte[] prefix=new byte[4<<20];
             public long Length=>7*GiB;
+            internal long? FailAt;
+            internal bool Interrupted;
             public Disk(string root)
             {
                 using var input=File.OpenRead(Path.Combine(root,"sample","Demo.apfs"));
@@ -91,6 +94,11 @@ internal static partial class Suite
             public void Read(long offset,Span<byte> target)
             {
                 Bounds.Require(Length,offset,target.Length);
+                if(FailAt is long at && offset<=at && at-offset<target.Length)
+                {
+                    Interrupted=true;
+                    throw new IOException("Simulated disk read interruption.");
+                }
                 if(offset<prefix.Length)
                 {
                     int take=(int)Math.Min(target.Length,prefix.Length-offset);
@@ -215,6 +223,47 @@ internal static partial class Suite
             finally{fs.Cleanup(node,desc,null!,0);fs.Close(node,desc);}
             Require(stats.Errors==0 && stats.Activity is {ActiveReads:0,OpenReadHandles:0} && !catalog.Faulted,
                 "large-file callback cleanup");
+        }
+
+        // A failed multi-window read must report zero bytes, clear completed
+        // windows only and preserve bytes outside the transferred prefix.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void FailedReads(string root)
+        {
+            const int window=1<<20,count=3*window+137;
+            foreach(int complete in new[]{0,1,2,3})
+            {
+                using var disk=new Disk(root);
+                var catalog=Open(disk);
+                var stats=new MountCounters();
+                var fs=new ReadOnlyFileSystem(catalog,1,stats,MountRole.Single);
+                Require(fs.Open(Name,0,1,out var node,out var desc,out _,out _)==0,"open simulated disk");
+                byte[] bytes=new byte[count+2];
+                bytes.AsSpan().Fill(0xAD);
+                IntPtr buffer=Marshal.AllocHGlobal(bytes.Length);
+                try
+                {
+                    Marshal.Copy(bytes,0,buffer,bytes.Length);
+                    int copied=complete*window;
+                    disk.FailAt=Start[2]+copied+39;
+                    int status=fs.Read(node,desc,buffer+1,Four,count,out uint seen);
+                    Require(disk.Interrupted && status<0 && seen==0 && stats.Errors>0 && stats.Reads==0 &&
+                        stats.BytesRead==0 && stats.Activity.ActiveReads==0,"discard interrupted read and report failure");
+                    Marshal.Copy(buffer,bytes,0,bytes.Length);
+                    Require(bytes[0]==0xAD && !bytes.AsSpan(1+copied).ContainsAnyExcept((byte)0xAD),
+                        "untransferred part and guards left alone");
+                    Require(!bytes.AsSpan(1,copied).ContainsAnyExcept((byte)0),
+                        $"discard data from {complete} completed windows on error");
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                    fs.Cleanup(node,desc,null!,0);
+                    fs.Close(node,desc);
+                }
+                Require(stats.Activity.OpenReadHandles==0,"close after failed read");
+            }
+            Console.WriteLine("PASS  interrupted read-only callbacks after 0, 1, 2 and 3 MiB at a 4 GiB offset");
         }
 
         internal static void Windows(Catalog catalog)
