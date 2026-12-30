@@ -89,6 +89,28 @@ a sparse write past 16 GiB, replay and a nearly full 32 MiB manifest.
 The test uses the installed WinFsp interface without attaching a volume.
 Its backing stream shares repeated pages in memory.
 
+### Power cuts during native checkpoint writes
+
+Run the in-memory test from a Release checkout. It also runs in the default
+build profile and does not create an image or a drive letter.
+
+```powershell
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe checkpoint-cuts
+```
+
+The test preserves the opening block zero while advancing the checkpoint
+ring in 192 MiB, 4 GiB and 64 GiB layouts. For each descriptor write it
+tries every subset of changed 512-byte sectors. For the larger payload,
+object and allocation batches it tries each prefix in forward and reverse
+order. Each reboot uses the ordinary reader and compares names, lengths,
+space accounting and every file byte with the expected revision. An invalid
+descriptor can produce a warning while the previous revision stays readable.
+
+The test assumes the earlier flush barriers held. It does not model lost
+flushes, arbitrary sector corruption or every possible write order. A
+separate negative control tears the final clean copy of block zero. The
+reader must reject it, even with a complete checkpoint in the ring.
+
 ### Small appends to a large file
 
 Use `local-append` with the same test executable. The profile seeds a

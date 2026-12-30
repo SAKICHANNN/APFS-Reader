@@ -223,6 +223,7 @@ def main():
         test("new-drive-space")
         test("native-cli-options")
         test("native-opening")
+        test("checkpoint-cuts")
         test("image-fit")
         test("image-reopen-check")
         test("standalone-names")

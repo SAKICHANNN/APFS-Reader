@@ -10,7 +10,8 @@ internal delegate int ChunkRead(PublicationStage stage,long offset,Span<byte> de
 // providers and destination, verifies the entire predecessor and transaction
 // before Apply, and independently verifies the final target after success.
 // No path, handle, retry or entry point for an arbitrary write.
-internal sealed class ChunkSink(long length,ChunkWrite write,Action<PublicationStage> flush,ChunkRead read)
+internal sealed class ChunkSink(long length,ChunkWrite write,Action<PublicationStage> flush,ChunkRead read,
+    bool keepPrimary=false)
 {
     const int B=ChunkLayout.BlockSize,Window=ChunkPayload.Window;
     int state;
@@ -49,6 +50,10 @@ internal sealed class ChunkSink(long length,ChunkWrite write,Action<PublicationS
                 using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 foreach(var batch in batches)
                 {
+                    // An open native session keeps the checked block zero
+                    // until the final drain. The checkpoint itself is durable
+                    // and read back before returning in either mode.
+                    if(keepPrimary && batch.Stage==PublicationStage.Clean)break;
                     Transfer(batch,final,buffer,hash,false,fingerprints,cancel);
                     var sent=hash.GetHashAndReset();
                     Ready(cancel);

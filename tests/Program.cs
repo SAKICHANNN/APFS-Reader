@@ -139,6 +139,7 @@ if(args is ["workspace-source"]){Suite.LabWorkspaceSourceTests("artifacts");retu
 if(args is ["workspace-native-wide"]){Suite.WideImportTests(native:true);return 0;}
 if(args is ["workspace-import-wide"]){Suite.WideImportTests();return 0;}
 if(args is ["workspace-import"]){Suite.LabWorkspaceImportTests("artifacts");return 0;}
+if(args is ["checkpoint-cuts"]){Suite.CheckpointCutTests();return 0;}
 if(args is ["chunk-volume"]){Suite.LabChunkVolumeTests("artifacts");return 0;}
 if(args is ["lab-crash-child"])return Suite.LabCrashChild();
 if(args is ["lab-crash-process"]){Suite.LabCrashProcessTests("artifacts");return 0;}
