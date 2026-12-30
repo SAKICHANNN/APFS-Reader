@@ -193,6 +193,12 @@ internal static partial class Suite
                         !File.Exists(path),"exact unpublished checkpoint");
                     Require(image.Disk==disk && (image.DiskSha256!=null)==(last && disk!=null),
                         "no preliminary whole-disk publication");
+                    if(xid is 8 or 9)
+                    {
+                        var write=image.LastPayload;
+                        Require(write==(22L*4096,4096L,1),"single changed page in a reused native slot");
+                        Console.WriteLine($"PAYLOAD  XID {xid} verified={write.Compared} submitted={write.Written} runs={write.Runs}");
+                    }
                     if(!last && xid>1)
                         Reject<InvalidOperationException>(()=>_=image.State.Sha256,"no provisional full digest");
                     Console.WriteLine($"FLUSH  XID {xid} gen {tree.Generation} in {(clock.Elapsed-start).TotalSeconds:F4}s final={last}");

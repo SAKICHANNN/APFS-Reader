@@ -11,6 +11,7 @@ internal sealed partial class FreshImageFile
     object? chunkToken;
     ChunkPrimary? chunkPrimary;
     bool confirmingChunk;
+    internal (long Compared,long Written,int Runs) LastPayload {get;private set;}
 
     internal static FreshImageFile StartChunks(string target,ChunkVolume blank,
         out ISource current,CancellationToken cancel=default,NativeDiskLayout? disk=null,
@@ -116,13 +117,32 @@ internal sealed partial class FreshImageFile
                         at>=PageBytes && count>0 && count<=length-at && at%PageBytes==0 && count%PageBytes==0 &&
                         file.Length==StoredBytes);
                 }
-                int Write(PublicationStage part,long at,ReadOnlySpan<byte> bytes)
+                long compared=0,writtenBytes=0;
+                int runs=0;
+                void Store(long at,ReadOnlySpan<byte> bytes)
                 {
-                    Check(AccessKind.Write,part,at,bytes.Length);
-                    windows.Before(at,bytes.Length);
+                    cancel.ThrowIfCancellationRequested();
                     if(allocation==ImageAllocation.SparseStage)RequireRoom(guard.AvailableBytes(),bytes.Length);
                     file.Position=Position(at,bytes.Length);
                     file.Write(bytes);
+                }
+                int Write(PublicationStage part,long at,ReadOnlySpan<byte> bytes)
+                {
+                    Check(AccessKind.Write,part,at,bytes.Length);
+                    bool payload=part==PublicationStage.Payload;
+                    var before=windows.Before(at,bytes.Length,payload);
+                    if(!payload)Store(at,bytes);
+                    else
+                    {
+                        compared+=bytes.Length;
+                        foreach(var (start,size) in new ChangedPages(before,bytes))
+                        {
+                            Store(at+start,bytes.Slice(start,size));
+                            writtenBytes+=size;
+                            runs++;
+                        }
+                    }
+                    // The sink still flushes and reads every proposed byte.
                     return bytes.Length;
                 }
                 void Flush(PublicationStage part)
@@ -154,6 +174,7 @@ internal sealed partial class FreshImageFile
                 chunkPrimary!.Verify(next,output,cancel);
                 Require(Stage.Sealed);
                 cancel.ThrowIfCancellationRequested();
+                LastPayload=(compared,writtenBytes,runs);
                 return output;
             }
             catch{Fail();throw;}

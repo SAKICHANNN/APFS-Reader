@@ -488,6 +488,23 @@ cannot authorize a write. These in-memory checks still require a stable
 source and the final whole-image receipt. They cannot detect a change made
 before the first comparison.
 
+### Avoiding redundant file data writes
+
+Before submitting a payload window to Windows, the writer compares each
+4 KiB page with the existing bytes in the destination slot. It combines
+adjacent changed pages into one write. A final short page includes its
+zero padding, so shrinking a file cannot leave the old tail visible.
+Metadata and checkpoint barriers keep their original ordering. The writer
+still reads back the entire proposed payload after the flush, including
+every page it skipped.
+
+Savings depend on the previous contents of the destination slot. The
+six-slot rotation can place an older revision there. In the synthetic
+`gpt-chunk-stage` test, revisions 8 and 9 each compare 90,112 payload
+bytes and submit one 4,096-byte page. This measures bytes passed to the
+file stream. It excludes metadata, journal writes and any amplification
+by the host file system or storage device.
+
 ### Sparse images on NTFS
 
 A new, empty starter file can leave its unused tail unallocated. The

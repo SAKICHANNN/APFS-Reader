@@ -24,6 +24,7 @@ internal sealed partial class ChunkActiveImage:WritableImage
     Snapshot state;
     bool busy,failed,drained,published,closed;
     internal override Snapshot State=>Volatile.Read(ref state);
+    internal (long Compared,long Written,int Runs) LastPayload {get{lock(gate)return file.LastPayload;}}
     internal override Guid Volume {get;}
     internal override Guid ContainerId {get;}
     internal override string Name {get;}

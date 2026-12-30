@@ -9,6 +9,7 @@ internal static partial class Suite
     public static void CheckpointCutTests()
     {
         int before=count;
+        ChangedPageTests();
         ChunkVolumeCases.CutPrimary();
         ChunkVolumeCases.OpenCuts(192,1,9);
         ChunkVolumeCases.OpenCuts(4096,16,19);
