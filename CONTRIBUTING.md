@@ -289,6 +289,26 @@ volume capacity is outside the test because the pinned reader's
 is unfinished. This test does not establish macOS mount compatibility,
 allocation correctness or durability after a power failure.
 
+### Independent readback after an interrupted session
+
+Use the same optional Python environment on a checkout with at least
+2.2 GiB free. The test leaves one 192 MiB synthetic image under
+`artifacts/scratch`. It takes no input path and assigns no drive letter.
+
+```powershell
+& $python -I -B -X utf8 tools/check-checkpoint-exit.py
+```
+
+A dedicated writer exits with its exclusive stage still open after ten
+changed flushes. It skips final drain, publication and disposal of the
+stage. The wrapper accepts only that child's new output and verifies the
+whole file against the generated model. Block zero still holds XID 1.
+libfsapfs must find the file deleted in XID 10 and recreated with a new
+identifier in XID 11. The test checks both parent links and all 65,547
+bytes. The operating system can still flush handles at process exit.
+This exercise does not simulate sudden loss of power or authorize opening
+other partial files.
+
 ### Independent GPT and file readback
 
 In that environment, run the following command for the 192 MiB staging
