@@ -3,6 +3,7 @@ using static System.Buffers.Binary.BinaryPrimitives;
 namespace Apfs.Reader.Images;
 
 internal enum ImageTreeKind { Catalog, ObjectMap, ExtentRef }
+internal enum CatalogNames { Current, Unicode9, Unicode9Folded }
 internal sealed record ImageTreeRecord(byte[] Key,byte[] Value);
 
 // A bulk rebuild, never an in-place edit. Apple File System Reference
@@ -19,6 +20,7 @@ internal sealed partial class ImageTree
     static readonly UTF8Encoding Utf8=new(false,true);
 
     readonly ImageTreeKind kind;
+    readonly CatalogNames names;
     readonly ImageTreeRecord[] records;
     readonly List<Page[]> levels=[];
     sealed record Page(int Start,ImageTreeRecord[] Rows);
@@ -34,20 +36,22 @@ internal sealed partial class ImageTree
     internal int PageCount=>levels.Sum(level=>level.Length);
 
     internal static ImageTree Plan(ImageTreeKind kind,IEnumerable<ImageTreeRecord> records,
-        uint longestKey=0,uint longestValue=0,bool standalone=false)
-        =>new(kind,records.Select(Copy).ToArray(),longestKey,longestValue,true,standalone);
+        uint longestKey=0,uint longestValue=0,bool standalone=false,CatalogNames names=CatalogNames.Current)
+        =>new(kind,records.Select(Copy).ToArray(),longestKey,longestValue,true,standalone,names);
 
-    ImageTree(ImageTreeKind kind)
+    ImageTree(ImageTreeKind kind,CatalogNames names)
     {
-        Need(Enum.IsDefined(kind),"tree kind");
+        Need(Enum.IsDefined(kind) && Enum.IsDefined(names) &&
+            (kind==ImageTreeKind.Catalog || names==CatalogNames.Current),"tree kind or name policy");
+        this.names=names;
         this.kind=kind;
         records=[];
     }
 
     ImageTree(ImageTreeKind kind,ImageTreeRecord[] rows,uint longestKey,uint longestValue,bool sort,
-        bool standalone):this(kind)
+        bool standalone,CatalogNames names):this(kind,names)
     {
-        Need(!standalone || kind==ImageTreeKind.Catalog,"standalone directory policy");
+        Need(!standalone || kind==ImageTreeKind.Catalog && names==CatalogNames.Current,"standalone directory policy");
         records=rows;
         Need(longestKey<=MaxKey && longestValue<=Size,"high water marks");
         foreach(var row in rows)
@@ -87,11 +91,10 @@ internal sealed partial class ImageTree
         return new(row.Key.ToArray(),row.Value.ToArray());
     }
 
-    // This lab volume uses case-sensitive, normalization-insensitive drec
-    // keys. Keep original UTF-8 spelling; hash NFD as little-endian UTF-32.
-    // The terminating NUL counts toward length, but is not hashed (46/46
-    // sample records). No claim about Apple's exact Unicode version tables.
-    internal static byte[] DirectoryKey(ulong parent,string name)
+    // Preserve spelling and the length of the stored UTF-8 name. The
+    // terminating NUL counts toward length but not the CRC input. Use the
+    // selected comparison form for the UTF-32LE hash only.
+    internal static byte[] DirectoryKey(ulong parent,string name,CatalogNames policy=CatalogNames.Current)
     {
         Need(parent is >0 and <=Mask && name.Length is >0 and <=1022 &&
              name is not "." and not ".." && !name.AsSpan().ContainsAny('\0','/'),"directory name");
@@ -101,7 +104,14 @@ internal sealed partial class ImageTree
         Need(bytes.Length+13<=MaxKey,"directory name length");
         var key=new byte[12+bytes.Length+1];
         Put64(key,0,(9UL<<60)|parent);
-        Put32(key,8,NameHash(name)|(uint)(bytes.Length+1));
+        string normalized=policy switch
+        {
+            CatalogNames.Current=>name.Normalize(NormalizationForm.FormD),
+            CatalogNames.Unicode9=>Unicode9Name.CompareForm(name,false),
+            CatalogNames.Unicode9Folded=>Unicode9Name.CompareForm(name,true),
+            _=>throw new InvalidDataException("Unknown APFS filename policy.")
+        };
+        Put32(key,8,NameHash(normalized)|(uint)(bytes.Length+1));
         bytes.CopyTo(key,12);
         return key;
     }
@@ -109,7 +119,7 @@ internal sealed partial class ImageTree
     static uint NameHash(string name)
     {
         uint crc=uint.MaxValue;
-        foreach(var scalar in name.Normalize(NormalizationForm.FormD).EnumerateRunes())
+        foreach(var scalar in name.EnumerateRunes())
         {
             crc^=(uint)scalar.Value;
             for(int bit=0;bit<32;bit++)crc=(crc>>1)^((crc&1)!=0?0x82f63b78u:0u);
@@ -150,7 +160,7 @@ internal sealed partial class ImageTree
                 {
                     try
                     {
-                        Need(k.SequenceEqual(DirectoryKey(tag&Mask,Utf8.GetString(name))),"directory hash");
+                        Need(k.SequenceEqual(DirectoryKey(tag&Mask,Utf8.GetString(name),names)),"directory hash");
                     }
                     catch(DecoderFallbackException e){throw new InvalidDataException("Invalid UTF-8.",e);}
                 }

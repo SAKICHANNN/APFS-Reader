@@ -364,6 +364,22 @@ local disk space, and the usual input and output verification. An explicit
 size is never increased. Omitting a size in `Save` or `SaveSparse` keeps
 the source size as before.
 
+### Filename rules for existing catalogs
+
+The existing-catalog experiments use the [Unicode 9.0 repertoire described
+by Apple](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/APFS_Guide/FAQ/FAQ.html).
+Code points are checked before decomposition. For case-insensitive names the
+comparison uses [canonical caseless matching](https://www.unicode.org/versions/Unicode16.0.0/core-spec/chapter-3/#G33992)
+with the full default [Unicode 9 case mappings](https://www.unicode.org/Public/9.0.0/ucd/CaseFolding.txt).
+The runtime supplies [stable canonical decomposition](https://www.unicode.org/reports/tr15/#Versioning_and_Stability).
+Only the hash input changes. Stored names keep their original UTF-8 bytes.
+
+Both experimental policies reject tied hashes within one directory.
+The checked-in samples exercise both settings, including the micro sign.
+These tests do not establish agreement with every Apple implementation.
+Existing standalone image and receipt formats retain their prior rules.
+See the [reproduction steps](../CONTRIBUTING.md#unicode-9-filename-checks).
+
 ### Distinct names with the same directory hash
 
 The directory hash uses 22 bits. A shared value is possible even for

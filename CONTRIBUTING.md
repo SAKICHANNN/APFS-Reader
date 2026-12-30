@@ -89,6 +89,27 @@ a sparse write past 16 GiB, replay and a nearly full 32 MiB manifest.
 The test uses the installed WinFsp interface without attaching a volume.
 Its backing stream shares repeated pages in memory.
 
+### Unicode 9 filename checks
+
+New native catalog tests cover the case-sensitive and case-insensitive
+[public fixtures](tools/fixtures.py). The `existing-names` group checks
+46 directory keys in each and rebuilds all 129 catalog records. It compares
+the original bytes, including the spelling of decomposed characters.
+These checks run in the fixtures profile. The build profile includes the
+smaller `unicode9-names` group without external data.
+
+After a Release build, the following optional check verifies the generated
+tables and the runtime against the pinned Unicode 9 data.
+
+```powershell
+python -I -B -X utf8 tools/unicode9.py --fetch
+python -I -B -X utf8 tools/unicode9.py
+```
+
+Only the first command can download missing inputs. They stay under
+`artifacts/unicode9`. The generator's `--emit` option writes C# source to
+standard output. The normal build uses the checked-in tables.
+
 ### Power cuts during native checkpoint writes
 
 Run the in-memory test from a Release checkout. It also runs in the default
