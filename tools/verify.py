@@ -259,6 +259,7 @@ def main():
             test("lab-checkpoint")
             test("existing-names")
             test("existing-volume")
+            test("existing-queue")
             test("fresh-image")
             test("sparse-output")
             test("workspace-data")

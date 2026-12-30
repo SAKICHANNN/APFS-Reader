@@ -140,6 +140,7 @@ if(args is ["workspace-native-wide"]){Suite.WideImportTests(native:true);return 
 if(args is ["workspace-import-wide"]){Suite.WideImportTests();return 0;}
 if(args is ["workspace-import"]){Suite.LabWorkspaceImportTests("artifacts");return 0;}
 if(args is ["checkpoint-exit","--synthetic-only"])return Suite.CheckpointExit();
+if(args is ["existing-queue"]){Suite.ExistingQueueTests();return 0;}
 if(args is ["existing-volume"]){Suite.ExistingVolumeTests();return 0;}
 if(args is ["existing-names"]){Suite.ExistingNames();return 0;}
 if(args is ["unicode9-vectors"]){Suite.Unicode9Vectors();return 0;}
