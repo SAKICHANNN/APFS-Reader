@@ -47,30 +47,40 @@ internal sealed partial class ExistingVolume
     }
     ReadOnlySpan<byte> Page(int block)=>image.AsSpan(checked(block*B),B);
 
-    internal ExistingVolume(ReadOnlySpan<byte> data,CancellationToken cancel=default)
+    static byte[] Detach(ReadOnlySpan<byte> data,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
         Need(data.Length is >=(4<<20) and <=(128<<20) && data.Length%B==0,"single-chunk capacity");
-        image=data.ToArray();
+        return data.ToArray();
+    }
+
+    internal ExistingVolume(ReadOnlySpan<byte> data,CancellationToken cancel=default)
+        :this(Detach(data,cancel),false,cancel){}
+
+    ExistingVolume(byte[] bytes,bool previous,CancellationToken cancel)
+    {
+        image=bytes;
         using var source=new Memory(image);
         var box=new Container(source,cancel);
-        Checkpoint=box.Latest;
+        Need(!previous || box.Checkpoints.Count>1,"prior checkpoint missing");
+        Checkpoint=box.Checkpoints[previous?1:0];
         ulong xid=Checkpoint.Xid;
         Need(box.BlockSize==B && box.Capacity==image.Length && box.Log.IsEmpty &&
             Checkpoint.VolumeIds.Count==1 && xid is >0 and <ulong.MaxValue,"container layout or history");
         var primary=Page(0);
         var nx=Page(Address((ulong)Checkpoint.Block));
-        Need(primary[8..984].SequenceEqual(nx[8..984]) && primary[992..].SequenceEqual(nx[992..]) &&
-            primary.U64(984)>=nx.U64(984) && nx.U64(96)==xid+1 && nx.U64(40)==(ulong)BlockCount,
-            "clean primary and latest descriptor");
+        Need(previous || primary[8..984].SequenceEqual(nx[8..984]) && primary[992..].SequenceEqual(nx[992..]) &&
+            primary.U64(984)>=nx.U64(984),"clean primary and latest descriptor");
+        Need(nx.U64(96)==xid+1 && nx.U64(40)==(ulong)BlockCount,"transaction and capacity");
         var selection=box.Inspect(Checkpoint,cancel);
-        Need(selection.Volumes.Count==1 && selection.Log.IsEmpty && !selection.Historical,"current volume");
+        Need(selection.Volumes.Count==1 && selection.Log.IsEmpty && selection.Historical==previous,"selected volume");
         Volume=selection.Volumes[0];
         Need(Volume.Xid==xid && Volume.Unsupported==null && Volume.Role==0 && Volume.Flags==1 &&
             Volume.Incompatible is 1 or 8 && Volume.GroupId==Guid.Empty && Volume.Snapshots==0 &&
             Volume.QuotaBlocks==0 && Volume.ReservedBlocks==0 && Volume.ExtentTreeType==0x40000002 &&
             Volume.SnapshotTreeType==0x40000002,"unsupported volume features");
         Names=Volume.CaseSensitive?CatalogNames.Unicode9:CatalogNames.Unicode9Folded;
+        Need(selection.Space.Pool!=null && selection.Space.Plan.Supported,"allocation pool unavailable");
         var tree=selection.Read(Volume,cancel);
         var space=selection.CheckSpace(tree,cancel);
         Need(!tree.Partial && !tree.Faulted && tree.VolumeSpace.Consistent &&
@@ -111,6 +121,17 @@ internal sealed partial class ExistingVolume
             DataPages+=(int)size;
         }
         Need((ulong)(DataPages+objects.Count-containerPages)==Volume.AllocatedBlocks,"volume ownership total");
+        allocation=InspectAllocation(selection.Space.Pool!);
+        if(!previous)
+        {
+            retired=box.Checkpoints.Skip(2).Select(p=>Address((ulong)p.Block)).ToArray();
+            if(box.Checkpoints.Count>1)
+            {
+                prior=new ExistingVolume(image,true,cancel);
+                CheckTransition(prior);
+            }
+            else Need(xid==1,"missing predecessor");
+        }
         tree.Verify(true,cancel);
         cancel.ThrowIfCancellationRequested();
     }

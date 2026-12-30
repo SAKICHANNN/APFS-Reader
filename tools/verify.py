@@ -260,6 +260,7 @@ def main():
             test("existing-names")
             test("existing-volume")
             test("existing-queue")
+            test("existing-space")
             test("fresh-image")
             test("sparse-output")
             test("workspace-data")
