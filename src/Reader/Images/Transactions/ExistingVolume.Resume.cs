@@ -43,28 +43,35 @@ internal sealed partial class ExistingVolume
             }
 
             PublicationStage FindBarrier(ExistingVolume.Pages image,CancellationToken cancel)
+                =>FindBarrier(plan.source,plan.writes,image,cancel);
+
+            static PublicationStage FindBarrier(ExistingVolume source,
+                List<(PublicationStage Stage,int At,Slot Page)> writes,
+                ExistingVolume.Pages image,CancellationToken cancel)
             {
                 cancel.ThrowIfCancellationRequested();
-                Need(image.Length==plan.source.Length,"incomplete staging image");
+                Need(image.Length==source.Length,"incomplete staging image");
                 byte[] scratch=ArrayPool<byte>.Shared.Rent(256<<10);
-                try{return CompareStages(image,scratch,cancel);}
+                try{return CompareStages(source,writes,image,scratch,cancel);}
                 finally{ArrayPool<byte>.Shared.Return(scratch,true);}
             }
 
-            PublicationStage CompareStages(ExistingVolume.Pages image,Span<byte> scratch,CancellationToken cancel)
+            static PublicationStage CompareStages(ExistingVolume source,
+                List<(PublicationStage Stage,int At,Slot Page)> writes,
+                ExistingVolume.Pages image,Span<byte> scratch,CancellationToken cancel)
             {
                 const int last=(int)PublicationStage.Clean;
                 int possible=(1<<last)-1;
                 long start=0;
                 using var window=new JournalWindow();
-                foreach(var group in plan.writes.GroupBy(w=>w.At).OrderBy(g=>g.Key))
+                foreach(var group in writes.GroupBy(w=>w.At).OrderBy(g=>g.Key))
                 {
                     cancel.ThrowIfCancellationRequested();
                     long at=(long)group.Key*B;
-                    Unchanged(image,start,at,scratch,cancel);
+                    Unchanged(source,image,start,at,scratch,cancel);
                     start=at+B;
                     var observed=image.Page(group.Key);
-                    var before=plan.source.Page(group.Key);
+                    var before=source.Page(group.Key);
                     var changes=group.ToArray();
                     int next=0;
                     bool exact=before.SequenceEqual(observed);
@@ -84,14 +91,14 @@ internal sealed partial class ExistingVolume
                     }
                     Need(possible!=0 && next==changes.Length,"unexpected sectors or crossed publication barriers");
                 }
-                Unchanged(image,start,image.Length,scratch,cancel);
+                Unchanged(source,image,start,image.Length,scratch,cancel);
                 cancel.ThrowIfCancellationRequested();
                 for(int n=last;n>=1;n--)
                     if((possible&(1<<(n-1)))!=0)return (PublicationStage)n;
                 throw new InvalidDataException("No consistent publication stage.");
             }
 
-            void Unchanged(ExistingVolume.Pages image,long at,long end,Span<byte> scratch,
+            static void Unchanged(ExistingVolume source,ExistingVolume.Pages image,long at,long end,Span<byte> scratch,
                 CancellationToken cancel)
             {
                 Need(at>=0 && at<=end && end<=image.Length && (at|end)%B==0,"staging extent");
@@ -103,7 +110,7 @@ internal sealed partial class ExistingVolume
                     var observed=scratch[..n];
                     var original=scratch.Slice(window,n);
                     image.Read(at,observed);
-                    plan.source.CopyTo(at,original);
+                    source.CopyTo(at,original);
                     Need(observed.SequenceEqual(original),"staging data changed outside the write set");
                     at+=n;
                 }

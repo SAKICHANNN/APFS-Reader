@@ -1076,6 +1076,29 @@ can still tear. An incomplete stage is never a published image. Preserve
 the base and journal for recovery and leave partial files alone. See the
 [sector cut tests](../CONTRIBUTING.md#power-cuts-during-native-checkpoint-writes).
 
+### Reconstructing one native transaction in memory
+
+The internal change record captures a checked transaction on a 4 to
+128 MiB image. It holds at most 4,096 page transfers. Each entry stores
+its stage, page address, original 4 KiB and proposed 4 KiB. A descriptor
+retired and then reused has two entries with identical original bytes.
+The header binds the original transaction ID, container and volume IDs,
+size and both complete image hashes. The caller must keep a trusted
+SHA-256 of the record separately. The record can contain deleted data.
+
+Recovery requires the observed image bytes, the record and that trusted
+digest. It reconstructs two private views, checks both full hashes,
+opens both APFS checkpoints and validates allocation and identity. It
+also checks that one global interrupted stage explains every observed
+512-byte sector. A mismatch outside the transfer set or a completed
+later stage with missing earlier writes fails the check. Several stages
+can look identical if they write the same bytes. The reported stage is
+the last compatible one. Separate digest comparisons establish whether
+either complete image is already present.
+
+The record is experimental and private. It provides no path to a device,
+no repair command and no authority to overwrite an observed file.
+
 ### Keeping file contents stable during a native write
 
 A multi-chunk transaction can read its proposed file and its expected

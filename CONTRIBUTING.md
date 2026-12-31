@@ -144,6 +144,13 @@ The test also rejects unrelated changes, conflicting data, a missing
 earlier sector, truncation and cancellation. This in-memory retry needs
 the exact original input and edit. It cannot recover an unknown disk.
 
+Run `existing-change-record` to reconstruct both sides of a single
+transaction without the original plan. The memory test covers five
+successive edits, mixed sectors within one stage, a torn primary,
+missing transfers and mismatched records. It checks every byte of both
+views and modifies the caller's buffers afterwards to detect aliasing.
+The test accepts no path or drive letter.
+
 ### Small appends to a large file
 
 Use `local-append` with the same test executable. The profile seeds a
