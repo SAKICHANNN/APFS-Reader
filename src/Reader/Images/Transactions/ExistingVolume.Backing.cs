@@ -29,6 +29,7 @@ internal sealed partial class ExistingVolume
         {
             if(slot.Bytes!=null)return slot.Bytes;
             var record=slot.Record??throw new InvalidDataException("Missing committed data record.");
+            Need(!record.Log.FailureObserved,"journal no longer available");
             decoded??=new byte[WorkspaceData.Page];
             if(!ReferenceEquals(record,last))
             {

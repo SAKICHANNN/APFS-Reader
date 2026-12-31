@@ -36,7 +36,7 @@ public static partial class NativeImages
         var receipt=WorkspaceReceipt.Capture(log,pin.Stream,identity,expected,cancel,progress);
         pin.VerifyLocalHistory();
         Report(progress,cancel,"Applying the saved edits to a private copy");
-        var next=ExistingVolume.Editor.Rebuild(binding,log,receipt,cancel);
+        var next=ExistingVolume.Editor.BorrowReplay(binding,log,receipt,cancel);
         void Progress(long at,long total)=>Report(progress,cancel,"Checking planned copy bytes",at,total);
         var layout=ExistingVolume.FlatSize(next.Length)?null:new ExistingVolume.CopyLayout(next,cancel,Progress);
         string outputHash=layout?.Digest??next.DigestWithCancellation(cancel,Progress);

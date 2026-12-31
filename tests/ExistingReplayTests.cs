@@ -1,3 +1,4 @@
+using Apfs.Core;
 using Apfs.Mount;
 using Apfs.Reader;
 using Apfs.Reader.Transactions;
@@ -50,6 +51,8 @@ internal static partial class Suite
                 Reject<InvalidDataException>(()=>new ExistingVolume.Editor(source,lab.Tree),
                     "a live editor cannot adopt a populated journal");
             }
+            ExistingVolume independent,borrowed;
+            long warm;
             using(var input=new FileStream(journal,FileMode.Open,FileAccess.Read,FileShare.None))
             using(var log=new WorkspaceLog(input,id,false))
             {
@@ -68,8 +71,13 @@ internal static partial class Suite
                     "changed byte in unused space rejects the binding");
                 var first=Rebuild(receipt);
                 planned=first.Digest;
-                var second=Rebuild(receipt);
-                Require(first.Checkpoint.Xid==5 && first.PreviousXid==4 && first.Digest==second.Digest &&
+                independent=Rebuild(receipt);
+                var pin=new ExistingVolume.SourceBinding(source,default);
+                borrowed=ExistingVolume.Editor.BorrowReplay(pin,log,receipt,default);
+                Require(independent.JournalPages==0 && first.JournalPages==0 && borrowed.JournalPages==34 &&
+                    borrowed.Digest==planned && Contents(borrowed.View,"Projects/draft").SequenceEqual(payload),
+                    "pinned and independent replays have the same bytes");
+                Require(first.Checkpoint.Xid==5 && first.PreviousXid==4 && first.Digest==independent.Digest &&
                     first.Volume.Uuid==source.Volume.Uuid && first.View.Find("empty")==null &&
                     first.View.Find("Projects/previous")!.ObjectId==18 &&
                     Contents(first.View,"Projects/draft").SequenceEqual(payload),"deterministic offline projection");
@@ -78,7 +86,15 @@ internal static partial class Suite
                 Require(Contents(first.View,"hardlink").SequenceEqual(linked) &&
                     Contents(first.View,"dir/file").SequenceEqual(linked),"restored linked data");
                 Require(receipt==WorkspaceReceipt.Capture(log,input,id,expected),"journal intact");
+                warm=((ExtentData)borrowed.View.Find("Projects/draft")!.Data!).Parts[0].Physical;
+                byte[] prefixBytes=new byte[7];
+                borrowed.CopyTo(warm,prefixBytes);
+                Require(prefixBytes.SequenceEqual(payload.Take(7)),"warm journal window");
             }
+            Require(independent.Digest==planned && Contents(independent.View,"Projects/draft").SequenceEqual(payload),
+                "independent replay outlives the journal");
+            Reject<InvalidDataException>(()=>borrowed.CopyTo(warm,new byte[7]),"cache expires with the journal");
+            Reject<InvalidDataException>(()=>_ = borrowed.Digest,"borrowed data expires with the journal");
             SaveExistingCopy(source,prefix,flat,journal,expected,planned,payload);
             Console.WriteLine($"REVISION-INPUTS  {Path.GetFileName(root)} {source.Names} {expected} {planned}");
             Require(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(flat)))==source.Digest &&

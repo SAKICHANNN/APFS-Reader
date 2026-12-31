@@ -79,10 +79,16 @@ internal sealed partial class ExistingVolume
         // it were the input that assigned the workspace's name keys.
         internal static ExistingVolume Rebuild(ExistingVolume source,WorkspaceLog log,
             WorkspaceReceipt receipt,CancellationToken cancel=default)
-            =>Rebuild(new SourceBinding(source,cancel),log,receipt,cancel);
+            =>Replay(new SourceBinding(source,cancel),log,receipt,cancel,false);
 
-        internal static ExistingVolume Rebuild(SourceBinding binding,WorkspaceLog log,
+        // Only the save owner can borrow the record pages. It must keep both
+        // checked inputs open through the last copy and receipt verification.
+        internal static ExistingVolume BorrowReplay(SourceBinding binding,WorkspaceLog log,
             WorkspaceReceipt receipt,CancellationToken cancel)
+            =>Replay(binding,log,receipt,cancel,true);
+
+        static ExistingVolume Replay(SourceBinding binding,WorkspaceLog log,
+            WorkspaceReceipt receipt,CancellationToken cancel,bool borrow)
         {
             var source=binding.Source;
             cancel.ThrowIfCancellationRequested();
@@ -94,7 +100,7 @@ internal sealed partial class ExistingVolume
             log.VerifyCommitted(cancel,receipt.Sha256);
             var tree=new WorkspaceTree(source.View,log,static ()=>0,cancel,imageAttributes:true);
             var editor=new Editor(source,tree,receipt,cancel);
-            editor.Flush(true,cancel);
+            editor.Apply(true,cancel,null,borrow);
             Need(editor.generation==receipt.Generation && editor.seal==receipt.Sha256,"journal changed on replay");
             return editor.current;
         }
@@ -158,7 +164,7 @@ internal sealed partial class ExistingVolume
 
         internal void Flush(bool final,CancellationToken cancel)=>Apply(final,cancel,null);
 
-        void Apply(bool final,CancellationToken cancel,FreshImageFile.ExistingStage? target)
+        void Apply(bool final,CancellationToken cancel,FreshImageFile.ExistingStage? target,bool borrow=false)
         {
             lock(gate)
             {
@@ -178,7 +184,7 @@ internal sealed partial class ExistingVolume
                 var state=BindNames(nodes);
                 ulong stamp=Stamp(nodes);
                 var next=Revision.Project(current,accepted,state,saved,nodes,stamp,cancel,
-                    retainJournal:target!=null);
+                    retainJournal:target!=null || borrow);
                 var publication=next==null?null:new Revision.Publication(next);
                 var updated=publication?.Verified??current;
                 Validate(updated,saved,nodes,state,cancel);
