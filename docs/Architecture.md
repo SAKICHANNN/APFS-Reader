@@ -1184,6 +1184,15 @@ hash must agree with the receipts. The last receipt must cover the
 whole journal. Replaying just the last directory tree in a single
 commit would omit intermediate allocations and identifiers.
 
+The combined verifier takes a read-only observation and independent
+terminal intent hash. With the expected final version and count, it
+loads the linked intents, checks each record against its pin, walks
+back to the first image and reprojects the closed workspace. It then
+rereads every intent, record and pin and rechecks the observation and
+journal. The storage owner must keep the inputs stable throughout.
+A result distinguishes the actual observed bytes from the proposed
+checkpoint. Verification never promotes a proposed edit.
+
 ### Keeping file contents stable during a native write
 
 A multi-chunk transaction can read its proposed file and its expected

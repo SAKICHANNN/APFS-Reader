@@ -107,8 +107,8 @@ def hex_digest(data):
     return digest(data).hex().upper().encode("ascii")
 
 
-def rebuild(record, observed, stop):
-    check(len(record) == PAGE + 160 * ROW and len(observed) == SIZE, "Incomplete persisted transfer")
+def rebuild(record, observed, stop, pages=160):
+    check(pages in (20, 160) and len(record) == PAGE + pages * ROW and len(observed) == SIZE, "Incomplete persisted transfer")
     old, new = bytearray(observed), bytearray(observed)
     changes = []
     for pos in range(PAGE, len(record), ROW):

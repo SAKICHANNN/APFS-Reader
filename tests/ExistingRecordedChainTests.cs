@@ -30,10 +30,18 @@ internal static partial class Suite
             readonly List<SafeFileHandle> retained=[];
             internal int Writes,Headers,Barriers;
             internal string? AnchorHash;
+            internal string? ExitAt;
+            bool interrupt;
             public void Anchor(ulong xid,string digest)
             {
                 Require(xid==(ulong)Headers+3 && Barriers==Headers*7,"independent anchor before changing bytes");
                 AnchorHash=digest;
+                if(xid==10 && ExitAt!=null)
+                {
+                    Console.WriteLine($"CHAINEXIT  {ExitAt} {Path.GetFileName(folder.Folder)} {digest}");
+                    Console.Out.Flush();
+                    interrupt=true;
+                }
             }
             public long Length=>RandomAccess.GetLength(live);
 
@@ -54,6 +62,17 @@ internal static partial class Suite
             {
                 Require(Length==4*MiB && at>=0 && at<=Length-bytes.Length && at%Bs==0 && bytes.Length%Bs==0 &&
                     (stage==Stage.Clean)==(at==0),"bounded live write");
+                if(interrupt)
+                {
+                    if(ExitAt=="Ready")Environment.Exit(73);
+                    if((stage==Stage.Payload && ExitAt=="PayloadSector") ||
+                        (stage==Stage.Clean && ExitAt=="PrimarySector"))
+                    {
+                        RandomAccess.Write(live,bytes[..512],at);
+                        RandomAccess.FlushToDisk(live);
+                        Environment.Exit(73);
+                    }
+                }
                 RandomAccess.Write(live,bytes,at);
                 Writes+=bytes.Length/Bs;
                 if(at==0)Headers++;
@@ -64,6 +83,7 @@ internal static partial class Suite
                 Require((int)stage==Barriers%7+1,"ordered native file flush");
                 RandomAccess.FlushToDisk(live);
                 Barriers++;
+                if(interrupt && ExitAt==stage.ToString())Environment.Exit(73);
             }
             public (Publication.IChangeStore,Publication.IChangeStore,Publication.IChangeStore) Begin(ulong xid)
             {
@@ -152,6 +172,7 @@ internal static partial class Suite
                 Require(rebuilt.JournalPages==0 && RecordImage(rebuilt).SequenceEqual(data) &&
                     !log.FailureObserved,"journal alone regenerates every recorded checkpoint");
             }
+            ChangedChain(folder,data,anchor);
             Console.WriteLine($"CHAIN  {Path.GetFileName(folder.Folder)} {first} {last} {anchor}");
             foreach(var step in steps)
                 Console.WriteLine($"STEP  {step.Xid} {step.Generation} {step.JournalBytes} {step.JournalSha256} "+

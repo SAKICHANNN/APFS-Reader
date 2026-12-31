@@ -566,6 +566,22 @@ only the reconstructed starting image and the closed workspace journal.
 It checks each result against the saved receipts and refuses missing
 steps, mismatched prefixes and changed page or image hashes.
 
+### Reopen after exit during the eighth Windows save
+
+```powershell
+& $python -I -B -X utf8 tools/check-recorded-restart.py
+```
+
+This starts ten writers in the same offline checkout. Each stops
+inside the eighth Windows save, after sending its terminal intent hash
+to the parent. Each new reader receives only a generated folder ID and
+that hash. No program receives a writable path. The reader validates
+the intent sequence, reconstructs the first image and replays the
+closed workspace before checking the stored evidence again. The parent
+checks the exact interrupted bytes, all planned transfers and 25 APFS
+views per case. It also checks that an incorrect hash fails. The test
+covers process exits with the OS still running.
+
 ### Check physical ownership across extent boundaries
 
 Run this test in the same offline checkout. The two files occupy

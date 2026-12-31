@@ -24,11 +24,17 @@ def transcript():
     match = re.fullmatch(rb"CHAIN  (recorded-[0-9a-f]{32}) ([0-9A-F]{64}) ([0-9A-F]{64}) ([0-9A-F]{64})", lines[0])
     check(match, "Unexpected chain header")
     folder, opening, final, anchor = match.groups()
+    steps = parse_steps(lines[1:-1], opening, final, b"STEP")
+    return base["SCRATCH"] / folder.decode("ascii"), opening, final, steps, anchor
+
+
+def parse_steps(lines, opening, final, kind):
+    check(len(lines) == 8 and kind in (b"STEP", b"PLAN"), "Incomplete transaction list")
     steps = {}
     previous_generation = previous_size = 0
     before = opening
-    for xid, line in enumerate(lines[1:-1], 3):
-        row = re.fullmatch(rb"STEP  ([0-9]{1,2}) ([1-9][0-9]{0,5}) ([1-9][0-9]{0,6}) ([0-9A-F]{64}) "
+    for xid, line in enumerate(lines, 3):
+        row = re.fullmatch(kind + rb"  ([0-9]{1,2}) ([1-9][0-9]{0,5}) ([1-9][0-9]{0,6}) ([0-9A-F]{64}) "
                            rb"([1-9][0-9]{0,2}) ([0-9A-F]{64}) ([0-9A-F]{64})", line)
         check(row and int(row[1]) == xid, "Unexpected transaction position")
         generation, length = int(row[2]), int(row[3])
@@ -37,7 +43,7 @@ def transcript():
         steps[xid] = generation, length, row[4], int(row[5]), row[6], before, row[7]
         before, previous_generation, previous_size = row[7], generation, length
     check(before == final, "Wrong last receipt")
-    return base["SCRATCH"] / folder.decode("ascii"), opening, final, steps, anchor
+    return steps
 
 
 def restore(transaction, current, xid, count, before, after):
@@ -142,13 +148,8 @@ def intents(folder, steps, head):
     check(previous.hex().upper().encode("ascii") == head, "Wrong terminal intent anchor")
 
 
-def main():
-    folder, opening, final, steps, head = transcript()
-    base["ordinary"](folder)
-    import pyfsapfs
-    check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
+def verify(pyfsapfs, folder, opening, steps, head, image):
     intents(folder, steps, head)
-    image = load(folder, "live.apfs", final)
     journal = load(folder, "changes.apfswork", steps[10][2])
     check(len(journal) == steps[10][1], "Unexpected journal length")
     seals = journal_seals(journal)
@@ -169,6 +170,14 @@ def main():
         image = previous
     check(digest(image) == opening, "Original image mismatch")
     inspect(pyfsapfs, image, 2)
+
+
+def main():
+    folder, opening, final, steps, head = transcript()
+    base["ordinary"](folder)
+    import pyfsapfs
+    check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
+    verify(pyfsapfs, folder, opening, steps, head, load(folder, "live.apfs", final))
     print("PASS  26 file hashes, 8 linked intents, 8 journal prefixes, 8 reverse and forward transfers, 25 independent APFS views")
 
 

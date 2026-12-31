@@ -190,6 +190,18 @@ if(args is ["existing-recorded-read","--synthetic-only"] && Console.IsInputRedir
     try{Suite.ExistingRecordedRead();return 0;}
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
+if(args is ["existing-chain-exit","--synthetic-only","Ready" or "Retired" or "PayloadSector" or
+    "Payload" or "Objects" or "Space" or "Map" or "Checkpoint" or "PrimarySector" or "Clean"] &&
+    Console.IsOutputRedirected)
+{
+    try{Suite.ExistingChainExit(args[2]);return 1;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
+if(args is ["existing-chain-read","--synthetic-only"] && Console.IsInputRedirected && Console.IsOutputRedirected)
+{
+    try{Suite.ExistingChainRead();return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-recorded-chain","--synthetic-only"])
 {
     try{Suite.ExistingRecordedChain();return 0;}
