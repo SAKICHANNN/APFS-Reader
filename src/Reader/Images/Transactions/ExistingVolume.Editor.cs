@@ -20,11 +20,14 @@ internal sealed partial class ExistingVolume
         internal ExistingVolume Source {get;}
         internal string Sha256 {get;}
         internal string Identity {get;}
+        internal Apfs.Core.Catalog Dispatch {get;}
+        readonly Session? owner;
 
         internal SourceBinding(ExistingVolume source,CancellationToken cancel,Action<long,long>? progress=null)
         {
             cancel.ThrowIfCancellationRequested();
             Source=source;
+            Dispatch=source.View;
             var part=DiskLayout.Read(source.image).Single();
             var box=new Container(source.image,cancel);
             Need(box.Latest.Xid==source.Checkpoint.Xid && box.Latest.Block==source.Checkpoint.Block,
@@ -32,6 +35,15 @@ internal sealed partial class ExistingVolume
             Sha256=source.DigestWithCancellation(cancel,progress);
             Identity=Session.FlatWorkspaceIdentity(part,box,source.View,Sha256,cancel);
         }
+
+        internal SourceBinding(ExistingVolume source,Session session,string path,CancellationToken cancel)
+            :this(source,cancel)
+        {
+            owner=session;
+            Dispatch=owner.BindExisting(path,this,cancel);
+        }
+
+        internal void Confirm()=>owner?.ConfirmExisting(Dispatch,Sha256);
     }
 
     // Keep the APFS identity independent of the workspace name key.
@@ -90,7 +102,7 @@ internal sealed partial class ExistingVolume
             original=current=source;
             live=tree;
             log=tree.CommittedLog;
-            Need(ReferenceEquals(tree.Catalog,original.View) && !tree.Failed && log.RecoveredTailBytes==0 &&
+            Need(ReferenceEquals(tree.Catalog,binding?.Dispatch??original.View) && !tree.Failed && log.RecoveredTailBytes==0 &&
                 (binding==null || ReferenceEquals(binding.Source,original) && receipt==null) &&
                 (receipt!=null || log.Generation==0 && log.SourceIdentity==(binding?.Identity??original.WorkspaceId(cancel))),
                 "unbound starting workspace");
@@ -98,12 +110,12 @@ internal sealed partial class ExistingVolume
             seal=log.Fingerprint??throw new InvalidDataException("Missing opening journal fingerprint.");
             Need(receipt==null || seal==receipt.Sha256,"journal differs from saved check");
             if(receipt==null)log.VerifyCommitted(cancel,seal);
-            var nodes=receipt==null?Compare(tree.Replay(original.View,cancel),true,cancel):
+            var nodes=receipt==null?Compare(tree.Replay(tree.Catalog,cancel),true,cancel):
                 WorkspaceTree.SourceNodes(original.View,tree.ImageAttributes,cancel).Values.ToList();
             accepted=[];
             foreach(var n in nodes)
             {
-                var entry=original.View.Find(n.Path);
+                var entry=tree.Catalog.Find(n.Path);
                 Need(entry!=null && entry.ObjectId==n.Body.Source?.ObjectId &&
                     entry.IsFolder==n.Folder && n.Key<WorkspaceTree.FirstNew,"workspace source identity");
                 accepted.Add(n.Key,new(entry!.ObjectId,n.Parent?.Key??0,n.Name,entry.OriginalName,
@@ -153,7 +165,7 @@ internal sealed partial class ExistingVolume
                 Need(!live.Failed && revision>=generation && (revision!=generation || seal==digest),
                     "journal regressed or changed");
                 log.VerifyCommitted(cancel,digest);
-                var saved=live.Replay(original.View,cancel);
+                var saved=live.Replay(live.Catalog,cancel);
                 var nodes=Compare(saved,final,cancel);
                 if(revision==generation)
                 {

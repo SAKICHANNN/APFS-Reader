@@ -266,6 +266,7 @@ def main():
             test("existing-audit")
             test("existing-stage")
             test("existing-session")
+            test("existing-host")
             test("existing-admission")
             test("existing-pressure")
             test("existing-stream")

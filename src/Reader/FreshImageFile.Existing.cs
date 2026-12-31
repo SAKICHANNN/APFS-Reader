@@ -26,7 +26,7 @@ internal sealed partial class FreshImageFile
         long transferred;
         internal long Transferred{get{lock(file.gate)return transferred;}}
 
-        internal ExistingStage(string image,string destination,CancellationToken cancel=default)
+        internal ExistingStage(string image,string destination,CancellationToken cancel=default,Session? owner=null)
         {
             cancel.ThrowIfCancellationRequested();
             WorkspaceFileGuard.CheckImagePath(image);
@@ -39,7 +39,7 @@ internal sealed partial class FreshImageFile
             {
                 var source=ExistingVolume.BorrowFlat(original,cancel);
                 NativeImages.RequireLabel(source.Volume.Name);
-                Binding=new(source,cancel);
+                Binding=owner==null?new(source,cancel):new(source,owner,original.PathName,cancel);
                 CheckInput();
                 file=Create(destination,source.Length);
                 try
@@ -55,6 +55,7 @@ internal sealed partial class FreshImageFile
 
         void CheckInput()
         {
+            Binding.Confirm();
             if(!original.SameFile)throw new IOException("The original image changed.");
         }
 
@@ -173,11 +174,11 @@ internal sealed partial class FreshImageFile
                 phase=Phase.Ready;
             },cancel);
 
-        internal sealed record Journal(WorkspaceTree Tree,FileStream Stream,WorkspaceReceipt Receipt)
+        internal sealed record Journal(WorkspaceTree Tree,FileStream Stream,WorkspaceReceipt Receipt,string OutputSha256)
         {
             internal void Verify(ExistingVolume.SourceBinding binding,CancellationToken cancel)
             {
-                CheckRevision(ReferenceEquals(binding.Source.View,Tree.Catalog) &&
+                CheckRevision(ReferenceEquals(binding.Dispatch,Tree.Catalog) &&
                     Tree.PublicationDrained(Receipt.Generation) && Receipt.SourceId==binding.Identity);
                 var log=Tree.CommittedLog;
                 CheckRevision(log.Fingerprint==Receipt.Sha256 &&
@@ -203,6 +204,7 @@ internal sealed partial class FreshImageFile
                     journal?.Verify(Binding,cancel);
                     target.VerifyFinished(expected,cancel);
                     string digest=expected.DigestWithCancellation(cancel);
+                    CheckRevision(journal==null || journal.OutputSha256==digest);
                     file.stage=Stage.Sealed;
                     file.hash=digest;
                     ImageResult result;

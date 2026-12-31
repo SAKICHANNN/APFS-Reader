@@ -474,6 +474,14 @@ recalculates the allowance from the new allocation map. The estimate
 cannot guarantee a fit for every fragmented tree or queue. The complete
 planner and readback still have to succeed.
 
+The `existing-host` test uses two pinned handles to the same original.
+The Windows dispatcher retains its catalog while the writer derives an
+independent model. File path, complete image digest, current checkpoint,
+volume and Windows name mapping must agree before staging. Replacing the
+live catalog, even with a new selection of the same checkpoint, blocks
+release. Only the drained state has an output digest. It must still
+match the complete staging readback before the final rename.
+
 ### Saving a private revision of a flat image
 
 `NativeImages.SaveRevision` writes a new, full-size file. It requires an
