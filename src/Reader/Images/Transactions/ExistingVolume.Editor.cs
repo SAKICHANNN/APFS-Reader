@@ -1,22 +1,21 @@
 using Apfs.Core;
 using Apfs.Mount;
-using System.Security.Cryptography;
 using Node=Apfs.Mount.WorkspaceTree.Node;
 
 namespace Apfs.Reader.Transactions;
 
 internal sealed partial class ExistingVolume
 {
-    internal string Digest=>Convert.ToHexString(SHA256.HashData(image));
+    internal string Digest=>DigestWithCancellation(default);
+    internal string DigestWithCancellation(CancellationToken cancel)=>image.Hash(cancel);
 
     internal string WorkspaceId(CancellationToken cancel=default)
     {
         cancel.ThrowIfCancellationRequested();
-        using var file=new Memory(image);
-        var part=DiskLayout.Read(file).Single();
-        var box=new Container(file,cancel);
+        var part=DiskLayout.Read(image).Single();
+        var box=new Container(image,cancel);
         Need(box.Latest.Xid==Checkpoint.Xid && box.Latest.Block==Checkpoint.Block,"workspace checkpoint");
-        return Session.FlatWorkspaceIdentity(part,box,View,Digest,cancel);
+        return Session.FlatWorkspaceIdentity(part,box,View,DigestWithCancellation(cancel),cancel);
     }
 
     // Keep the APFS identity independent of the workspace name key.

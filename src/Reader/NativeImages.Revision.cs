@@ -28,14 +28,14 @@ public static partial class NativeImages
         using var input=new ImageSource(image,cancel);
         var original=ReadRevisionSource(input,cancel);
         RequireLabel(original.Volume.Name);
-        string sourceHash=original.Digest;
+        string sourceHash=original.DigestWithCancellation(cancel);
         string identity=original.WorkspaceId(cancel);
         using var log=new WorkspaceLog(pin.Stream,identity,false,cancel);
         var receipt=WorkspaceReceipt.Capture(log,pin.Stream,identity,expected,cancel,progress);
         pin.VerifyLocalHistory();
         Report(progress,cancel,"Applying the saved edits to a private copy");
         var next=ExistingVolume.Editor.Rebuild(original,log,receipt,cancel);
-        string outputHash=next.Digest;
+        string outputHash=next.DigestWithCancellation(cancel);
         cancel.ThrowIfCancellationRequested();
 
         using var stage=FreshImageFile.Create(destination,next.Length);
@@ -44,9 +44,9 @@ public static partial class NativeImages
         {
             while(stage.Written<next.Length)
             {
-                int at=checked((int)stage.Written);
+                long at=stage.Written;
                 Report(progress,cancel,"Writing the edited copy",at,next.Length);
-                var block=buffer.AsSpan(0,Math.Min(buffer.Length,next.Length-at));
+                var block=buffer.AsSpan(0,(int)Math.Min(buffer.Length,next.Length-at));
                 next.CopyTo(at,block);
                 stage.Append(block);
             }

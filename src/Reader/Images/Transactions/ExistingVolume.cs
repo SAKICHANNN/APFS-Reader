@@ -10,7 +10,7 @@ internal sealed partial class ExistingVolume
 {
     const int B=4096;
     const ulong Mask=(1UL<<60)-1;
-    readonly byte[] image;
+    readonly Pages image;
     readonly SortedSet<int> objects=[];
     readonly Dictionary<ulong,int> nodes=[];
     readonly int containerPages;
@@ -19,9 +19,9 @@ internal sealed partial class ExistingVolume
     internal readonly ImageTree Catalog,References;
     internal readonly Apfs.Core.Catalog View;
     internal readonly CatalogNames Names;
-    internal int BlockCount=>image.Length/B;
-    internal int Length=>image.Length;
-    internal void CopyTo(int offset,Span<byte> buffer)=>image.AsSpan(offset,buffer.Length).CopyTo(buffer);
+    internal int BlockCount=>checked((int)(image.Length/B));
+    internal long Length=>image.Length;
+    internal void CopyTo(long offset,Span<byte> buffer)=>image.Read(offset,buffer);
     internal int CatalogPages=>nodes.Count;
     internal int[] Metadata=>[..objects];
     internal int ContainerPages=>containerPages;
@@ -29,6 +29,7 @@ internal sealed partial class ExistingVolume
 
     sealed class Memory(byte[] bytes):ISource
     {
+        internal ReadOnlySpan<byte> Page(int block)=>bytes.AsSpan(checked(block*B),B);
         public long Length=>bytes.Length;
         public void Read(long at,Span<byte> target)
         {
@@ -48,23 +49,22 @@ internal sealed partial class ExistingVolume
         Need(block>0 && block<(ulong)BlockCount,"page address");
         return (int)block;
     }
-    ReadOnlySpan<byte> Page(int block)=>image.AsSpan(checked(block*B),B);
+    ReadOnlySpan<byte> Page(int block)=>image.Page(block);
 
-    static byte[] Detach(ReadOnlySpan<byte> data,CancellationToken cancel)
+    static Pages Detach(ReadOnlySpan<byte> data,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
         Need(data.Length is >=(4<<20) and <=(128<<20) && data.Length%B==0,"single-chunk capacity");
-        return data.ToArray();
+        return new(new Memory(data.ToArray()));
     }
 
     internal ExistingVolume(ReadOnlySpan<byte> data,CancellationToken cancel=default)
         :this(Detach(data,cancel),false,cancel){}
 
-    ExistingVolume(byte[] bytes,bool previous,CancellationToken cancel)
+    ExistingVolume(Pages bytes,bool previous,CancellationToken cancel)
     {
         image=bytes;
-        using var source=new Memory(image);
-        var box=new Container(source,cancel);
+        var box=new Container(image,cancel);
         Need(!previous || box.Checkpoints.Count>1,"prior checkpoint missing");
         Checkpoint=box.Checkpoints[previous?1:0];
         ulong xid=Checkpoint.Xid;

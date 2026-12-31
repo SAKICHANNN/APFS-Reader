@@ -21,7 +21,7 @@ internal sealed partial class ExistingVolume
                     cancel.ThrowIfCancellationRequested();
                     if(write.Stage>=stage)write.Bytes.CopyTo(result,write.At*B);
                 }
-                plan.Verify(result);
+                plan.Verify(new Pages(new Memory(result)));
                 cancel.ThrowIfCancellationRequested();
                 return result;
             }
@@ -69,10 +69,9 @@ internal sealed partial class ExistingVolume
                 while(at<end)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    int length=Math.Min(end-at,1<<20);
-                    Need(image.Slice(at,length).SequenceEqual(plan.source.image.AsSpan(at,length)),
+                    Need(end-at>=B && at%B==0 && image.Slice(at,B).SequenceEqual(plan.source.Page(at/B)),
                         "staging data changed outside the write set");
-                    at+=length;
+                    at+=B;
                 }
             }
 

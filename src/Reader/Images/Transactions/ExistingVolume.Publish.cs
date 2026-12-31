@@ -23,7 +23,7 @@ internal sealed partial class ExistingVolume
             {
                 this.plan=plan;
                 plan.Build();
-                Verified=plan.Verify(Snapshot(PublicationStage.Clean));
+                Verified=plan.Verify(plan.source.image.Apply(plan.writes,PublicationStage.Clean));
             }
 
             internal int[] Pages(PublicationStage stage)=>
@@ -32,13 +32,7 @@ internal sealed partial class ExistingVolume
             internal byte[] Snapshot(PublicationStage stage)
             {
                 Need(Enum.IsDefined(stage),"unknown publication stage");
-                var bytes=plan.source.image.ToArray();
-                foreach(var write in plan.writes)
-                {
-                    if(write.Stage>stage)break;
-                    write.Bytes.CopyTo(bytes,write.At*B);
-                }
-                return bytes;
+                return (stage==PublicationStage.Clean?Verified.image:plan.source.image.Apply(plan.writes,stage)).ToArray();
             }
         }
 
@@ -95,7 +89,7 @@ internal sealed partial class ExistingVolume
                 pair.First.Value.AsSpan().SequenceEqual(pair.Second.Value)),"published record changed");
         }
 
-        ExistingVolume Verify(byte[] output)
+        ExistingVolume Verify(Pages output)
         {
             var next=new ExistingVolume(output,false,cancel);
             Need(next.Checkpoint.Xid==xid && next.PreviousXid==source.Checkpoint.Xid &&

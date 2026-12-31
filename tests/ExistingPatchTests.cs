@@ -38,11 +38,28 @@ internal static partial class Suite
                 after.Select((p,i)=>changed.Contains(i)?fresh.Contains(p):p==old[i]).All(x=>x),
                 "unchanged logical pages retain the same physical address");
             var image=frame.Snapshot(PublicationStage.Clean);
+            // The file reader may request any alignment, including slices
+            // crossing a changed page, a retained page and a hole in the map.
+            var window=new byte[2*B+71];
+            foreach(int page in frame.Pages(PublicationStage.Payload).Concat(frame.Pages(PublicationStage.Checkpoint))
+                .Append(0).Append(view.BlockCount-1))
+            {
+                int at=Math.Max(0,page*B-17);
+                var part=window.AsSpan(0,Math.Min(window.Length,image.Length-at));
+                frame.Verified.CopyTo(at,part);
+                Require(part.SequenceEqual(image.AsSpan(at,part.Length)),"unaligned read across page boundaries");
+                part.Fill(0xad);
+            }
+            frame.Verified.CopyTo(image.Length,Span<byte>.Empty);
+            Require(frame.Verified.Digest==Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image)),
+                "ranged digest covers all bytes");
             if(next.Length%B!=0)
                 Require(!image.AsSpan(after[^1]*B+next.Length%B,B-next.Length%B).ContainsAnyExcept((byte)0),
                     "no stale bytes beyond EOF");
             PublishedHistory(image,xid,new(){{xid-1,body},{xid,next}},aliases);
             view=frame.Verified;
+            image.AsSpan().Clear();
+            Require(Contents(view.View,"dir/file").SequenceEqual(next),"snapshot is never shared with the caller");
             body=next;
         }
 
