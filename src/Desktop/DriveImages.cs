@@ -200,7 +200,11 @@ public partial class DriveCenter
         try
         {
             var dialog=NewImageDialog(sender==SaveImage);
-            if(dialog.ShowDialog()==true && dialog.Result is {} result)ChooseResult(result);
+            if(dialog.ShowDialog()==true && dialog.Result is {} result)
+            {
+                ChooseResult(result);
+                if(dialog.RecoverySaved)Say(LocalDriveText.FreshnessUnknown,true);
+            }
         }
         catch(Exception ex){Say(Display.Error(ex),true);}
     }

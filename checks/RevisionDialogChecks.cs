@@ -55,11 +55,14 @@ internal static partial class Program
         try
         {
             Need(blank.PreserveVolume.Visibility==Visibility.Collapsed &&
-                live.PreserveVolume.Visibility==Visibility.Collapsed,"ordinary closed images only");
+                live.PreserveVolume.Visibility==Visibility.Collapsed &&
+                blank.ReviewEdits.Visibility==Visibility.Collapsed && live.ReviewEdits.Visibility==Visibility.Collapsed,
+                "ordinary closed images only");
             bound.PreserveVolume.IsChecked=true;
             bound.SetDestination(target);
             Need(bound.Expected.IsReadOnly && bound.Expected.Text==check && bound.Apply.IsEnabled &&
-                bound.UseCheck.Visibility==Visibility.Collapsed,"disconnect check reused without retyping");
+                bound.UseCheck.Visibility==Visibility.Collapsed && bound.ReviewEdits.Visibility==Visibility.Collapsed,
+                "disconnect check reused without retyping");
             bound.Expected.Text=new string('A',64);
             Need(!bound.Apply.IsEnabled,"cannot substitute a different check");
 
@@ -118,12 +121,18 @@ internal static partial class Program
             save.Expected.Text=new string('A',64);
             await save.BeginWork();
             Need(save.Result==null && save.StatusLine.Text.Length>0 && !File.Exists(target),"fail closed on wrong check");
+            save.Expected.Clear();
+            await save.PreviewRecovery();
+            Need(!save.ReviewEdits.IsVisible && !save.ReviewCard.IsVisible && !save.Apply.IsEnabled,
+                "a mismatched saved check cannot fall back to recovery");
             await save.ReadRevisionCheck(proof);
             await save.BeginWork();
             Need(save.Result?.Sha256==args[4].ToUpperInvariant() && Hash(target)==save.Result.Sha256 &&
                 save.Result.WorkspaceSha256==check && save.Result.SourceSha256==Hash(image) &&
-                save.Explanation.Text.Contains(english?"deleted":"已删除") && save.Report.IsVisible,
+                save.Explanation.Text.Contains(english?"deleted":"已删除") && save.Report.IsVisible &&
+                save.Summary.Text.Contains("4 MB") && !save.RecoverySaved,
                 "checked output and disclosure "+save.StatusLine.Text);
+            await RecoveryDialogChecks(image,workspace,output,proof,english);
             Sources();
             Console.WriteLine("PASS  offline revision dialog "+args[1]+" "+Path.GetFileName(output));
         }

@@ -112,6 +112,7 @@ public partial class ImageDialog:Window
     void ValidateSelection(object sender,RoutedEventArgs args)
     {
         if(!loaded || active!=null || Result!=null)return;
+        if(sender==PreserveVolume || sender==Expected)ForgetRecovery();
         if(sender==PreserveVolume && CanPreserve && inputs!.Expected==null && selectedCheck==null)
             Identity.IsExpanded=!Preserving;
         ValidateFields();
@@ -125,11 +126,12 @@ public partial class ImageDialog:Window
     {
         string? size=Capacity.SelectedItem is SizeChoice{MiB:not null} choice?choice.Name:null;
         if(CanPreserve)ShowSaveMode();
-        SizeHint.Text=Preserving?SetupText.PrivateSize:inputs?.ClosedLocal==true?LocalDriveText.CopySpace:
+        SizeHint.Text=Preserving?SetupText.PrivateFolder:inputs?.ClosedLocal==true?LocalDriveText.CopySpace:
             Capacity.SelectedItem is SizeChoice{Fit:true}?SetupText.FitHint(SparseOutput):
             SparseOutput?SetupText.Smaller(size):size!=null?SetupText.FullWrite(size):SetupText.Larger;
         AutomationProperties.SetHelpText(Capacity,SizeHint.Text);
         AutomationProperties.SetHelpText(SaveSpace,SizeHint.Text);
+        PreserveVolume.ToolTip=SetupText.PrivateSize;
         AutomationProperties.SetHelpText(PreserveVolume,SetupText.PrivateSize+" "+SetupText.PrivateWarning);
         string label=VolumeLabel.Text;
         string? warning=null;
@@ -141,10 +143,10 @@ public partial class ImageDialog:Window
         }
         else if(Expected.Text is {Length:>0} text && (text.Length!=64 || !text.All(char.IsAsciiHexDigit)))
             warning=SetupText.HashLength;
-        if(!ValidCheck)warning??=SetupText.PrivateProof;
+        if(!ValidCheck && !CanReview)warning??=SetupText.PrivateProof;
         warning??=pathWarning;
         Status(warning??"",warning!=null);
-        Apply.IsEnabled=warning==null && Capacity.SelectedItem!=null && destination!=null &&
+        Apply.IsEnabled=warning==null && ValidCheck && Capacity.SelectedItem!=null && destination!=null &&
             (!ReviewOnly || ConfirmReview.IsChecked==true);
     }
 
@@ -194,7 +196,7 @@ public partial class ImageDialog:Window
     {
         if(!loaded || active!=null || Result!=null)return;
         destination=pathWarning=null;
-        if(ReviewOnly)ConfirmReview.IsChecked=false;
+        if(ReviewOnly || recovery!=null)ConfirmReview.IsChecked=false;
         string path=FullPath.Text;
         if(path.Length>0)
         {
@@ -230,6 +232,8 @@ public partial class ImageDialog:Window
         var target=destination;
         bool preserve=Preserving;
         if(!ValidCheck || PreserveVolume.IsChecked==true && !CanPreserve)return;
+        var reviewed=Reviewed?recovery:null;
+        if(preserve && reviewed==null)checkedAttempt=true;
         bool sparse=SparseOutput;
         string label=VolumeLabel.Text;
         string? expected=Expected.Text.Length==0?null:Expected.Text;
@@ -243,15 +247,7 @@ public partial class ImageDialog:Window
         Back.Content=SetupText.CancelOperation;
         Status(SetupText.Preparing);
         Meter.BringIntoView();
-        var progress=new Progress<ScanProgress>(p=>
-        {
-            if(active!=cancel || cancel.IsCancellationRequested)return;
-            bool known=p.Total is >0;
-            Meter.IsIndeterminate=!known;
-            if(known)Meter.Value=Math.Clamp((double)p.Count/p.Total!.Value*100,0,100);
-            string step=LocalDriveText.ImageStep(p.Step);
-            Status(known?$"{step}  ·  {Meter.Value:N0}%":step);
-        });
+        var progress=ImageProgress(cancel);
         try
         {
             if(inputs?.Live is {} drive && Detached==null)
@@ -280,6 +276,8 @@ public partial class ImageDialog:Window
                     NativeImages.Create(target,choice.MiB!.Value,label,cancel.Token,progress);
                 if(inputs.ClosedLocal)
                     return NativeImages.SaveLocalCopy(inputs.Workspace,target,inputs.Expected,cancel.Token,progress);
+                if(reviewed!=null)return NativeImages.RecoverRevision(inputs.Image,inputs.Workspace,target,
+                    reviewed.ReviewId,cancel.Token,progress);
                 if(preserve)return NativeImages.SaveRevision(inputs.Image,inputs.Workspace,target,expected!,
                     cancel.Token,progress);
                 if(choice.Fit)return NativeImages.SaveFitted(inputs.Image,inputs.Workspace,target,sparse,expected,
@@ -292,7 +290,7 @@ public partial class ImageDialog:Window
             Report.Visibility=Visibility.Visible;
             Heading.Text=preserve?SetupText.PrivateSaved:Result.Generation==null?SetupText.Created:SetupText.Exported;
             Explanation.Text=preserve?SetupText.PrivateWarning:SetupText.ReadBack;
-            string Size(long bytes)=>LocalExport?DriveSpace.Format(bytes):Display.Size(bytes);
+            string Size(long bytes)=>LocalExport || preserve?DriveSpace.Format(bytes):Display.Size(bytes);
             Summary.Text=DriveCenter.Label(Result.Label)+"   ·   "+Size(Result.Bytes);
             ResultPath.Text=DriveCenter.Label(Result.Path);
             Stats.Text=SetupText.Summary(Result.Files,Result.Folders,Size(Result.FreeBytes));
@@ -300,7 +298,14 @@ public partial class ImageDialog:Window
             Digest.Text=Result.Sha256;
             Status(inputs==null?SetupText.ChooseToEdit:
                 SetupText.CommitSaved(Result.Generation));
-            if(inputs is {ClosedLocal:true})
+            if(reviewed!=null)
+            {
+                RecoverySaved=true;
+                Heading.Text=LocalDriveText.ReviewSaved;
+                Status(LocalDriveText.FreshnessUnknown,true);
+                Apply.Content=SetupText.UseImage;
+            }
+            else if(inputs is {ClosedLocal:true})
             {
                 if(ReviewOnly)Heading.Text=LocalDriveText.ReviewSaved;
                 Explanation.Text=ReviewOnly?LocalDriveText.ReviewInfo:LocalDriveText.CheckedInfo;
@@ -319,12 +324,18 @@ public partial class ImageDialog:Window
         catch(Exception ex)
         {
             string detail=Display.Error(ex);
-            Status(preserve?RevisionError(ex,detail):inputs is {ClosedLocal:true}?LocalDriveText.CopyError(ex):
+            Status(reviewed!=null && ex is InvalidDataException?SetupText.ReviewChanged:
+                preserve?RevisionError(ex,detail):inputs is {ClosedLocal:true}?LocalDriveText.CopyError(ex):
                 (Detached==null?"":SetupText.ExportFailed)+detail,true);
             if(StatusLine.Text!=detail)StatusLine.ToolTip=DriveCenter.Label(detail);
         }
         finally
         {
+            if(Result==null && reviewed!=null)
+            {
+                ForgetRecovery();
+                ShowSaveMode();
+            }
             active=null;
             Meter.Visibility=Visibility.Collapsed;
             Meter.IsIndeterminate=false;

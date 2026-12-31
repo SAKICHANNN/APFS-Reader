@@ -77,13 +77,27 @@
                      Text="{x:Static word:SetupText.PathHint}" TextTrimming="CharacterEllipsis"
                      Foreground="{StaticResource Muted}" FontSize="12.5" Margin="0,7,0,0"/>
           <TextBlock x:Name="Safety" Style="{StaticResource Note}" Margin="0,13,0,0"/>
+          <WrapPanel>
+            <Button x:Name="UseCheck" Visibility="Collapsed" Click="CheckClick"
+                    AutomationProperties.AutomationId="UseImageCheck" Margin="0,10,9,0"/>
+            <Button x:Name="ReviewEdits" Visibility="Collapsed" Click="ReviewClick"
+                    AutomationProperties.AutomationId="ReviewInterruptedEdits" Margin="0,10,0,0"/>
+          </WrapPanel>
+          <TextBlock x:Name="ReviewHelp" Visibility="Collapsed" Style="{StaticResource Note}"
+                     Margin="0,8,0,0" TextWrapping="Wrap"/>
+          <Border x:Name="ReviewCard" Visibility="Collapsed" Background="{StaticResource Paper}"
+                  CornerRadius="7" Padding="13,10" Margin="0,12,0,0">
+            <StackPanel>
+              <TextBlock x:Name="ReviewSummary" Style="{StaticResource H2}" FontSize="14"
+                         TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <TextBlock x:Name="ReviewSpace" Style="{StaticResource Note}" Margin="0,5,0,0"/>
+            </StackPanel>
+          </Border>
           <CheckBox x:Name="ConfirmReview" Margin="0,16,0,2" Visibility="Collapsed" VerticalContentAlignment="Center"
                     AutomationProperties.AutomationId="ConfirmReviewCopy" AutomationProperties.Name="{x:Static word:LocalDriveText.ReviewConsent}"
                     Checked="ValidateSelection" Unchecked="ValidateSelection">
             <TextBlock Text="{x:Static word:LocalDriveText.ReviewConsent}" TextWrapping="Wrap" Margin="5,0,0,0"/>
           </CheckBox>
-          <Button x:Name="UseCheck" Visibility="Collapsed" HorizontalAlignment="Left" Click="CheckClick"
-                  AutomationProperties.AutomationId="UseImageCheck" Margin="0,10,0,0"/>
           <Expander x:Name="Identity" Visibility="Collapsed" Margin="0,11,0,0"
                     Header="{x:Static word:SetupText.CheckLastDigest}" FontSize="13" Foreground="{StaticResource Ink}">
             <StackPanel Margin="0,7,0,0">

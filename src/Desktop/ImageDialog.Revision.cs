@@ -15,6 +15,7 @@ public partial class ImageDialog
         get
         {
             if(!CanPreserve)return true;
+            if(Reviewed)return ConfirmReview.IsChecked==true;
             string value=Expected.Text;
             if((inputs!.Expected??selectedCheck) is string pin && pin!=value)return false;
             return !Preserving || value.Length==64 && value.All(char.IsAsciiHexDigit) && value.Any(c=>c!='0');
@@ -36,6 +37,7 @@ public partial class ImageDialog
             bound?SetupText.BoundDigest:SetupText.VerifyDigest;
         HashHint.Text=bound?SetupText.ChangeStops:keep?SetupText.PrivateProof:SetupText.WorkspaceHashHint;
         Expected.IsReadOnly=bound;
+        ShowRecovery();
     }
 
     static string RevisionError(Exception error,string detail)=>error switch
@@ -68,6 +70,8 @@ public partial class ImageDialog
         using var cancel=new CancellationTokenSource();
         active=cancel;
         Fields.IsEnabled=Apply.IsEnabled=false;
+        checkedAttempt=true;
+        ForgetRecovery();
         selectedCheck=null;
         Expected.Clear();
         Status(DriveText.ReadingCheck);

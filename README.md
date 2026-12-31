@@ -172,9 +172,11 @@ ranges can save space here. Copying the result elsewhere may use its full size.
 
 Keep the original image, the `.apfswork` file and any unfinished copy.
 If you have a check from disconnect, use it. If none was saved, you can
-[preview a recovery copy](docs/Architecture.md#recovery-without-a-disconnect-check)
-without writing a file. **The edits may be out of date.** Always inspect
-the recovered copy separately before relying on it.
+choose **Keep the original volume and its history**, then **Preview recovery**.
+The app shows how many files it found and how much space the copy needs.
+Choose a new name, acknowledge that **the edits may be out of date** and
+select **Save for review**. Inspect the copy before relying on it.
+[Recovery details and command-line steps](docs/Architecture.md#recovery-without-a-disconnect-check)
 
 ## What does a match prove?
 

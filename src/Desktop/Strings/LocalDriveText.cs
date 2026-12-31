@@ -219,7 +219,9 @@ public static class LocalDriveText
     internal static string ImageStep(string step)=>!En?step switch
     {
         "Checking the original APFS image and saved edits"=>"正在核对原镜像和改动",
-        "Applying the saved edits to a private copy"=>"正在将改动合并到副本",
+        "Checking original image bytes"=>"正在核对原镜像内容",
+        "Applying the saved edits to a private copy"=>"正在合并保存的改动",
+        "Checking planned copy bytes"=>"正在核对副本内容",
         "Writing the edited copy"=>"正在写入副本",
         "Checking the new APFS volume"=>"正在核验副本中的文件和空间",
         "Rechecking both originals"=>"正在复核原镜像和工作区",

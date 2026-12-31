@@ -399,6 +399,12 @@ at transaction 15. The suite also checks cancellations, competing
 names, exclusive access and an unchanged copy. Keep the failed and
 unpublished test attempts separate from finished images.
 
+The isolated `--revision-dialog` checks use the generated callback pair
+in both languages. They verify that a read-only preview needs no output
+name, changing the destination clears consent and a mismatched check
+never enables recovery. They also exercise cancellation, an unavailable
+journal, narrow screens and byte equality with a checked save.
+
 To test a process exiting with open handles, build the Release CLI too
 and run `& $python -I -B -X utf8 tools/check-existing-interop.py --interrupted`.
 Each child flushes through transaction 26, commits one further journal
