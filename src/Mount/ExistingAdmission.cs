@@ -8,6 +8,7 @@ namespace Apfs.Mount;
 internal interface IExistingAdmission:IWorkspaceAdmission
 {
     WorkspaceTree Owner {get;}
+    long AfterCheckpoint(WorkspaceManifest manifest);
     void CheckFile(ulong key);
     void CheckRemoval(ulong key);
     long CheckWrite(WorkspaceManifest current,WorkspaceContent update,long length,long offset,int count);
@@ -27,11 +28,12 @@ internal sealed partial class WorkspaceTree
         BindCore(policy);
     }
 
-    internal void RefreshExisting(IExistingAdmission policy,long remaining)
+    internal void RefreshExisting(IExistingAdmission policy)
     {
-        if(!ReferenceEquals(policy,admission) || !ReferenceEquals(policy.Owner,this) ||
-            remaining<0 || remaining>policy.CapacityBytes || Failed || Catalog.Faulted)
+        if(!ReferenceEquals(policy,admission) || !ReferenceEquals(policy.Owner,this) || Failed || Catalog.Faulted)
             throw Invalid();
+        long remaining=policy.AfterCheckpoint(CurrentManifest());
+        if(remaining<0 || remaining>policy.CapacityBytes)throw Invalid();
         AdmissionSpace=(policy.CapacityBytes,remaining);
     }
 

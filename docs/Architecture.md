@@ -602,11 +602,21 @@ unmounted, unencrypted single-volume image, its closed workspace, and
 the SHA-256 saved when the workspace was closed. Current limits include
 4 MiB to 16 GiB and up to 128 allocation chunks in two index blocks.
 Snapshots, clones and unsupported volume features prevent a save.
-A journal-backed save can stage up to 128 MiB of new or changed file data,
-or 256 MiB at image sizes of 1 GiB and up. The writer counts 4 KiB pages.
-A detached in-memory plan retains the 128 MiB bound. An active copy
-applies the limit per checkpoint. Recovery from the original and a journal
-produces a single checkpoint, so the combined changes must also fit.
+An active copy can stage up to 128 MiB of new or changed file data per
+checkpoint, or 256 MiB at image sizes of 1 GiB and up. A single recovery
+checkpoint from a pinned journal allows twice that amount. The writer
+counts 4 KiB pages. A detached in-memory plan retains the 128 MiB bound.
+
+Before an append the worker checks the proposed view twice. It compares
+the change with the last committed APFS state and the combined changes
+with the original image. It charges changed 64 KiB journal windows rounded
+to 4 KiB pages, with allowances for names and inline hints. Shared data
+counts once. A flush resets the first comparison only. The smaller
+remaining budget is reported even after an idle flush. A rewrite within
+a previously changed window can still fit at the combined limit.
+This bounds recovery data. Fragmentation or an unsupported metadata
+layout can still prevent publication.
+
 Free space for metadata and both retained generations can
 reduce this further. A few edits to a larger file can fit because unchanged
 pages keep their original addresses. **Edit a copy** accepts 4 to

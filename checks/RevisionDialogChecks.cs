@@ -79,7 +79,7 @@ internal static partial class Program
                 AutomationProperties.GetHelpText(save.PreserveVolume).Contains("NTFS") &&
                 AutomationProperties.GetHelpText(save.PreserveVolume).Contains("512 MiB") &&
                 AutomationProperties.GetHelpText(save.PreserveVolume).Contains("256 MiB") &&
-                AutomationProperties.GetHelpText(save.PreserveVolume).Contains("128 MiB"),"accessible disclosure");
+                AutomationProperties.GetHelpText(save.PreserveVolume).Contains("1 GiB"),"accessible disclosure");
             save.PreserveVolume.IsChecked=false;
             Need(save.Capacity.SelectedIndex==1 && save.SaveSpace.IsChecked==true &&
                 save.SaveSpace.IsEnabled && save.Capacity.IsEnabled,"ordinary options restored");

@@ -8,8 +8,8 @@ public static partial class SetupText
         "Save your edits in a new copy. The original image and changes file stay untouched.":
         "将改动保存到新副本，原镜像和工作区保持不变。";
     internal static string PrivateSize=>UiLanguage.English?
-        "4 MiB to 16 GiB. Changes up to 128 MiB, or 256 MiB for images of 1 GiB or more. Above 512 MiB, use an uncompressed, unencrypted NTFS folder.":
-        "支持部分 4 MiB 至 16 GiB 的镜像。单次最多改动 128 MiB，镜像达到 1 GiB 时上限为 256 MiB。超过 512 MiB 的镜像请保存到未压缩、未加密的 NTFS 文件夹。";
+        "4 MiB to 16 GiB. Save up to 256 MiB of changes, or 512 MiB for images of 1 GiB or more. Above 512 MiB, use an uncompressed, unencrypted NTFS folder.":
+        "支持部分 4 MiB 至 16 GiB 的镜像。最多保存 256 MiB 改动，镜像达到 1 GiB 时上限为 512 MiB。超过 512 MiB 的镜像请保存到未压缩、未加密的 NTFS 文件夹。";
     internal static string PrivateWarning=>UiLanguage.English?
         "This copy keeps the same volume ID and may contain deleted files. Keep it private.":
         "副本沿用原卷标识，可能包含已删除的文件。请妥善保管，避免分享。";

@@ -9,10 +9,16 @@ internal sealed partial class ExistingVolume
     const int PrivatePayload=128<<20;
     internal static int JournalLimit(long bytes)=>bytes>=1L<<30?256<<20:PrivatePayload;
 
+    // Restoring a checked journal collapses multiple active checkpoints
+    // into one transaction. It can use a second window of changed data.
+    internal static int ReplayLimit(long bytes)=>2*JournalLimit(bytes);
+
     // A free bit alone is insufficient. Only pages also free in
     // the retained view may be allocated by this transaction.
     // Reserve the current metadata footprint and tree growth.
-    internal long EditBudget()
+    internal long EditBudget()=>CapacityFor(JournalLimit(Length));
+
+    long CapacityFor(int limit)
     {
         int pages=0;
         for(int i=ReservedPages;i<BlockCount;i++)
@@ -22,13 +28,17 @@ internal sealed partial class ExistingVolume
         // metadata-only versions before retired pages are reusable
         // in both views. Never spend their expected release early.
         int reserve=checked(MinimumFreePages+4*(objects.Count+8));
-        return (long)Math.Clamp(pages-reserve,0,JournalLimit(Length)/B)*B;
+        return (long)Math.Clamp(pages-reserve,0,limit/B)*B;
     }
 
     internal sealed partial class Editor
     {
         sealed partial class Admission
         {
+            // BindNames creates a fresh dictionary at each publication.
+            // Keep this one for the lifetime of the original-image journal.
+            readonly Dictionary<ulong,Binding> opening=editor.accepted;
+            readonly long replayBudget=editor.original.CapacityFor(ReplayLimit(editor.original.Length));
             ExistingVolume? basis;
             long budget;
 
@@ -41,16 +51,28 @@ internal sealed partial class ExistingVolume
                 return budget;
             }
 
+            // A successful flush replenishes the active window only. Recovery
+            // always starts from the first image, even after repeated flushes.
+            public long AfterCheckpoint(WorkspaceManifest manifest)=>
+                Math.Min(Budget(),Against(opening,replayBudget,manifest));
+
+            long Remaining(WorkspaceManifest candidate,WorkspaceContent? update=null,
+                long length=0,long offset=0,int count=0)
+            {
+                long left=Against(editor.accepted,Budget(),candidate,update,length,offset,count);
+                if(ReferenceEquals(opening,editor.accepted))return left;
+                return Math.Min(left,Against(opening,replayBudget,candidate,update,length,offset,count));
+            }
+
             // Upper bound changed data at journal-window granularity.
             // Charge each shared stream once. The writer compares individual
             // pages again, so a real save may use fewer pages. The final tree
             // planner remains authoritative for metadata and fragmentation.
-            long Remaining(WorkspaceManifest candidate,WorkspaceContent? update=null,
-                long length=0,long offset=0,int count=0)
+            long Against(Dictionary<ulong,Binding> priorNames,long left,WorkspaceManifest candidate,
+                WorkspaceContent? update=null,long length=0,long offset=0,int count=0)
             {
-                long left=Budget();
                 foreach(var name in candidate.Names)
-                    if(!name.Deleted && (!editor.accepted.TryGetValue(name.Key,out var before) ||
+                    if(!name.Deleted && (!priorNames.TryGetValue(name.Key,out var before) ||
                         before.Parent!=name.Parent || before.Name!=name.Name))left-=B;
                 if(left<0)throw WorkspaceRefused.Full();
                 foreach(var item in candidate.Contents)
@@ -72,7 +94,7 @@ internal sealed partial class ExistingVolume
                 void Hint(WorkspaceContent info)
                 {
                     if((info.Attributes&WindowsFileHints.Mask)!=0 &&
-                        editor.accepted.TryGetValue(info.Key,out var before) &&
+                        priorNames.TryGetValue(info.Key,out var before) &&
                         (before.Info.Attributes&WindowsFileHints.Mask)==0)left-=B;
                 }
 
@@ -81,7 +103,7 @@ internal sealed partial class ExistingVolume
                     if(size<0 || size>CapacityBytes || start<0 || changed<0 || start>size-changed)
                         throw WorkspaceRefused.Full();
                     var data=item.Data!;
-                    var prior=editor.accepted.GetValueOrDefault(item.Key)?.Info.Data;
+                    var prior=priorNames.GetValueOrDefault(item.Key)?.Info.Data;
                     if(changed==0 && size==data.Length && ReferenceEquals(prior,data))return;
                     const int unit=WorkspaceData.Page;
                     for(long at=0;at<size;at+=unit)

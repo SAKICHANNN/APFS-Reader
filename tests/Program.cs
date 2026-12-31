@@ -181,9 +181,9 @@ if(args is ["existing-request"]){Suite.ExistingRequestTests();return 0;}
 if(args is ["existing-host"]){Suite.ExistingHostTests();return 0;}
 if(args is ["existing-backing"]){Suite.ExistingBacking();return 0;}
 if(args is ["existing-session"]){Suite.ExistingSessionTests();return 0;}
-if(args is ["existing-payload","--synthetic-only"])
+if(args is ["existing-payload" or "existing-cumulative","--synthetic-only"])
 {
-    try{Suite.ExistingPayload();return 0;}
+    try{Suite.ExistingPayload(args[0]=="existing-cumulative");return 0;}
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
 if(args is ["existing-growth","--synthetic-only"]){Suite.ExistingGrowth();return 0;}

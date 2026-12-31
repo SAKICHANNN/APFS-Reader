@@ -504,6 +504,14 @@ $report | & $python -I -B -X utf8 tools/check-existing-payload.py
 The Python check reads the original, historical and rebuilt views
 with libfsapfs and compares every file byte to an independent pattern.
 
+To test recovery across flushes, replace `existing-payload` with
+`existing-cumulative` in the same commands. This case grows the file in
+two saves, checks that shrinking returns space, and fills the recovery
+allowance. The final length is 512 MiB less one 4 KiB name allowance.
+An idle flush must leave zero space for growth. The test uses zero-filled
+ranges and six markers. Check the output with the same Python script.
+It verifies the seam at 256 MiB in both saved views and the rebuilt copy.
+
 ### Large-file readback without reserving 64 GiB
 
 Use the same optional Python environment after the regular build.

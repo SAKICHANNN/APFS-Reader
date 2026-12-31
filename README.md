@@ -132,6 +132,10 @@ from 4 to 512 MiB and at exactly 1, 4 or 16 GiB. Above 512 MiB, choose
 an uncompressed, unencrypted NTFS folder. Empty areas can save space.
 Moving the copy elsewhere may require its full size. The local space
 estimate includes room for the journal and some growth during edits.
+On a 1 GiB or larger image you can change up to 256 MiB between saves
+and up to 512 MiB in total. Smaller images have half these limits.
+The free space shown also allows for recovery from your original and
+journal. Rewriting the same data can take less space than adding new data.
 A file with supported Finder tags keeps its labels when edited or
 renamed. If your app saves by replacing a tagged file, use **Save As**
 with a new name. Some entries stay read-only.
@@ -150,10 +154,10 @@ stay unchanged. **The copy may still contain deleted files.** Keep it private.
 
 This option and `apfs save-image --preserve-volume` support a
 [limited set of flat images from 4 MiB to 16 GiB](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
-One save can change up to 128 MiB of file data, or **256 MiB** for
-images of 1 GiB or more. Each changed 4 KiB page counts toward that limit.
-Rebuilding a copy from its journal counts all changes together. A long
-editing session can exceed this limit even when each individual save fits.
+Rebuilding a copy from its journal can change up to 256 MiB of file
+data, or **512 MiB** for images of 1 GiB or more. This limit counts
+4 KiB pages that differ from the original across the entire session.
+The space available inside the image can reduce these amounts.
 Above 512 MiB, choose an uncompressed, unencrypted NTFS folder. Empty
 ranges can save space here. Copying the result elsewhere may use its full size.
 

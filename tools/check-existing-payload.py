@@ -12,6 +12,7 @@ history = runpy.run_path(str(here.with_name("check-large-revision.py")))
 check = helpers["require"]
 CAPACITY = 1 << 30
 LENGTH = 256 << 20
+COMBINED = 2 * LENGTH - 4096
 WINDOW = 1 << 16
 CROSSING = 128 << 20
 PATTERN = bytes((i * 73 + j) & 255 for j in range(256) for i in range(256)) * 2
@@ -28,22 +29,39 @@ def expected(window, patched):
     return data
 
 
+def sparse_window(start, size, final):
+    data = bytearray(size)
+    marks = [(0, 87), (LENGTH - 2, 17), (LENGTH - 1, 63)]
+    if final:
+        marks.extend([(LENGTH, 97), (LENGTH + 1, 213), (COMBINED - 1, 251)])
+    for at, value in marks:
+        if start <= at < start + size:
+            data[at - start] = value
+    return data
+
+
 def transcript():
     check(len(sys.argv) == 1 and sys.flags.isolated and not sys.stdin.isatty(),
           "Pipe existing-payload output to python -I -B -X utf8 tools/check-existing-payload.py")
     raw = sys.stdin.buffer.read(1025)
     lines = raw.removeprefix(b"\xef\xbb\xbf").splitlines()
+    cumulative = len(lines) == 9 and lines[4] == b"STEP  Combined 0"
+    if cumulative:
+        del lines[4]
+    filled = rb"STEP  Filled [1-9][0-9]{5}" if cumulative else rb"STEP  Filled [1-9][0-9]{8}"
     check(len(raw) <= 1024 and len(lines) == 8 and lines[1] == b"STEP  Seeded" and
-          re.fullmatch(rb"STEP  Filled [1-9][0-9]{8}", lines[2]) and
+          re.fullmatch(filled, lines[2]) and
           lines[3:5] == [b"STEP  Flushed", b"STEP  Released"] and
           re.fullmatch(rb"USAGE  [0-9]+ [0-9]+ [0-9]+", lines[5]) and
           re.fullmatch(rb"PASS  [1-9][0-9]* stored payload checks", lines[7]), "Incomplete payload test")
-    result = re.fullmatch(rb"PAYLOAD  (payload-[0-9a-f]{32})((?: [0-9A-F]{64}){4})", lines[6])
-    check(result and lines[0] == b"START  " + result[1] + b" " + str(LENGTH).encode(), "Wrong payload case")
-    return helpers["SCRATCH"] / result[1].decode("ascii"), result[2].split()
+    prefix = b"aggregate" if cumulative else b"payload"
+    size = str(COMBINED if cumulative else LENGTH).encode()
+    result = re.fullmatch(rb"PAYLOAD  (" + prefix + rb"-[0-9a-f]{32})((?: [0-9A-F]{64}){4})", lines[6])
+    check(result and lines[0] == b"START  " + result[1] + b" " + size, "Wrong payload case")
+    return helpers["SCRATCH"] / result[1].decode("ascii"), result[2].split(), cumulative
 
 
-def inspect(reader, stream, xid, full, patched):
+def inspect(reader, stream, xid, full, patched, cumulative):
     stream.seek(0)
     nx = stream.read(4096)
     check(nx[32:36] == b"NXSB" and int.from_bytes(nx[16:24], "little") == xid, "Unexpected checkpoint")
@@ -58,23 +76,32 @@ def inspect(reader, stream, xid, full, patched):
               root.number_of_sub_file_entries == int(xid > 1), "Unexpected volume or file count")
         if xid > 1:
             entry = root.get_sub_file_entry_by_name("data.bin")
+            length = COMBINED if cumulative and patched else LENGTH
             check(entry and entry.identifier == 16 and entry.parent_identifier == 2 and
-                  entry.file_mode == 0o100644 and entry.size == (LENGTH if full else 0), "Unexpected file")
+                  entry.file_mode == 0o100644 and entry.size == (length if full else 0), "Unexpected file")
             if full:
-                for index in range(LENGTH // WINDOW):
-                    check(entry.read(WINDOW) == expected(index, patched), f"Wrong data at byte {index * WINDOW}")
-                check(entry.get_offset() == LENGTH and not entry.read(1), "Unexpected data past EOF")
-                entry.seek(CROSSING - 2)
-                left = expected(CROSSING // WINDOW - 1, patched)
-                right = expected(CROSSING // WINDOW, patched)
-                check(entry.read(4) == left[-2:] + right[:2], "Wrong boundary after seek")
+                for at in range(0, length, WINDOW):
+                    take = min(WINDOW, length - at)
+                    data = sparse_window(at, take, patched) if cumulative else expected(at // WINDOW, patched)
+                    check(entry.read(take) == data, f"Wrong data at byte {at}")
+                check(entry.get_offset() == length and not entry.read(1), "Unexpected data past EOF")
+                if cumulative:
+                    entry.seek(LENGTH - 2)
+                    seam = bytes([17, 63, 97, 213] if patched else [17, 63])
+                else:
+                    entry.seek(CROSSING - 2)
+                    left = expected(CROSSING // WINDOW - 1, patched)
+                    right = expected(CROSSING // WINDOW, patched)
+                    seam = left[-2:] + right[:2]
+                check(entry.read(4) == seam, "Wrong boundary after seek")
         return nx[72:88], volume.identifier
     finally:
         image.close()
 
 
 def main():
-    directory, digests = transcript()
+    directory, digests, cumulative = transcript()
+    minimum, maximum = (1 << 16, 1 << 20) if cumulative else (LENGTH, LENGTH * 2)
     helpers["ordinary"](directory)
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
@@ -86,19 +113,20 @@ def main():
         info = path.lstat()
         check(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
               (info.st_size == CAPACITY and info.st_file_attributes & stat.FILE_ATTRIBUTE_SPARSE_FILE
-               if xid else LENGTH < info.st_size < LENGTH * 2), "Unexpected payload file")
+               if xid else minimum < info.st_size < maximum), "Unexpected payload file")
         with path.open("rb") as stream:
             check(hashlib.file_digest(stream, "sha256").hexdigest().upper().encode() == digest, "Digest mismatch")
             if xid:
-                identities.append(inspect(pyfsapfs, stream, xid, xid > 1, xid > 1))
+                identities.append(inspect(pyfsapfs, stream, xid, xid > 1, xid > 1, cumulative))
             if xid == 4:
                 for old, header in history["checkpoints"](stream, CAPACITY, xid).items():
                     if old == xid:
                         continue
                     with history["Earlier"](stream, header, range(2 * old + 1, 9)) as view:
-                        identities.append(inspect(pyfsapfs, view, old, old > 2, False))
+                        identities.append(inspect(pyfsapfs, view, old, old > 2, False, cumulative))
     check(len(identities) == 5 and all(value == identities[0] for value in identities), "APFS IDs changed")
-    print(f"PASS  {LENGTH} bytes before and after the patch and after replay, five views, four digests and EOF")
+    final = COMBINED if cumulative else LENGTH
+    print(f"PASS  {LENGTH} bytes before, {final} after and on replay, five views, four digests and EOF")
 
 
 if __name__ == "__main__":
