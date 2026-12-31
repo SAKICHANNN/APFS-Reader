@@ -486,6 +486,16 @@ file is compared, including the markers crossing 2, 4 and 8 GiB. The
 generator and verifier leave their files under `artifacts/scratch`.
 No drive letters or administrator access are used.
 
+### Check an existing GPT input
+
+Run `existing-disk` with the Release tests and both public APFS fixtures.
+The test builds fresh 512-byte and 4096-byte sector disk files under
+`artifacts/scratch`. It checks the entire disk against the workspace,
+then replays edits in the bounded APFS partition in memory. Controls
+include a second disk with identical APFS bytes, mismatched journals,
+altered padding and a valid unrelated partition with repaired GPT CRCs.
+No drive is mounted. Allow 80 MiB of free space per run.
+
 ### Save an existing multi-chunk image
 
 Run `existing-flat` with the Release tests for an optional stored-file

@@ -94,6 +94,25 @@ internal sealed class GptEnvelope
         Header(back.AsSpan(Pad-sector),end,1,end-tables);
     }
 
+    // The general reader lists APFS partitions only. Seeing one entry
+    // there does not exclude unrelated partitions or nonstandard boot
+    // data. Match the complete envelope before admitting a private edit.
+    internal static (NativeDiskLayout Layout,Partition Partition,GptEnvelope Envelope) Inspect(ISource disk)
+    {
+        if(disk.Length<2L*Pad || !NativeDiskLayout.Supported(disk.Length-2L*Pad))
+            throw new NotSupportedException("Unsupported GPT image size.");
+        if(DiskLayout.Read(disk) is not [var part] || part.SectorSize is not (512 or 4096) ||
+            part.Start!=Pad || part.Length!=disk.Length-2L*Pad)
+            throw Invalid();
+        Span<byte> id=stackalloc byte[16];
+        disk.Read(part.SectorSize+56,id);
+        var layout=new NativeDiskLayout(part.SectorSize,part.Length,new(id),part.Id);
+        if(!layout.Valid)throw Invalid();
+        var envelope=new GptEnvelope(layout);
+        envelope.Verify(disk);
+        return (layout,part,envelope);
+    }
+
     // The only caller supplies the new, exclusive, already pinned stage.
     internal void Initialize(WorkspaceFileGuard stage)
     {

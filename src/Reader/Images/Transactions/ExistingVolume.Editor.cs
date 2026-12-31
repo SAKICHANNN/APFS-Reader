@@ -79,22 +79,24 @@ internal sealed partial class ExistingVolume
         // it were the input that assigned the workspace's name keys.
         internal static ExistingVolume Rebuild(ExistingVolume source,WorkspaceLog log,
             WorkspaceReceipt receipt,CancellationToken cancel=default)
-            =>Replay(new SourceBinding(source,cancel),log,receipt,cancel,false);
+        {
+            var binding=new SourceBinding(source,cancel);
+            return Replay(source,binding.Identity,log,receipt,cancel,false);
+        }
 
         // Only the save owner can borrow the record pages. It must keep both
         // checked inputs open through the last copy and receipt verification.
         internal static ExistingVolume BorrowReplay(SourceBinding binding,WorkspaceLog log,
             WorkspaceReceipt receipt,CancellationToken cancel)
-            =>Replay(binding,log,receipt,cancel,true);
+            =>Replay(binding.Source,binding.Identity,log,receipt,cancel,true);
 
-        static ExistingVolume Replay(SourceBinding binding,WorkspaceLog log,
+        static ExistingVolume Replay(ExistingVolume source,string identity,WorkspaceLog log,
             WorkspaceReceipt receipt,CancellationToken cancel,bool borrow)
         {
-            var source=binding.Source;
             cancel.ThrowIfCancellationRequested();
             Need(log.IsReadOnlyOriginal && log.RecoveredTailBytes==0 && receipt.SourceId==log.SourceIdentity &&
                 receipt.Generation==log.Generation && receipt.Bytes==log.FileBytes,"unbound journal receipt");
-            Need(log.SourceIdentity==binding.Identity,"unbound source image");
+            Need(log.SourceIdentity==identity,"unbound source image");
             log.StartFingerprint(cancel);
             Need(log.Fingerprint==receipt.Sha256,"journal differs from saved check");
             log.VerifyCommitted(cancel,receipt.Sha256);

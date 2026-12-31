@@ -872,6 +872,16 @@ all bytes outside the partition, including alignment space, and verifies
 separate whole-file and APFS digests. Resuming creates new disk and
 partition IDs. See the [offline checks](../CONTRIBUTING.md#whole-disk-images).
 
+For an existing GPT image, the in-process revision tests require the
+same single APFS partition layout. The reader can list one APFS volume
+on a disk that also contains other partitions. Before reusing a journal,
+the writer reconstructs the expected headers, both tables, protective
+MBR and alignment gaps and compares every byte outside the APFS range.
+A second partition or custom boot data prevents an edit. The workspace
+identity covers the full disk digest, geometry, partition ID and the
+selected APFS view. A journal for the extracted partition or for another
+disk containing the same APFS bytes cannot be replayed here.
+
 The [managed edit test](../CONTRIBUTING.md#rewriting-a-large-recording)
 rewrites data across 4 GiB and 8 GiB and reads both versions back. The
 offline import, sparse history and independent reader tests exercise
