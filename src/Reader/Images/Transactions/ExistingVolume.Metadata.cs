@@ -63,6 +63,7 @@ internal sealed partial class ExistingVolume
             W64(b,88,volume.AllocatedBlocks-freed+added);
             W64(b,128,(ulong)omap);
             W64(b,144,(ulong)refsRoot);
+            W64(b,176,nextFile);W64(b,184,files);W64(b,192,folders);
             Need(U(b,224)<=ulong.MaxValue-added && U(b,232)<=ulong.MaxValue-freed,"volume counter overflow");
             W64(b,224,U(b,224)+added);W64(b,232,U(b,232)+freed);
             W64(b,256,stamp);

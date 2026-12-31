@@ -264,6 +264,7 @@ def main():
             test("existing-stream")
             test("existing-publish")
             test("existing-cuts")
+            test("existing-create")
             test("fresh-image")
             test("sparse-output")
             test("workspace-data")

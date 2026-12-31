@@ -98,6 +98,7 @@ internal sealed partial class ExistingVolume
         {
             var next=new ExistingVolume(output,false,cancel);
             Need(next.Checkpoint.Xid==xid && next.PreviousXid==source.Checkpoint.Xid &&
+                next.NextFileId==nextFile && next.Volume.FileCount==files && next.Volume.DirectoryCount==folders &&
                 next.Volume.Uuid==source.Volume.Uuid && next.Volume.Id==source.Volume.Id &&
                 next.Volume.SnapshotTree==source.Volume.SnapshotTree && next.Names==source.Names &&
                 next.Volume.AllocatedBlocks==source.Volume.AllocatedBlocks+

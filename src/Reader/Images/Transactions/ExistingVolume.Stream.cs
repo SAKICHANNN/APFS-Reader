@@ -47,6 +47,10 @@ internal sealed partial class ExistingVolume
             cursor=source.ReservedPages;
             rows=[..source.Catalog.Records];
             refs=source.References.Records.ToDictionary(r=>(int)Id(r));
+            nextFile=source.NextFileId;
+            files=source.Volume.FileCount;folders=source.Volume.DirectoryCount;
+            Need(nextFile is >=16 and <=Mask && rows.All(r=>Id(r)<nextFile) &&
+                (source.prior==null || source.prior.NextFileId<=nextFile),"file id high water");
         }
 
         internal Revision(ExistingVolume source,ulong file,ReadOnlySpan<byte> contents,ulong stamp,
@@ -112,6 +116,7 @@ internal sealed partial class ExistingVolume
                 var (name,stream)=Split(p);
                 Need(p.U16(80)>>12==4 && p.U64(8)==parent && p.U32(68)==0 && name[0]!='.' &&
                     stream.Length==0,"protected directory");
+                CheckEntry(parent,p.U64(0),name,true);
                 parent=p.U64(0);
             }
         }
@@ -172,11 +177,10 @@ internal sealed partial class ExistingVolume
 
         void Replace(ulong id,ReadOnlySpan<byte> bytes)
         {
-            Need(id>=16 && id<source.Page((int)source.Volume.Block).U64(176) &&
+            Need(id>=16 && id<nextFile &&
                 bytes.Length<=source.FreePages*B,"invalid file or payload over budget");
-            var record=rows.SingleOrDefault(r=>Type(r)==3 && Id(r)==id);
-            Need(record is {Value.Length:>=100},"not a regular inode");
-            ReadOnlySpan<byte> inode=record!.Value;
+            var record=Inode(id);
+            ReadOnlySpan<byte> inode=record.Value;
             Need(inode.U64(8)==id && inode.U64(48)==0x8000 && inode.U32(68)==0 &&
                 inode.U16(80)>>12==8 && (inode.U16(80)&0xe80)==0x80 &&
                 inode.U64(84)==0 && stamp>=inode.U64(24) && stamp>=inode.U64(32),
