@@ -25,7 +25,7 @@ internal sealed class ExistingActiveImage:WritableImage
     }
 
     internal ExistingActiveImage(string destination,Session session,WorkspaceTree tree,
-        WorkspaceFileGuard pin,CancellationToken cancel=default)
+        WorkspaceFileGuard pin,CancellationToken cancel=default,NativeVolumes.PreparationMeter? meter=null)
     {
         cancel.ThrowIfCancellationRequested();
         this.tree=tree;
@@ -36,7 +36,7 @@ internal sealed class ExistingActiveImage:WritableImage
         Volume=catalog.Volume.Uuid;
         ContainerId=session.Active!.Container.Uuid;
         Name=Path.GetFileName(destination);
-        writer=new(session.Location,destination,cancel,session);
+        writer=new(session.Location,destination,cancel,session,meter);
         try
         {
             Need(writer.Binding.Identity==tree.CommittedLog.SourceIdentity);

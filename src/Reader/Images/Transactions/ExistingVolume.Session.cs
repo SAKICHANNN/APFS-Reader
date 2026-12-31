@@ -39,8 +39,8 @@ internal sealed partial class ExistingVolume
             internal ulong Xid{get{lock(gate)return editor?.Xid??Binding.Source.Checkpoint.Xid;}}
             internal long Generation{get{lock(gate)return editor?.Generation??0;}}
 
-            internal Durable(string image,string destination,CancellationToken cancel=default,Session? owner=null)
-                =>stage=new(image,destination,cancel,owner);
+            internal Durable(string image,string destination,CancellationToken cancel=default,Session? owner=null,
+                NativeVolumes.PreparationMeter? meter=null)=>stage=new(image,destination,cancel,owner,meter);
 
             void Run(Phase required,Phase next,Action work)
             {

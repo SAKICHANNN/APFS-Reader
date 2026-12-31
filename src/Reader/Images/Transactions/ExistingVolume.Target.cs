@@ -23,7 +23,8 @@ internal sealed partial class ExistingVolume
                 bool finished;
 
                 internal Target(ExistingVolume source,long length,ChunkWrite write,
-                    Action<PublicationStage> flush,ChunkRead read,CancellationToken cancel=default)
+                    Action<PublicationStage> flush,ChunkRead read,CancellationToken cancel=default,
+                    Action<long,long>? openingProgress=null)
                 {
                     cancel.ThrowIfCancellationRequested();
                     Need(length==source.Length && RevisionSize(length),"staging length");
@@ -35,7 +36,7 @@ internal sealed partial class ExistingVolume
                     this.read=read;
                     current=source;
                     opening=source.Page(0).ToArray();
-                    Run(source,false,cancel,()=>InspectBytes(source,false,cancel));
+                    Run(source,false,cancel,()=>InspectBytes(source,false,cancel,progress:openingProgress));
                 }
 
                 void Ready(CancellationToken cancel)
@@ -191,15 +192,19 @@ internal sealed partial class ExistingVolume
                 // Discover the checkpoint through the actual bytes, including
                 // the opening primary. The parser also checks every requested
                 // range, independently of which windows were selected.
-                void InspectBytes(ExistingVolume expected,bool clean,CancellationToken cancel,bool[]? windows=null)
+                void InspectBytes(ExistingVolume expected,bool clean,CancellationToken cancel,bool[]? windows=null,
+                    Action<long,long>? progress=null)
                 {
                     using var file=new Readback(this,expected,clean,cancel);
                     var bytes=new byte[Window];
                     try
                     {
                         for(long at=0;at<file.Length;at+=Window)
+                        {
+                            if(at%(16L<<20)==0)progress?.Invoke(at,file.Length);
                             if(windows==null || windows[at/Window])
                                 file.Read(at,bytes.AsSpan(0,(int)Math.Min(Window,file.Length-at)));
+                        }
                     }
                     finally{Array.Clear(bytes);}
                     var box=new Container(file,cancel);
@@ -215,6 +220,7 @@ internal sealed partial class ExistingVolume
                         "allocation readback");
                     tree.Verify(true,cancel);
                     box.VerifyStable(cancel);
+                    progress?.Invoke(file.Length,file.Length);
                 }
 
                 sealed class Readback(Target owner,ExistingVolume expected,bool clean,

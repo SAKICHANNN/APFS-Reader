@@ -187,7 +187,7 @@ internal sealed class HostedDrive
             WorkspaceTree? prepared=null;
             await NativeVolumes.DuringPreparation(report,cancel,(meter,token)=>
             {
-                (pin,log,prepared,native)=NativeVolumes.PrepareExisting(request,session,token,meter.Source(false));
+                (pin,log,prepared,native)=NativeVolumes.PrepareExisting(request,session,token,meter);
             }).ConfigureAwait(false);
             if(prepared==null || native is not ExistingActiveImage copy || copy.SourceSha256!=request.NativeBaseSha256)
                 throw new InvalidDataException("The private APFS copy could not be verified.");

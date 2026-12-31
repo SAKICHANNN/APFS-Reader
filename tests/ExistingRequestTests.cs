@@ -86,11 +86,26 @@ internal static partial class Suite
                 WorkspaceName=Path.GetFileName(journal)
             };
             DriveStatus ended;
-            var (pin,log,tree,image)=NativeVolumes.PrepareExisting(r,host,default);
+            NativePreparationStep[] expectedSteps=[NativePreparationStep.CheckingSource,
+                NativePreparationStep.CheckingWorkspace,NativePreparationStep.WritingImage,
+                NativePreparationStep.ReadingImage,NativePreparationStep.ComparingImage];
+            var messages=new List<string>();
+            var (pin,log,tree,image)=NativeVolumes.PrepareExisting(r,host,default,new(messages.Add));
             using(pin)
             using(log)
             using(image)
             {
+                var passes=messages.Select(line=>
+                {
+                    Require(NativeVolumes.TryReadPreparation(line,out var step,out int percent),
+                        "phase and percent only");
+                    return (step,percent);
+                }).ToArray();
+                Require(passes.Select(p=>p.step).Distinct().SequenceEqual(expectedSteps) &&
+                    passes.GroupBy(p=>p.step).All(g=>g.First().percent==0 && g.Last().percent==100) &&
+                    passes.Zip(passes.Skip(1)).All(p=>p.First.step<p.Second.step ||
+                        p.First.step==p.Second.step && p.First.percent<p.Second.percent),
+                    "five ordered progress passes");
                 var counters=new MountCounters();
                 var fs=new WorkspaceFileSystem(tree,123,counters,counters.Fail,pending:true,publish:image.Flush);
                 DriveStatus Sample(bool closed=false)=>Wire(new("state",Status:NativeVolumes.Describe(
@@ -134,6 +149,40 @@ internal static partial class Suite
                     Require(!NativeVolumes.HasPublicationReceipt(bad),"do not accept an unrelated publication");
                 Reject<InvalidOperationException>(()=>NativeVolumeReceipt.Capture(ended),"not generated history");
                 image.Commit();
+            }
+            if(!fold)
+            {
+                foreach(var pass in expectedSteps)
+                foreach(int edge in new[]{0,100})
+                {
+                    string canceled=prefix+"-cancel-"+pass+"-"+edge+".apfs";
+                    string changes=NativeVolumes.WorkspacePath(canceled);
+                    using var trial=Session.Image(input);
+                    var selection=trial.Inspect(trial.Layout.Single());
+                    trial.Read(selection.Selection.Volumes.Single());
+                    Require(trial.CheckSpace().Consistent,"cancellation input");
+                    using var stop=new CancellationTokenSource();
+                    var meter=new NativeVolumes.PreparationMeter(message=>
+                    {
+                        if(NativeVolumes.TryReadPreparation(message,out var step,out int percent) &&
+                            pass==step && edge==percent)stop.Cancel();
+                    });
+                    Reject<OperationCanceledException>(()=>
+                    {
+                        var attempt=NativeVolumes.PrepareExisting(r with{NativeTarget=canceled,Workspace=changes},
+                            trial,stop.Token,meter);
+                        using(attempt.Pin)
+                        using(attempt.Log)
+                        using(attempt.Image)throw new Exception("A canceled copy reached the ready state.");
+                    },"cancellation at "+pass+" "+edge);
+                    Require(stop.IsCancellationRequested && !File.Exists(canceled) && Hash(input)==digest,
+                        "cancellation never publishes a final name");
+                    if(File.Exists(changes))
+                    {
+                        using var logFile=new FileStream(changes,FileMode.Open,FileAccess.Read,FileShare.None);
+                        Require(logFile.Length==4096,"only an unlocked initial journal can remain");
+                    }
+                }
             }
             var check=ImageWorkspaceReceipt.Capture(ended);
             Require(check.WorkspaceSha256==Hash(journal) && Hash(target)==ended.NativeSha256 &&

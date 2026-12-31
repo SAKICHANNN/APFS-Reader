@@ -544,6 +544,13 @@ copy must match every byte of the original. After the first new APFS
 checkpoint the two image checks must differ. This mode can export a
 workspace check, but cannot issue a generated-volume history receipt.
 
+During preparation the worker reports separate passes for the original
+file, the independent workspace identity, the seed write, readback and
+the final comparison. Each percentage covers one pass. Slow clients can
+miss intermediate updates. The last 100% still requires an authenticated
+ready response. The `existing-request` test cancels at both ends of every
+pass and checks the original digest and absence of a published file.
+
 Call `NativeVolumes.PreviewCopy` to check the full source digest,
 allocation state, destination names and local free space. The returned
 `NativeCopyPlan` distinguishes the local space requirement from the

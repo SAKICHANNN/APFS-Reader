@@ -73,7 +73,7 @@ public static partial class NativeVolumes
     // three leases on success. A failure never renames a staging file.
     internal static (WorkspaceFileGuard Pin,WorkspaceLog Log,WorkspaceTree Tree,ExistingActiveImage Image)
         PrepareExisting(DriveRequest request,Session session,CancellationToken cancel,
-            IProgress<ScanProgress>? progress=null)
+            PreparationMeter? meter=null)
     {
         cancel.ThrowIfCancellationRequested();
         var r=request.Validate(true);
@@ -85,7 +85,7 @@ public static partial class NativeVolumes
             view.Selection.Volumes.Count!=1 || view.Selection.Historical || catalog.Snapshot!=null)
             throw new InvalidDataException("The selected flat APFS volume changed.");
         NativeImages.RequireLabel(catalog.Volume.Name);
-        string identity=session.WorkspaceIdentity(cancel,progress);
+        string identity=session.WorkspaceIdentity(cancel,meter?.Source(false));
         if(session.ImageCheck is not {} verified || verified.StoredBytes!=bytes ||
             !verified.StoredSha256.Equals(r.NativeBaseSha256,StringComparison.OrdinalIgnoreCase))
             throw new IOException("The source image no longer matches the checked copy.");
@@ -99,7 +99,7 @@ public static partial class NativeVolumes
             {
                 var tree=new WorkspaceTree(catalog,log,pin.AvailableBytes,cancel,imageAttributes:true);
                 if(tree.FreeBytes==0)throw new IOException("Not enough room for the editable copy.");
-                var image=new ExistingActiveImage(r.NativeTarget!,session,tree,pin,cancel);
+                var image=new ExistingActiveImage(r.NativeTarget!,session,tree,pin,cancel,meter);
                 return (pin,log,tree,image);
             }
             catch{log.Dispose();throw;}

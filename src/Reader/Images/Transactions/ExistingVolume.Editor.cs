@@ -39,8 +39,8 @@ internal sealed partial class ExistingVolume
             Identity=Session.FlatWorkspaceIdentity(part,box,source.View,Sha256,cancel);
         }
 
-        internal SourceBinding(ExistingVolume source,Session session,string path,CancellationToken cancel)
-            :this(source,cancel,planCopy:true)
+        internal SourceBinding(ExistingVolume source,Session session,string path,CancellationToken cancel,
+            Action<long,long>? progress=null):this(source,cancel,progress,planCopy:true)
         {
             owner=session;
             Dispatch=owner.BindExisting(path,this,cancel);

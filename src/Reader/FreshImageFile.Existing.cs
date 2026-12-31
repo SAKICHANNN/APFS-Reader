@@ -32,7 +32,8 @@ internal sealed partial class FreshImageFile
         long transferred;
         internal long Transferred{get{lock(file.gate)return transferred;}}
 
-        internal ExistingStage(string image,string destination,CancellationToken cancel=default,Session? owner=null)
+        internal ExistingStage(string image,string destination,CancellationToken cancel=default,Session? owner=null,
+            NativeVolumes.PreparationMeter? meter=null)
         {
             cancel.ThrowIfCancellationRequested();
             WorkspaceFileGuard.CheckImagePath(image);
@@ -46,13 +47,16 @@ internal sealed partial class FreshImageFile
                 var source=owner==null?ExistingVolume.BorrowRevision(original,cancel):
                     ExistingVolume.BorrowFlat(original,cancel);
                 NativeImages.RequireLabel(source.Volume.Name);
-                Binding=owner==null?new(source,cancel,planCopy:true):new(source,owner,original.PathName,cancel);
+                var check=meter?.Track(NativePreparationStep.CheckingWorkspace);
+                Binding=owner==null?new(source,cancel,check,planCopy:true):
+                    new(source,owner,original.PathName,cancel,check);
                 CheckInput();
                 file=Binding.Layout is {} plan?CreateCopy(destination,plan):Create(destination,source.Length);
                 try
                 {
-                    Seed(source,cancel);
-                    target=new(source,file.length,Write,Flush,Read,cancel);
+                    Seed(source,cancel,meter);
+                    target=new(source,file.length,Write,Flush,Read,cancel,
+                        meter?.Track(NativePreparationStep.ComparingImage));
                     CheckInput();
                 }
                 catch{file.Dispose();throw;}
@@ -66,21 +70,23 @@ internal sealed partial class FreshImageFile
             if(!original.SameFile)throw new IOException("The original image changed.");
         }
 
-        void Seed(ExistingVolume source,CancellationToken cancel)
+        void Seed(ExistingVolume source,CancellationToken cancel,NativeVolumes.PreparationMeter? meter)
         {
             var buffer=new byte[file.copy==null?MiB:ExistingVolume.CopyLayout.Unit];
             try
             {
+                meter?.Report(NativePreparationStep.WritingImage,0,source.Length);
                 for(long at=0;at<source.Length;at+=buffer.Length)
                 {
                     cancel.ThrowIfCancellationRequested();
                     var data=buffer.AsSpan(0,(int)Math.Min(buffer.Length,source.Length-at));
                     source.CopyTo(at,data);
                     file.Append(data);
+                    meter?.Report(NativePreparationStep.WritingImage,at+data.Length,source.Length);
                 }
             }
             finally{Array.Clear(buffer);}
-            using(var view=file.Seal(cancel))
+            using(var view=file.Seal(cancel,meter?.Readback()))
             {
                 CheckRevision(file.Sha256==Binding.Sha256);
                 _=NativeImages.InspectRevision(view,source,destination,file.Sha256,Binding.Sha256,null,cancel);
