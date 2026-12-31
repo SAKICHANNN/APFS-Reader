@@ -49,7 +49,9 @@ internal static partial class Program
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Need(!dialog.Apply.IsEnabled && !dialog.PickTarget.IsEnabled && dialog.Plan==null &&
                 dialog.SelectedLetter=='T' && dialog.Title==(en?"Edit an APFS copy":"编辑 APFS 副本") &&
-                AutomationProperties.GetHelpText(dialog.PickSource).Contains("512 MiB"),"no default source");
+                AutomationProperties.GetHelpText(dialog.PickSource).Contains("512 MiB") &&
+                AutomationProperties.GetHelpText(dialog.PickSource).Contains("16 GiB") &&
+                AutomationProperties.GetHelpText(dialog.PickSource).Contains("NTFS"),"no default source");
             string longFolder=Path.Combine(root,new string('x',48),"🗂️ Family photos");
             dialog.SetSource(Path.Combine(longFolder,"selected.apfs"));
             Need(dialog.SourceFolder.Text.EndsWith("🗂️ Family photos") &&

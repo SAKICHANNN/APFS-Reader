@@ -10,25 +10,26 @@ internal static partial class Suite
 {
     // Full-size regular files on NTFS. The only inputs are generated
     // APFS pages. The host, discovery and drive letters are never started.
-    public static void LargeRevision(int mib)
+    public static void LargeRevision(int mib,bool session)
     {
         Require(mib is 1024 or 4096 or 16384 &&
             DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"checkout test sizes");
         using var scratch=new InputPath(Path.GetFullPath(Path.Combine("artifacts","scratch")));
-        using var folder=new InputPath(ExistingScratch("large-copy-"));
+        using var folder=new InputPath(ExistingScratch(session?"large-session-":"large-copy-"));
         Require(Path.GetDirectoryName(folder.Folder)==scratch.Folder &&
             !Directory.EnumerateFileSystemEntries(folder.Folder).Any(),"dedicated large test folder");
         Require(new DriveInfo(folder.Folder[..3]).AvailableFreeSpace>2L<<30,"space for two sparse copies");
         MountRuntime.Prepare();
         int before=count;
-        WorkspaceCalls.LargeRevision(mib,folder.Folder);
-        Console.WriteLine($"PASS  {count-before} large stored revision checks");
+        WorkspaceCalls.LargeRevision(mib,folder.Folder,session);
+        string kind=session?"session":"stored revision";
+        Console.WriteLine($"PASS  {count-before} large {kind} checks");
     }
 
     static partial class WorkspaceCalls
     {
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        internal static void LargeRevision(int mib,string root)
+        internal static void LargeRevision(int mib,string root,bool edit)
         {
             string path=Path.Combine(root,"source.apfs"),output=Path.Combine(root,"saved.apfs");
             string edits=Path.Combine(root,"edits.apfswork");
@@ -86,6 +87,14 @@ internal static partial class Suite
             }
             finally{active.Dispose();}
             Console.WriteLine($"ORIGINAL  {digest} {Allocated(path)}");
+            if(edit)
+            {
+                string journal=NativeVolumes.WorkspacePath(output);
+                var end=EditLarge(path,output,digest,g.Length,patch,note);
+                VerifyLarge(g,root,digest,journal,end.WorkspaceSha256!,end.NativeSha256!,
+                    end.ContainerId,end.VolumeId,body,patch,note,true);
+                return;
+            }
             string check;
             using(var session=Session.Image(path))
             {
@@ -102,8 +111,6 @@ internal static partial class Suite
                 check=lab.Log.Fingerprint!;
             }
             Require(check==CopyHash(edits),"sealed journal bytes");
-            using(var flat=new ImageSource(path))
-                Reject<NotSupportedException>(()=>ExistingVolume.BorrowFlat(flat,default),"live copy size stays bounded");
             string last="";
             long written=0;
             var result=NativeImages.SaveRevision(path,edits,output,check,progress:new RevisionWatch(update=>
@@ -121,21 +128,34 @@ internal static partial class Suite
                 written==g.Length-CopyLayout.Unit && sourceBytes>0 && sourceBytes<256L*MiB &&
                 used>0 && used<256L*MiB && File.GetAttributes(output).HasFlag(FileAttributes.SparseFile),
                 "large release and independent allocation bounds");
+            VerifyLarge(g,root,digest,edits,check,result.Sha256,result.ContainerId,result.VolumeId,body,patch,note,false);
+        }
+
+        static void VerifyLarge(ChunkLayout g,string root,string digest,string edits,string check,
+            string released,Guid containerId,Guid volumeId,byte[] body,byte[] patch,byte[] note,bool session)
+        {
+            const string name="source.bin";
+            const int at=65535;
+            string output=Path.Combine(root,"saved.apfs");
+            long used=Allocated(output);
+            Require(used>0 && used<256L*MiB && File.GetAttributes(output).HasFlag(FileAttributes.SparseFile) &&
+                new FileInfo(output).Length==g.Length && released!=digest,"preserved sparse output");
+            ulong last=session?6UL:5UL;
             byte[] edited=body.ToArray();
             patch.CopyTo(edited,at);
             using var saved=new ImageSource(output);
             var container=new Container(saved);
-            Require(container.Uuid==result.ContainerId && container.Log.IsEmpty &&
-                container.Checkpoints.Select(x=>x.Xid).SequenceEqual(new ulong[]{5,4,3}),"retained checkpoints");
+            Require(container.Uuid==containerId && container.Log.IsEmpty &&
+                container.Checkpoints.Select(x=>x.Xid).SequenceEqual(new[]{last,last-1,last-2}),"retained checkpoints");
             foreach(var cp in container.Checkpoints)
             {
                 var selected=container.Inspect(cp);
                 var tree=selected.Read(selected.Volumes.Single());
                 var space=selected.CheckSpace(tree);
                 Require(space.Consistent && space.Chunks==g.Chunks && space.Groups==g.Cibs &&
-                    tree.Volume.Uuid==result.VolumeId && Contents(tree,name).SequenceEqual(cp.Xid==5?edited:body),
+                    tree.Volume.Uuid==volumeId && Contents(tree,name).SequenceEqual(cp.Xid>=5?edited:body),
                     "old and current contents and allocation");
-                if(cp.Xid==5)
+                if(cp.Xid==last)
                     Require(Contents(tree,"note").SequenceEqual(note) &&
                         WindowsFileHints.Read(tree,tree.Find("note")!)==HintsForNote,"new item and hint");
                 else Require(tree.Find("note")==null,"new name absent in history");
@@ -143,7 +163,7 @@ internal static partial class Suite
             Span<byte> tail=stackalloc byte[1];
             saved.Read(g.Length-1,tail);
             Require(tail[0]==0xC7 && check==CopyHash(edits),"preserved unallocated marker and journal");
-            Console.WriteLine($"LARGE  {Path.GetFileName(root)} {g.Length} {digest} {check} {result.Sha256} {used}");
+            Console.WriteLine($"LARGE  {Path.GetFileName(root)} {g.Length} {digest} {check} {released} {used}");
         }
 
         const uint HintsForNote=WindowsFileHints.NotIndexed;

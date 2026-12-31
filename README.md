@@ -127,8 +127,11 @@ Close your files, then use the exact `apfs detach` command printed by
 the app. The final filename appears only after successful verification.
 Keep the original and `edited.apfs.apfswork` journal for recovery.
 
-This experimental path supports a [narrow set of 4 to 512 MiB flat
-images](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
+This experimental path supports [some flat APFS images](docs/Architecture.md#saving-a-private-revision-of-a-flat-image)
+from 4 to 512 MiB and at exactly 1, 4 or 16 GiB. Above 512 MiB, choose
+an uncompressed, unencrypted NTFS folder. Empty areas can save space.
+Moving the copy elsewhere may require its full size. The local space
+estimate includes room for the journal and some growth during edits.
 Some entries stay read-only. **Open one image at a time.** The copy
 shares the original APFS identifiers and may contain deleted data.
 Physical drives remain read-only. The worker and file operations have

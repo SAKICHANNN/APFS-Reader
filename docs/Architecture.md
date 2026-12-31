@@ -588,8 +588,9 @@ Snapshots, clones and unsupported volume features prevent a save.
 A save can stage up to 128 MiB of new or changed file data, measured in
 4 KiB pages. Free space for metadata and both retained generations can
 reduce this further. A few edits to a larger file can fit because unchanged
-pages keep their original addresses. The live **Edit a copy** command
-keeps its separate 512 MiB limit.
+pages keep their original addresses. **Edit a copy** accepts 4 to
+512 MiB and the tested larger sizes of exactly 1, 4 and 16 GiB. The
+capacity check alone does not qualify a volume for editing.
 
 Up to 512 MiB, the writer reserves the entire file. Larger saves use
 sparse staging automatically and require an uncompressed, unencrypted
@@ -603,6 +604,17 @@ exclusive NTFS file with a verified empty allocation map. The guard
 before publication and the seal compares both the streamed and reread
 digests with the original plan. It never deallocates a range or changes
 an input file's storage attributes.
+
+For an active copy, `NativeCopyPlan.ImageBytes` is the logical length.
+`SeedBytes` is the initial allocation budget. `UsesSparseStorage`
+describes the destination even when a dense original fills every band.
+The manager checks both names under one pinned parent. It budgets the
+seed, journal records, a full manifest and seal, and a 128 MiB reserve.
+For a sparse copy it leaves up to another 136 MiB for sequential growth
+and band edges, capped by the empty bands. This is one opening estimate.
+It cannot guarantee enough space for a later change. The worker computes
+the allocation again from its own source scan before creating a journal.
+It withholds the same growth allowance from local journal writes.
 
 For a private active copy the guard starts tracking growth only after
 the seed has been sealed, read back and inspected. It uses the ordered

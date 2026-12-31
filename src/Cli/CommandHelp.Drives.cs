@@ -207,7 +207,9 @@ internal static partial class CommandHelp
                 apfs edit-drive --image SOURCE.apfs --to NEW.apfs --drive T [--expected SHA256] [--json] [--quiet]
                 """,
                 english?"""
-                Edit a private copy of a supported 4 to 512 MiB flat APFS image.
+                Edit a private copy of a flat APFS image. Supported sizes are 4 to 512 MiB and 1, 4 or 16 GiB.
+                Above 512 MiB, choose an uncompressed, unencrypted NTFS folder. Copying to another
+                folder or device may use the full image size.
                 Use absolute paths and a new destination on fixed local NTFS. The original stays read-only.
                 Start with --preview to check the source, both names and free space without creating files
                 or assigning a letter. Use --expected to match a saved SHA-256 of the entire original.
@@ -216,7 +218,8 @@ internal static partial class CommandHelp
                 This experimental mode keeps the APFS identifiers and can retain deleted files.
                 Keep both images private and open only one at a time. Some entries may remain read-only.
                 """:"""
-                为符合条件的 4 至 512 MiB 单卷平面 APFS 镜像创建可编辑副本。原件只读。
+                为符合条件的单卷平面 APFS 镜像创建可编辑副本。支持 4 至 512 MiB，以及 1、4、16 GiB。
+                超过 512 MiB 时，请选未压缩、未加密的 NTFS 文件夹。复制到别处可能占用全部容量。原件只读。
                 请用绝对路径，在本机固定 NTFS 磁盘上选择新文件名。先用 --preview 核对原件、两个文件名和
                 可用空间。此时不创建文件，也不分配盘符。可用 --expected 比对已保存的完整原件 SHA-256。
                 将 --preview 换成 --drive T 即可编辑。关闭文件后按提示执行 detach，安全卸载才会生成成品。

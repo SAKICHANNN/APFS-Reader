@@ -1,4 +1,4 @@
-"""Check a completed synthetic large save with libfsapfs. Never launches a host."""
+"""Check a completed large save or simulated session with libfsapfs. Never launches a host."""
 import hashlib
 from pathlib import Path
 import re
@@ -12,18 +12,25 @@ SIZES = (1 << 30, 4 << 30, 16 << 30)
 
 
 def transcript():
-    check(not sys.stdin.isatty(), "Pipe a successful existing-large test into this command")
+    check(not sys.stdin.isatty(), "Pipe a successful synthetic large image test into this command")
     report = sys.stdin.buffer.read(4097)
     check(len(report) <= 4096, "Test report too large")
     lines = report.removeprefix(b"\xef\xbb\xbf").splitlines()
     check(6 <= len(lines) <= 32 and all(row.startswith(b"STEP  ") for row in lines[3:-2]),
           "Incomplete or mixed test output")
-    result = re.fullmatch(rb"LARGE  (large-copy-[a-f0-9]{32}) ([0-9]{10,11}) ([0-9A-F]{64}) "
+    result = re.fullmatch(rb"LARGE  (large-(?:copy|session)-[a-f0-9]{32}) ([0-9]{10,11}) ([0-9A-F]{64}) "
                           rb"([0-9A-F]{64}) ([0-9A-F]{64}) ([1-9][0-9]{0,8})", lines[-2])
     offset = re.fullmatch(rb"OFFSET  ([1-9][0-9]{0,9})", lines[1])
-    check(result and offset and re.fullmatch(rb"PASS  [1-9][0-9]* large stored revision checks", lines[-1]),
-          "Invalid large save result")
+    check(result and offset, "Invalid large save result")
     folder, length, source, journal, saved, allocated = result.groups()
+    session = folder.startswith(b"large-session-")
+    label = b"session" if session else b"stored revision"
+    check(re.fullmatch(rb"PASS  [1-9][0-9]* large " + label + b" checks", lines[-1]), "Missing completion")
+    if session:
+        phases = [b"CheckingSource", b"CheckingWorkspace", b"WritingImage", b"ReadingImage",
+                  b"ComparingImage", b"Flushed", b"Drained"]
+        check(re.fullmatch(rb"STEP  Budget [0-9]+ [0-9]+ [0-9]+", lines[3]) and
+              lines[4:-2] == [b"STEP  " + phase for phase in phases], "Incomplete session")
     check(lines[0] == b"START  " + folder + b" " + length and
           re.fullmatch(b"ORIGINAL  " + source + rb" [1-9][0-9]{0,8}", lines[2]), "Mismatched source")
     size, start = int(length), int(offset[1])
@@ -56,7 +63,7 @@ def placement(entry, start, xid):
 def inspect(reader, stream, size, start, xid):
     original = body(20, 190017)
     expected = {"source.bin": (16, original)}
-    if xid == 5:
+    if xid >= 5:
         expected["source.bin"] = (16, original[:65535] + body(21, 65541) + original[131076:])
         expected["note"] = (17, body(22, 919))
     stream.seek(0)
@@ -105,7 +112,10 @@ def main():
         check(not part.lstat().st_file_attributes & 0x441400 and part.is_dir(), "Unexpected scratch directory")
         helpers["ordinary"](part)
     identities = []
-    for (name, xid), digest in zip((("source.apfs", 4), ("edits.apfswork", 0), ("saved.apfs", 5)), digests):
+    session = folder.startswith("large-session-")
+    journal = "saved.apfs.apfswork" if session else "edits.apfswork"
+    outputs = (("source.apfs", 4), (journal, 0), ("saved.apfs", 6 if session else 5))
+    for (name, xid), digest in zip(outputs, digests, strict=True):
         path = directory / name
         info = path.lstat()
         check(stat.S_ISREG(info.st_mode) and not info.st_file_attributes & 0x441400 and info.st_nlink == 1 and

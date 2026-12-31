@@ -13,6 +13,10 @@ public sealed class NativeCopyPlan
     public string Workspace=>NativeVolumes.WorkspacePath(Destination);
     public string SourceSha256 {get;}
     public long ImageBytes {get;}
+    /// <summary>Space budget for the initial copy, including all nonzero bands.</summary>
+    public long SeedBytes {get;}
+    /// <summary>Requires an uncompressed, unencrypted NTFS destination folder.</summary>
+    public bool UsesSparseStorage {get;}
     public string VolumeName {get;}
     public Guid ContainerId {get;}
     public Guid VolumeId {get;}
@@ -30,6 +34,8 @@ public sealed class NativeCopyPlan
         Destination=destination;
         SourceSha256=binding.Sha256;
         ImageBytes=source.Length;
+        SeedBytes=binding.Layout?.RequiredBytes??ImageBytes;
+        UsesSparseStorage=binding.Layout!=null;
         VolumeName=source.Volume.Name;
         ContainerId=source.ContainerId;
         VolumeId=source.Volume.Uuid;

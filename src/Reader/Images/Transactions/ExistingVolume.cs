@@ -68,13 +68,16 @@ internal sealed partial class ExistingVolume
 
     internal static bool FlatSize(long bytes)=>bytes is >=(4L<<20) and <=(512L<<20) && bytes%B==0;
 
+    // Live editing additionally requires a tested multi-checkpoint layout.
+    internal static bool EditSize(long bytes)=>FlatSize(bytes) || bytes is (1L<<30) or (4L<<30) or (16L<<30);
+
     // A single open regular file, held read-only by the caller until
     // publication. Never adopt a path or a device supplied as an ISource.
     internal static ExistingVolume BorrowFlat(ImageSource input,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
-        if(!FlatSize(input.Length))
-            throw new NotSupportedException("This drive mode requires a 4 to 512 MiB flat APFS image.");
+        if(!EditSize(input.Length))
+            throw new NotSupportedException("This drive mode requires a flat APFS image of 4 to 512 MiB or exactly 1, 4 or 16 GiB.");
         return BorrowRevision(input,cancel);
     }
 

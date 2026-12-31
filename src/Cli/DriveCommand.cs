@@ -72,16 +72,21 @@ internal static partial class Program
         string warning=en?
             "Keep both images private. They share APFS identifiers and may contain deleted files. Open one at a time.":
             "新旧镜像的卷标识相同，请勿同时挂载。可能包含已删除的文件，请妥善保管。";
+        if(plan.UsesSparseStorage)warning+=en?
+            $" Copying elsewhere may require {Display.Size(plan.ImageBytes)}.":
+            $" 复制到别处可能需要 {Display.Size(plan.ImageBytes)} 空间。";
         if(opt.Has("preview"))
         {
             Emit(new {type="copy-preview",source=Path.GetFileName(plan.Image),target,journal,
-                plan.VolumeName,plan.VolumeId,plan.ContainerId,plan.Checkpoint,plan.ImageBytes,
+                plan.VolumeName,plan.VolumeId,plan.ContainerId,plan.Checkpoint,plan.ImageBytes,plan.SeedBytes,plan.UsesSparseStorage,
                 plan.SourceSha256,expectedMatched=opt.Has("expected"),plan.MinimumFreeBytes,plan.EditBytes,warning},
                 en?$"Checked {plan.VolumeName}. No files were created and no drive was started.\n"+
                     $"New copy and journal  {target} and {journal}\n"+
+                    $"Image size  {Display.Size(plan.ImageBytes)}    Initial copy budget  {Display.Size(plan.SeedBytes)}\n"+
                     $"Free space needed on this PC  {Display.Size(plan.MinimumFreeBytes)}\n"+
                     $"Estimated space for edits  {Display.Size(plan.EditBytes)}\nOriginal SHA-256  {plan.SourceSha256}\n{warning}":
                     $"已核对 {plan.VolumeName}，未创建文件，未挂载盘符。\n副本和工作区  {target}、{journal}\n"+
+                    $"镜像大小  {Display.Size(plan.ImageBytes)}    首次复制预计占用  {Display.Size(plan.SeedBytes)}\n"+
                     $"本机至少需可用  {Display.Size(plan.MinimumFreeBytes)}\n预计可写  {Display.Size(plan.EditBytes)}\n"+
                     $"原件 SHA-256  {plan.SourceSha256}\n{warning}");
             return 0;

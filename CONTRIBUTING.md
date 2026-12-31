@@ -443,6 +443,12 @@ if ($LASTEXITCODE -ne 0) { throw "Large save failed" }
 $report | & $python -I -B -X utf8 tools/check-large-revision.py
 ```
 
+Use `existing-large-session` in place of `existing-large` to exercise
+the editable copy worker. Use the same Python command for the result.
+The session runs the production preview, request and callback paths.
+It changes an existing file, checks a repeated flush, adds a file and
+verifies that the final close includes the last write. No host starts.
+
 The test creates two sparse files and a journal in a new scratch directory.
 It reopens all three saved checkpoints. The second reader checks both
 current views, three full hashes, the original extent, the final byte

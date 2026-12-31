@@ -53,6 +53,7 @@ def main(name):
                 and info["journal"] == target.name + ".apfswork" and info["volumeName"] == label
                 and info["sourceSha256"] == digest.upper() and info["expectedMatched"] is False
                 and info["volumeId"] != info["containerId"] and info["checkpoint"] == 4
+                and info["usesSparseStorage"] is False and info["seedBytes"] == info["imageBytes"]
                 and 0 < info["editBytes"] < info["imageBytes"] == 4 << 20
                 and info["minimumFreeBytes"] > (128 << 20) + info["editBytes"] + info["imageBytes"]
                 and info["warning"] and not any(key in info for key in ("drive", "sessionId", "letter"))

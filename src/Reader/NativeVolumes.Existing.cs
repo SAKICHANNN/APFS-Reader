@@ -10,7 +10,7 @@ public static partial class NativeVolumes
 
     static void ValidateExisting(DriveRequest r,string[] images)
     {
-        if(r.NativeExistingBytes is not long bytes || !ExistingVolume.FlatSize(bytes) ||
+        if(r.NativeExistingBytes is not long bytes || !ExistingVolume.EditSize(bytes) ||
             r.NativeTarget is not {} target || !CompleteHash(r.NativeBaseSha256) ||
             r.Previous!=null || r.HistoryBytes!=null || r.NativeDisk!=null ||
             !r.CreateWorkspace || !r.CheckSpace || r.AllowPartial || r.ResourceStreams ||
@@ -40,7 +40,7 @@ public static partial class NativeVolumes
             s.NativeHistoryStartXid!=null || s.NativeHistoryKey!=null ||
             s.ContainerId==Guid.Empty || s.VolumeId==Guid.Empty || s.ContainerId==s.VolumeId ||
             s.ContainerId!=s.NativeContainerId || s.VolumeId!=s.NativeVolumeId ||
-            s.NativeCapacityBytes!=s.Capacity || !ExistingVolume.FlatSize(s.Capacity) ||
+            s.NativeCapacityBytes!=s.Capacity || !ExistingVolume.EditSize(s.Capacity) ||
             s.NativeFreeBytes%4096!=0 || s.NativeFreeBytes>(128L<<20) || s.VolumeXid is 0 or >=int.MaxValue || s.Checkpoint!=s.VolumeXid ||
             s.NativeXid<(int)s.VolumeXid || (long)s.NativeXid!.Value-(long)s.VolumeXid>s.NativeGeneration ||
             s.SourceName is not {Length:>5} name || !name.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase) ||
@@ -55,18 +55,27 @@ public static partial class NativeVolumes
             (s.NativeXid==(int)s.VolumeXid)==(s.NativeSha256==s.NativeExistingSha256);
     }
 
-    static long PreviewExisting(string target,long bytes)
+    // The seed comes from the full source scan, never from the manager's
+    // request. Leave room for a sequential edit plus two band edges. The
+    // publication guard still charges every actual band for scattered writes.
+    internal static (long Minimum,long Growth) CopyBudget(long bytes,long seed)
     {
-        if(!ExistingVolume.FlatSize(bytes))throw new InvalidDataException("Unsupported APFS image size.");
-        // Full copy, first journal payload, record framing, manifest and seals.
-        // Both previews charge the same additional reserve on the same parent.
+        const int unit=ExistingVolume.CopyLayout.Unit;
+        if(!ExistingVolume.EditSize(bytes) || seed<=0 || seed>bytes ||
+            (ExistingVolume.FlatSize(bytes)?seed!=bytes:seed%unit!=0))
+            throw new InvalidDataException("Unsupported APFS image size or allocation.");
         long payload=Math.Min(bytes,128L<<20);
-        long required=checked(bytes+payload+(payload/WorkspaceData.Page+1)*4096+(18L<<20)+4096);
-        string workspace=WorkspacePath(target);
-        WorkspaceFileGuard.CheckPath(workspace);
-        WorkspaceFileGuard.PreviewImage(target,required);
-        WorkspaceFileGuard.PreviewWorkspace(workspace,required);
-        return checked(required+FreshImageFile.ReserveBytes);
+        long growth=Math.Min(bytes-seed,payload+2*unit);
+        long journal=checked(4096+payload+(payload/WorkspaceData.Page+1)*4096);
+        return (checked(seed+growth+journal+WorkspaceTree.SnapshotReserve(false)),growth);
+    }
+
+    static (long Minimum,long Growth) PreviewExisting(string target,long bytes,long seed)
+    {
+        var budget=CopyBudget(bytes,seed);
+        WorkspaceFileGuard.PreviewCopyPair(target,budget.Minimum-FreshImageFile.ReserveBytes,
+            !ExistingVolume.FlatSize(bytes));
+        return budget;
     }
 
     // Preparation ends before WinFsp sees this drive. The caller owns the
@@ -93,7 +102,7 @@ public static partial class NativeVolumes
         if(source.Binding.Identity!=identity || source.Binding.Source.Length!=bytes ||
             !source.Binding.Sha256.Equals(r.NativeBaseSha256,StringComparison.OrdinalIgnoreCase))
             throw new IOException("The two checks of the original image disagree.");
-        PreviewExisting(r.NativeTarget!,source.SeedBytes);
+        long growth=PreviewExisting(r.NativeTarget!,bytes,source.SeedBytes).Growth;
         cancel.ThrowIfCancellationRequested();
         var pin=WorkspaceFileGuard.Open(r.Workspace!,true);
         try
@@ -101,7 +110,8 @@ public static partial class NativeVolumes
             var log=new WorkspaceLog(pin.Stream,identity,true,cancel);
             try
             {
-                var tree=new WorkspaceTree(catalog,log,pin.AvailableBytes,cancel,imageAttributes:true);
+                long JournalRoom()=>Math.Max(0,pin.AvailableBytes()-growth);
+                var tree=new WorkspaceTree(catalog,log,JournalRoom,cancel,imageAttributes:true);
                 if(tree.FreeBytes==0)throw new IOException("Not enough room for the editable copy.");
                 var image=new ExistingActiveImage(r.NativeTarget!,session,tree,pin,cancel,meter,source);
                 return (pin,log,tree,image);
@@ -132,11 +142,11 @@ public static partial class NativeVolumes
             throw new NotSupportedException("This APFS volume cannot be edited safely.");
         _=WorkspaceTree.SourceNodes(source.View,true,cancel);
         var proof=new ExistingVolume.SourceBinding(source,cancel,
-            (at,total)=>progress?.Report(new("Checking original image bytes",at,total)));
+            (at,total)=>progress?.Report(new("Checking original image bytes",at,total)),planCopy:true);
         if(!input.SameFile)throw new IOException("The source image changed during the check.");
         if(expectedSha256!=null && !proof.Sha256.Equals(expectedSha256,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The original APFS file differs from the saved SHA-256.");
-        long minimum=PreviewExisting(target,input.Length);
+        long minimum=PreviewExisting(target,input.Length,proof.Layout?.RequiredBytes??input.Length).Minimum;
         cancel.ThrowIfCancellationRequested();
         return new(input.PathName,target,proof,minimum);
     }
@@ -154,7 +164,7 @@ public static partial class NativeVolumes
         var request=plan.Request(letter);
         _=DrivePipe.Control(request.Letter!.Value);
         progress?.Report(MountRuntime.EnglishLabels?"Checking the new copy and journal names…":"正在核对副本和工作区文件名…");
-        await Task.Run(()=>PreviewExisting(plan.Destination,plan.ImageBytes),cancel).ConfigureAwait(false);
+        await Task.Run(()=>PreviewExisting(plan.Destination,plan.ImageBytes,plan.SeedBytes),cancel).ConfigureAwait(false);
         return await DriveController.StartAsync(request,cancel,progress).ConfigureAwait(false);
     }
 }

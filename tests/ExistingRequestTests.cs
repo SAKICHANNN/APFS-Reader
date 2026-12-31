@@ -10,9 +10,30 @@ internal static partial class Suite
     {
         MountRuntime.Prepare();
         int start=count;
+        CheckCopyBudget();
         string root=ExistingScratch("existing-request-");
         foreach(bool fold in new[]{false,true})WorkspaceCalls.EditRequest(root,fold);
         Console.WriteLine($"PASS  {count-start} existing drive requests and receipts without a mount");
+    }
+
+    static void CheckCopyBudget()
+    {
+        const long m=1L<<20;
+        foreach(long size in new[]{4*m,4*m+4096,512*m,1024*m,4096*m,16384*m})
+        {
+            var full=NativeVolumes.CopyBudget(size,size);
+            Require(full.Growth==0 && full.Minimum>size+Math.Min(size,128*m)+128*m,"full image charge");
+            if(size<=512*m)continue;
+            var sparse=NativeVolumes.CopyBudget(size,12*m);
+            var almost=NativeVolumes.CopyBudget(size,size-4*m);
+            Require(sparse.Growth==136*m && sparse.Minimum==full.Minimum-size+148*m &&
+                almost.Growth==4*m && almost.Minimum==full.Minimum,"sparse edit headroom");
+        }
+        foreach(long size in new[]{4*m-4096,512*m+4096,1024*m+4096,8192*m,16384*m+4096})
+            Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(size,size),"unverified size");
+        foreach(long seed in new[]{0L,-1,1,4*m+4096,1028*m})
+            Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(1024*m,seed),"bad sparse charge");
+        Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(512*m,4*m),"short dense charge");
     }
 
     static partial class WorkspaceCalls
@@ -42,7 +63,8 @@ internal static partial class Suite
             Reject<InvalidDataException>(()=>NativeVolumes.PreviewCopy(input,target,other),"wrong hash");
             var plan=NativeVolumes.PreviewCopy(input,target,digest.ToLowerInvariant());
             Require(plan.Image==input && plan.Destination==target && plan.SourceSha256==digest &&
-                plan.Workspace==journal && plan.ImageBytes==seed.Length && plan.MinimumFreeBytes>plan.ImageBytes+
+                plan.Workspace==journal && !plan.UsesSparseStorage && plan.SeedBytes==seed.Length &&
+                plan.ImageBytes==seed.Length && plan.MinimumFreeBytes>plan.ImageBytes+
                     plan.EditBytes+(128L<<20) && plan.EditBytes>0,"checked file names and separate budgets");
             Reject<ArgumentException>(()=>plan.Request('A'),"no reserved letter");
             var planned=plan.Request('q');
@@ -160,10 +182,13 @@ internal static partial class Suite
             }
             if(!fold)
             {
+                // Keep interrupted drafts separate from the six published
+                // files consumed by the independent CLI preview check.
+                string abort=Path.Combine(ExistingScratch("copy-cancel-"),"sensitive");
                 foreach(var pass in expectedSteps)
                 foreach(int edge in new[]{0,100})
                 {
-                    string canceled=prefix+"-cancel-"+pass+"-"+edge+".apfs";
+                    string canceled=abort+"-cancel-"+pass+"-"+edge+".apfs";
                     string changes=NativeVolumes.WorkspacePath(canceled);
                     using var trial=Session.Image(input);
                     var selection=trial.Inspect(trial.Layout.Single());
