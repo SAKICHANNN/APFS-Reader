@@ -16,7 +16,9 @@ internal static partial class Program
     // and receives only injected letters and a synthetic status.
     static async Task CopyDialogChecks(string[] args)
     {
-        Need(args.Length==3 && args[1] is "en" or "zh" && Guid.TryParseExact(args[2],"N",out _),
+        Need(args.Length is 3 or 5 && args[1] is "en" or "zh" && Guid.TryParseExact(args[2],"N",out _) &&
+            (args.Length==3 || Guid.TryParseExact(args[3],"N",out _) &&
+                args[4].Length==64 && args[4].All(Uri.IsHexDigit)),
             "bounded copy dialog arguments");
         bool en=args[1]=="en";
         string root=Path.Combine(Root,"scratch","existing-request-"+args[2]);
@@ -42,6 +44,89 @@ internal static partial class Program
             win.ShowInTaskbar=false;win.ShowActivated=false;win.Opacity=0;
             win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-32000;win.Top=-32000;
             win.Show();
+        }
+        async Task CheckLayout(CopyDriveDialog window,string label)
+        {
+            foreach(bool narrow in new[]{true,false})
+            {
+                window.Width=narrow?464:592;window.Height=narrow?398:666;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var view=(FrameworkElement)window.Content;
+                Need(window.Viewport.ScrollableWidth==0 && window.Apply.IsVisible && window.Back.IsVisible &&
+                    window.Letter.IsVisible && window.Apply.TranslatePoint(new(window.Apply.ActualWidth,
+                        window.Apply.ActualHeight),view).Y<=view.ActualHeight &&
+                    window.Letter.TranslatePoint(new(window.Letter.ActualWidth,0),view).X<
+                        window.Back.TranslatePoint(new(0,0),view).X,"visible controls without overlap");
+                if(narrow)continue;
+                Need(window.Viewport.ScrollableHeight==0,"default size shows the complete safety note");
+                var bitmap=new RenderTargetBitmap((int)view.ActualWidth,(int)view.ActualHeight,96,96,PixelFormats.Pbgra32);
+                bitmap.Render(view);
+                var png=new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(bitmap));
+                string file=$"copy-{label}{args[1]}-{Guid.NewGuid():N}.png";
+                using var shot=new FileStream(Path.Combine(Screens,file),FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                png.Save(shot);
+                Console.WriteLine($"DIALOG  {file} scroll {window.Viewport.ScrollableHeight}");
+            }
+        }
+        // Optionally exercise a live, multi-step scan. Only take the folder
+        // token and original hash printed by existing-tail for this checkout.
+        async Task LargeCheck()
+        {
+            string dir=Path.Combine(Root,"scratch","tail-"+args[3]);
+            string original=Path.Combine(dir,"source.apfs"),destination=Path.Combine(dir,"Copy.apfs");
+            const long size=(1020L<<20)+4096;
+            void Verify()
+            {
+                Need((File.GetAttributes(dir)&FileAttributes.ReparsePoint)==0 &&
+                    (File.GetAttributes(original)&(FileAttributes.SparseFile|FileAttributes.ReparsePoint))==
+                    FileAttributes.SparseFile && new FileInfo(original).Length==size &&
+                    !File.Exists(destination) && !File.Exists(NativeVolumes.WorkspacePath(destination)),
+                    "bounded sparse control, no outputs");
+                using var file=File.OpenRead(original);
+                Need(Convert.ToHexString(SHA256.HashData(file))==args[4],"unchanged generated input");
+            }
+            Verify();
+            foreach(bool stop in new[]{false,true})
+            {
+                var win=new CopyDriveDialog(original,['Q'],'Q',[],_=>args[4],true);
+                try
+                {
+                    ShowHidden(win);
+                    var points=new List<double>();
+                    bool safe=true;
+                    win.Busy.ValueChanged+=(_,e)=>
+                    {
+                        if(e.NewValue==0)return;
+                        points.Add(e.NewValue);
+                        safe&=!win.Busy.IsIndeterminate && !win.Apply.IsEnabled && !win.Choices.IsEnabled &&
+                            win.Plan==null && win.StatusLine.Text.Contains(en?"Checking original":"正在核对原镜像") &&
+                            win.StatusLine.Text.Contains($"{e.NewValue}%") &&
+                            win.StatusLine.Text.Contains(DriveSpace.Format(size,true));
+                        if(stop && points.Count==1)win.Close();
+                    };
+                    await win.CheckDestination(destination);
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    Need(safe && points.Count>0 && points[0]>0 && points[^1]<100 &&
+                        points.SequenceEqual(points.Distinct().Order()) && !win.Busy.IsVisible,
+                        "only monotone byte progress while blocked");
+                    if(stop)
+                        Need(points.Count==1 && !win.IsVisible && win.Plan==null && !win.Apply.IsEnabled,
+                            "cancellation during scan discards queued reports");
+                    else
+                    {
+                        Need(points.Count>30 && win.Plan?.UsesSparseStorage==true && win.Apply.IsEnabled &&
+                            !win.StatusLine.IsVisible && win.Warning.Text.Contains(DriveSpace.Format(size,true)) &&
+                            AutomationProperties.GetHelpText(win.Apply)==win.Warning.Text,"sparse copy disclosure");
+                        await CheckLayout(win,"large-");
+                        win.SetSource(null);
+                        Need(win.Warning.Text==DriveText.CopyPrivacy && win.Plan==null,"discard transfer size");
+                    }
+                    Console.WriteLine($"SCAN  {points.Count} updates, last {points[^1]}%, cancelled {stop}");
+                }
+                finally{if(win.IsVisible)win.Close();}
+            }
+            Verify();
         }
         try
         {
@@ -72,32 +157,14 @@ internal static partial class Program
             Need(!dialog.Apply.IsEnabled && dialog.StatusLine.IsVisible,"explicit letter");
             dialog.Letter.SelectedIndex=0;
             Need(dialog.SelectedLetter=='Q' && dialog.Apply.IsEnabled && !dialog.StatusLine.IsVisible,"new choice");
-            foreach(bool narrow in new[]{true,false})
-            {
-                dialog.Width=narrow?464:592;dialog.Height=narrow?398:666;
-                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                var view=(FrameworkElement)dialog.Content;
-                Need(dialog.Viewport.ScrollableWidth==0 && dialog.Apply.IsVisible && dialog.Back.IsVisible &&
-                    dialog.Letter.IsVisible && dialog.Apply.TranslatePoint(new(dialog.Apply.ActualWidth,
-                        dialog.Apply.ActualHeight),view).Y<=view.ActualHeight &&
-                    dialog.Letter.TranslatePoint(new(dialog.Letter.ActualWidth,0),view).X<
-                        dialog.Back.TranslatePoint(new(0,0),view).X,"visible controls without overlap");
-                if(narrow)continue;
-                Need(dialog.Viewport.ScrollableHeight==0,"default size shows the complete safety note");
-                var bitmap=new RenderTargetBitmap((int)view.ActualWidth,(int)view.ActualHeight,96,96,PixelFormats.Pbgra32);
-                bitmap.Render(view);
-                var png=new PngBitmapEncoder();
-                png.Frames.Add(BitmapFrame.Create(bitmap));
-                string file=$"copy-{args[1]}-{Guid.NewGuid():N}.png";
-                using var shot=new FileStream(Path.Combine(Screens,file),FileMode.CreateNew,FileAccess.Write,FileShare.None);
-                png.Save(shot);
-                Console.WriteLine($"DIALOG  {file} scroll {dialog.Viewport.ScrollableHeight}");
-            }
+            await CheckLayout(dialog,"");
+            if(args.Length==5)await LargeCheck();
             await dialog.CheckDestination(image);
             Need(!dialog.Apply.IsEnabled && dialog.Plan==null && dialog.StatusLine.IsVisible &&
                 !dialog.Ready.IsVisible,"bad destination clears prior plan");
             remembered=new string('B',64);
             await dialog.CheckDestination(target);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Need(!dialog.Apply.IsEnabled && dialog.Plan==null && dialog.StatusLine.Text==DriveText.CopyChanged,
                 "refuse a changed version from this window");
             remembered=null;

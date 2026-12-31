@@ -68,6 +68,7 @@ public partial class CopyDriveDialog:Window
         Limits.Visibility=Visibility.Visible;
         ShowLocation(TargetName,Folder,null,DriveText.CopyTargetHint);
         Volume.ToolTip=null;
+        Warning.Text=DriveText.CopyPrivacy;
         Message("");
     }
 
@@ -118,9 +119,32 @@ public partial class CopyDriveDialog:Window
 
     void Message(string text,bool error=true)
     {
+        if(error)AutomationProperties.SetLiveSetting(StatusLine,AutomationLiveSetting.Polite);
         StatusLine.Text=DriveCenter.Label(text);
         StatusLine.SetResourceReference(TextBlock.ForegroundProperty,error?"Amber":"Muted");
         StatusLine.Visibility=text.Length>0?Visibility.Visible:Visibility.Collapsed;
+    }
+
+    // Progress can arrive after a cancellation, a failure or a new choice.
+    // Only the current scan owns this UI, and finishing its byte count does
+    // not mean the destination or volume is usable.
+    void ShowScan(CancellationTokenSource owner,ScanProgress update)
+    {
+        if(leaving || checking!=owner || owner.IsCancellationRequested ||
+            update.Total is not long total || total<=0 || update.Count<0 || update.Count>total)return;
+        if(update.Count==total)
+        {
+            Busy.IsIndeterminate=true;
+            Message(DriveText.CopyDestination,false);
+        }
+        else
+        {
+            int percent=(int)(100m*update.Count/total);
+            if(!Busy.IsIndeterminate && Busy.Value>=percent)return;
+            Busy.IsIndeterminate=false;
+            Message(DriveText.CopyScan(percent,DriveSpace.Format(update.Count),DriveSpace.Format(total,true)),false);
+            Busy.Value=percent;
+        }
     }
 
     internal async Task CheckDestination(string destination)
@@ -129,14 +153,19 @@ public partial class CopyDriveDialog:Window
         ClearChoice();
         using var attempt=new CancellationTokenSource();
         checking=attempt;
+        Busy.IsIndeterminate=true;
+        Busy.Value=0;
         Busy.Visibility=Visibility.Visible;
+        AutomationProperties.SetLiveSetting(StatusLine,AutomationLiveSetting.Off);
         Letter.IsEnabled=Choices.IsEnabled=false;
         Message(DriveText.CopyChecking,false);
         try
         {
             ShowLocation(TargetName,Folder,destination,DriveText.CopyTargetHint);
             string? expected=previous(image);
-            var plan=await Task.Run(()=>NativeVolumes.PreviewCopy(image,destination,cancel:attempt.Token),attempt.Token);
+            var progress=new Progress<ScanProgress>(update=>ShowScan(attempt,update));
+            var plan=await Task.Run(()=>NativeVolumes.PreviewCopy(image,destination,
+                cancel:attempt.Token,progress:progress),attempt.Token);
             attempt.Token.ThrowIfCancellationRequested();
             if(leaving || source!=image)return;
             if(expected!=null && !plan.SourceSha256.Equals(expected,StringComparison.OrdinalIgnoreCase))
@@ -153,6 +182,8 @@ public partial class CopyDriveDialog:Window
             Volume.ToolTip=Volume.Text;
             Needed.Text=DriveSpace.Format(plan.MinimumFreeBytes,true);
             Available.Text=DriveSpace.Format(plan.EditBytes);
+            if(plan.UsesSparseStorage)
+                Warning.Text=DriveText.CopyPrivacy+" "+DriveText.CopyTransfer(DriveSpace.Format(plan.ImageBytes,true));
             Limits.Visibility=Visibility.Collapsed;
             Ready.Visibility=Visibility.Visible;
             Plan=plan;
@@ -167,6 +198,7 @@ public partial class CopyDriveDialog:Window
         {
             checking=null;
             Busy.Visibility=Visibility.Collapsed;
+            AutomationProperties.SetLiveSetting(StatusLine,AutomationLiveSetting.Polite);
             Letter.IsEnabled=Choices.IsEnabled=true;
             if(leaving)Close();
             else if(Plan!=null)CheckAction();

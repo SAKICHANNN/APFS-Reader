@@ -29,6 +29,14 @@ public static partial class DriveText
     public static string CopyLetter=>UiLanguage.English?"Drive letter":"盘符";
     public static string CopyChecking=>UiLanguage.English?
         "Checking the original and where to save the copy…":"正在核对原镜像和副本保存位置…";
+    internal static string CopyScan(int percent,string read,string total)=>UiLanguage.English?
+        $"Checking original   {percent}%   ·   {read} / {total}":
+        $"正在核对原镜像   {percent}%   ·   {read} / {total}";
+    internal static string CopyDestination=>UiLanguage.English?
+        "Checking the save location…":"正在核对保存位置…";
+    internal static string CopyTransfer(string size)=>UiLanguage.English?
+        $"Another drive may need {size} free for this copy.":
+        $"把副本移到其他位置时，可能需要 {size} 可用空间。";
     internal static string CopyBusy=>UiLanguage.English?
         "This volume is already open. Disconnect it before opening another copy.":
         "这个卷已有打开的版本。请先断开已有版本，再打开副本。";

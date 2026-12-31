@@ -75,7 +75,8 @@
           </Border>
           <TextBlock x:Name="Limits" Text="{x:Static word:DriveText.CopyLimits}" Style="{StaticResource Note}"/>
         </Grid>
-        <ProgressBar x:Name="Busy" Visibility="Collapsed" Height="4" Margin="0,10,0,0" IsIndeterminate="True"
+        <ProgressBar x:Name="Busy" Visibility="Collapsed" Height="5" Margin="0,10,0,0" IsIndeterminate="True"
+                     Maximum="100" AutomationProperties.AutomationId="CopyProgress"
                      AutomationProperties.Name="{x:Static word:DriveText.CopyChecking}"/>
         <TextBlock x:Name="StatusLine" Style="{StaticResource Note}" Visibility="Collapsed" Margin="0,10,0,0"
                    AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="CopyStatus"/>
@@ -90,7 +91,7 @@
           <Button x:Name="Back" Content="{x:Static word:SetupText.Cancel}" Click="BackClick" Margin="0,0,9,0" MinWidth="78"/>
           <Button x:Name="Apply" Content="{x:Static word:DriveText.CopyStart}" Click="ApplyClick" IsEnabled="False"
                   Style="{StaticResource Primary}" AutomationProperties.AutomationId="OpenCopy"
-                  AutomationProperties.HelpText="{x:Static word:DriveText.CopyPrivacy}"/>
+                  AutomationProperties.HelpText="{Binding ElementName=Warning, Path=Text}"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal">
           <TextBlock Text="{x:Static word:DriveText.CopyLetter}" VerticalAlignment="Center" FontSize="13" Margin="0,0,9,0"/>
