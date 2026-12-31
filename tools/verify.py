@@ -265,6 +265,7 @@ def main():
             test("existing-target")
             test("existing-audit")
             test("existing-stage")
+            test("existing-sparse")
             test("existing-session")
             test("existing-host")
             copies=test("existing-request").read_text("utf-8-sig").splitlines()

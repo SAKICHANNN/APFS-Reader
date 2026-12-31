@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 using Apfs.Core;
+using CopyLayout=Apfs.Reader.Transactions.ExistingVolume.CopyLayout;
 using Microsoft.Win32.SafeHandles;
 
 namespace Apfs.Reader;
@@ -319,10 +320,14 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
 
     WorkspaceFileGuard(string path,bool create,long? imageBytes=null,bool inspect=false,bool recovery=false,
         SourceExclusion? exclude=null,long? indexPartitionBytes=null,ImageAllocation sparse=ImageAllocation.Dense,
-        ReceiptKind? receiptKind=null,NativeDiskLayout? disk=null,FileKey? receiptFolder=null,SparseExport? export=null)
+        ReceiptKind? receiptKind=null,NativeDiskLayout? disk=null,FileKey? receiptFolder=null,SparseExport? export=null,
+        CopyLayout? copy=null)
     {
         if((sparse==ImageAllocation.SparseExport)!=(export!=null))
             throw new InvalidOperationException("Missing or unexpected APFS export plan.");
+        if((sparse==ImageAllocation.SparseCopy)!=(copy!=null))
+            throw new InvalidOperationException("Missing or unexpected APFS copy plan.");
+        this.copy=copy;
         this.export=export;
         bool receipt=receiptKind!=null;
         if(disk!=null)

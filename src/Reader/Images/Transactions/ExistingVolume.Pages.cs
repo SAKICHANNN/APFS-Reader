@@ -65,11 +65,12 @@ internal sealed partial class ExistingVolume
             if(cursor<target.Length)basis.Read(at+cursor,target[cursor..]);
         }
 
-        internal string Hash(CancellationToken cancel,Action<long,long>? progress=null)
+        internal string Hash(CancellationToken cancel,Action<long,long>? progress=null,
+            Action<long,ReadOnlySpan<byte>>? observe=null)
         {
             cancel.ThrowIfCancellationRequested();
             using var digest=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var buffer=new byte[1<<20];
+            var buffer=new byte[observe==null?1<<20:CopyLayout.Unit];
             try
             {
                 progress?.Invoke(0,Length);
@@ -78,6 +79,7 @@ internal sealed partial class ExistingVolume
                     cancel.ThrowIfCancellationRequested();
                     var part=buffer.AsSpan(0,(int)Math.Min(buffer.Length,Length-at));
                     Read(at,part);
+                    observe?.Invoke(at,part);
                     digest.AppendData(part);
                     long end=at+part.Length;
                     if(end==Length || end%(16<<20)==0)progress?.Invoke(end,Length);

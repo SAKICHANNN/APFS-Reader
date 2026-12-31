@@ -2,10 +2,11 @@ using System.Buffers.Binary;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 using Apfs.Reader.Images;
+using CopyLayout=Apfs.Reader.Transactions.ExistingVolume.CopyLayout;
 
 namespace Apfs.Reader;
 
-internal enum ImageAllocation { Dense,SparseSeed,SparseStage,SparseExport }
+internal enum ImageAllocation { Dense,SparseSeed,SparseStage,SparseExport,SparseCopy }
 
 // Only the fresh-image compiler lays out all live data and metadata in a
 // known prefix. Never derive the reservation from the number of nonzero
@@ -32,18 +33,21 @@ internal sealed partial class WorkspaceFileGuard
 {
     ImageAllocation allocation;
     readonly SparseExport? export;
+    readonly CopyLayout? copy;
 
     internal long InitialRegion(long bytes,ImageAllocation policy)=>policy switch
     {
         ImageAllocation.SparseSeed=>FreshImageFile.SeedAllowance(bytes),
+        ImageAllocation.SparseCopy=>copy?.RequiredBytes??throw new InvalidOperationException(),
         ImageAllocation.SparseExport=>export?.Prefix??throw new InvalidOperationException(),
         _=>bytes
     };
 
     internal static WorkspaceFileGuard StageSparse(string target,long bytes,ImageAllocation policy,
-        SparseExport? export=null)=>
-        policy is ImageAllocation.SparseSeed or ImageAllocation.SparseStage or ImageAllocation.SparseExport?
-            new(target,true,bytes,sparse:policy,export:export):throw new ArgumentOutOfRangeException(nameof(policy));
+        SparseExport? export=null,CopyLayout? copy=null)=>
+        policy is ImageAllocation.SparseSeed or ImageAllocation.SparseStage or ImageAllocation.SparseExport or
+            ImageAllocation.SparseCopy?
+            new(target,true,bytes,sparse:policy,export:export,copy:copy):throw new ArgumentOutOfRangeException(nameof(policy));
 
     bool ValidSparseTarget(string target,long bytes,ImageAllocation policy)=>policy switch
     {
@@ -53,6 +57,8 @@ internal sealed partial class WorkspaceFileGuard
         ImageAllocation.SparseStage=>diskPlan==null?FreshImageFile.SparseStage(bytes):
             diskPlan.DiskBytes==bytes && FreshImageFile.DiskAllocation(diskPlan)==policy &&
             target.EndsWith(".img",StringComparison.OrdinalIgnoreCase),
+        ImageAllocation.SparseCopy=>copy!=null && copy.Length==bytes && copy.RequiredBytes>0 &&
+            target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase),
         ImageAllocation.SparseExport=>export!=null && export.Length==bytes && export.Prefix<=bytes &&
             target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase),
         _=>false
@@ -103,12 +109,21 @@ internal sealed partial class WorkspaceFileGuard
             !ValidSparseTarget(p.Target,p.Length,allocation) || Stream.Length!=p.Length)
             throw new IOException("临时镜像的稀疏属性或长度已变化。");
         if(!empty && allocation==ImageAllocation.SparseStage)return;
-        const uint QueryAllocatedRanges=0x940cf;
+        if(!empty && copy!=null)
+        {
+            foreach(var gap in copy.Holes())RequireHole(gap.At,gap.Bytes);
+            return;
+        }
         long start=empty?0:InitialRegion(p.Length,allocation);
-        if(start==p.Length)return; // The complete image was reserved.
+        if(start<p.Length)RequireHole(start,p.Length-start);
+    }
+
+    void RequireHole(long start,long length)
+    {
+        const uint QueryAllocatedRanges=0x940cf;
         byte[] region=new byte[16];
         BinaryPrimitives.WriteInt64LittleEndian(region,start);
-        BinaryPrimitives.WriteInt64LittleEndian(region.AsSpan(8),p.Length-start);
+        BinaryPrimitives.WriteInt64LittleEndian(region.AsSpan(8),length);
         if(!DeviceIoControl(handle,QueryAllocatedRanges,region,16,new byte[16],16,out uint used,0) || used!=0)
             throw new IOException("未能确认新建镜像的空白区域未分配。");
     }

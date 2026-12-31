@@ -557,6 +557,17 @@ reduce this further. A few edits to a larger file can fit because unchanged
 pages keep their original addresses. The destination still needs room for
 a full copy, including free space and the existing history.
 
+A separate sparse staging path is exercised by `existing-sparse`. It
+plans the entire immutable view in 4 MiB bands, including unreferenced
+bytes. Any nonzero byte reserves the whole band, even at the end. Before
+each append the writer requires the planned offset, exact length and
+SHA-256 or a second all-zero check. It can skip a range only in a fresh,
+exclusive NTFS file with a verified empty allocation map. The guard
+[queries the planned holes](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_query_allocated_ranges)
+before publication and the seal compares both the streamed and reread
+digests with the original plan. It never deallocates a range or changes
+an input file's storage attributes.
+
 The source stays open for reading throughout. A single initial pass binds
 its digest to the catalog and Windows name mapping. The editor compares
 journal windows and preserves old data only at the same logical offsets.

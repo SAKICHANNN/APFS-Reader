@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Apfs.Core;
 using Apfs.Reader.Images;
+using CopyLayout=Apfs.Reader.Transactions.ExistingVolume.CopyLayout;
 
 namespace Apfs.Reader;
 
@@ -30,6 +31,7 @@ internal sealed partial class FreshImageFile:IDisposable
         _=>0
     };
     readonly ImageAllocation allocation;
+    readonly CopyLayout? copy;
     Stage stage;
     long written;
     string? hash;
@@ -49,6 +51,9 @@ internal sealed partial class FreshImageFile:IDisposable
     internal static FreshImageFile CreateSparse(string target,FreshImage recipe)=>
         new(target,recipe.Length,allocation:ImageAllocation.SparseExport,export:new(recipe));
 
+    internal static FreshImageFile CreateCopy(string target,CopyLayout plan)=>
+        new(target,plan.Length,allocation:ImageAllocation.SparseCopy,copy:plan);
+
     internal static FreshImageFile CreateSeed(string target,long bytes)
     {
         if(SeedAllowance(bytes)==0)throw new ArgumentOutOfRangeException(nameof(bytes));
@@ -56,11 +61,12 @@ internal sealed partial class FreshImageFile:IDisposable
     }
 
     FreshImageFile(string target,long bytes,bool revisable=false,ImageAllocation allocation=ImageAllocation.Dense,
-        NativeDiskLayout? disk=null,SparseExport? export=null)
+        NativeDiskLayout? disk=null,SparseExport? export=null,CopyLayout? copy=null)
     {
         length=bytes;
         this.revisable=revisable;
         this.allocation=allocation;
+        this.copy=copy;
         try
         {
             if(disk!=null)
@@ -76,7 +82,7 @@ internal sealed partial class FreshImageFile:IDisposable
                 return;
             }
             guard=allocation==ImageAllocation.Dense?WorkspaceFileGuard.StageImage(target,bytes):
-                WorkspaceFileGuard.StageSparse(target,bytes,allocation,export);
+                WorkspaceFileGuard.StageSparse(target,bytes,allocation,export,copy);
         }
         catch{digest.Dispose();throw;}
     }
@@ -117,15 +123,19 @@ internal sealed partial class FreshImageFile:IDisposable
                     throw new IOException("镜像顺序写入位置异常。");
                 // Only a dense GPT stage has already allocated the entire
                 // partition while writing its trailing header.
-                RequireRoom(guard.AvailableBytes(),layout==null || sparse?Math.Max(0,limit-written):0);
+                long needed=layout==null || sparse?Math.Max(0,limit-written):0;
+                bool skip;
+                if(copy!=null)(needed,skip)=copy.Match(written,data);
+                else skip=sparse && !data.ContainsAnyExcept((byte)0);
+                RequireRoom(guard.AvailableBytes(),needed);
                 digest.AppendData(data);
-                // Only skip zeroes during the sequential initialization of a
-                // fresh, empty file. Revisions always write every planned byte.
-                if(sparse && !data.ContainsAnyExcept((byte)0))
+                // Skip zeroes only during initialization of an empty
+                // file. Every subsequent in-place edit writes its bytes.
+                if(skip)
                     file.Position=checked(position+data.Length);
                 else
                 {
-                    if(written+data.Length>limit)
+                    if(copy==null && written+data.Length>limit)
                         throw new IOException("镜像在预计使用范围外包含非零数据。");
                     file.Write(data);
                 }
@@ -180,6 +190,8 @@ internal sealed partial class FreshImageFile:IDisposable
                 CheckStage();
                 cancel.ThrowIfCancellationRequested();
                 hash=Convert.ToHexString(expected);
+                if(copy!=null && hash!=copy.Digest)
+                    throw new IOException("The sealed file does not match the planned APFS copy.");
                 stage=Stage.Sealed;
                 return current=new Reader(this);
             }

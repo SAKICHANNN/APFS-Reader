@@ -169,6 +169,7 @@ if(args is ["existing-admission"]){Suite.ExistingAdmissionTests();return 0;}
 if(args is ["existing-request"]){Suite.ExistingRequestTests();return 0;}
 if(args is ["existing-host"]){Suite.ExistingHostTests();return 0;}
 if(args is ["existing-session"]){Suite.ExistingSessionTests();return 0;}
+if(args is ["existing-sparse"]){Suite.ExistingSparseCopy();return 0;}
 if(args is ["existing-stage"]){Suite.ExistingStageTests();return 0;}
 if(args is ["existing-audit"]){Suite.ExistingAuditTests();return 0;}
 if(args is ["existing-target"]){Suite.ExistingTargetTests();return 0;}
