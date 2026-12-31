@@ -161,6 +161,7 @@ if(args is ["existing-space"]){Suite.ExistingSpaceTests();return 0;}
 if(args is ["existing-exit","--synthetic-only","sensitive" or "folded"] && Console.IsOutputRedirected)
     return Suite.ExistingExit(args[2]=="folded");
 if(args is ["existing-pressure"]){Suite.ExistingPressureTests();return 0;}
+if(args is ["existing-hints"]){Suite.ExistingHintTests();return 0;}
 if(args is ["existing-admission"]){Suite.ExistingAdmissionTests();return 0;}
 if(args is ["existing-request"]){Suite.ExistingRequestTests();return 0;}
 if(args is ["existing-host"]){Suite.ExistingHostTests();return 0;}

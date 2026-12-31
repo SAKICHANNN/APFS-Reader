@@ -151,19 +151,7 @@ internal sealed record FreshCatalog(ImageTreeRecord[] Records,ImageTreeRecord[] 
             if(pages>MaxBlocks-blocks || pages>endLimit-firstDataBlock-blocks)
                 throw Invalid("文件占用的数据块超过镜像可寻址范围。请保留原镜像和工作区，分批复制文件。");
             catalog.Add(new(Key(3,item.Id),Inode(node,pages*Block)));
-            if(item.FileHints!=0)
-            {
-                // APFS_TYPE_XATTR follows the inode and precedes data stream records.
-                int count=Encoding.UTF8.GetByteCount(WindowsFileHints.Name)+1;
-                var key=Key(4,item.Id,10+count);
-                Put16(key,8,count);
-                Encoding.UTF8.GetBytes(WindowsFileHints.Name,key.AsSpan(10));
-                byte[] value=new byte[4+WindowsFileHints.Length];
-                Put16(value,0,2); // XATTR_DATA_EMBEDDED
-                Put16(value,2,WindowsFileHints.Length);
-                WindowsFileHints.Write(value.AsSpan(4),item.FileHints,item.Folder);
-                catalog.Add(new(key,value));
-            }
+            if(item.FileHints!=0)catalog.Add(Hint(item.Id,item.FileHints,item.Folder));
             if(pages!=0)
             {
                 // One unencrypted run per nonempty file. File extents use
@@ -226,6 +214,20 @@ internal sealed record FreshCatalog(ImageTreeRecord[] Records,ImageTreeRecord[] 
             Put64(value,stream+24,(ulong)item.Length); // total bytes written
         }
         return value;
+    }
+
+    internal static ImageTreeRecord Hint(ulong id,uint bits,bool folder)
+    {
+        // APFS_TYPE_XATTR follows the inode and precedes data stream records.
+        int count=Encoding.UTF8.GetByteCount(WindowsFileHints.Name)+1;
+        var key=Key(4,id,10+count);
+        Put16(key,8,count);
+        Encoding.UTF8.GetBytes(WindowsFileHints.Name,key.AsSpan(10));
+        byte[] value=new byte[4+WindowsFileHints.Length];
+        Put16(value,0,2); // XATTR_DATA_EMBEDDED
+        Put16(value,2,WindowsFileHints.Length);
+        WindowsFileHints.Write(value.AsSpan(4),bits,folder);
+        return new(key,value);
     }
 
     static byte[] Key(ulong type,ulong id,int length=8)

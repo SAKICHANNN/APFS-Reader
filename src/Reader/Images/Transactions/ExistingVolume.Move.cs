@@ -29,10 +29,10 @@ internal sealed partial class ExistingVolume
             Need(folder || p.U16(80)>>12==8,"only ordinary files and directories");
             if(folder)
                 Need(stream.Length==0 && (p.U16(80)&0x40)!=0 &&
-                    rows.All(r=>Id(r)!=id || Type(r) is 3 or 9) &&
+                    rows.All(r=>Id(r)!=id || Type(r) is 3 or 9 || BoundHint(r)) &&
                     p.U32(56)==rows.Count(r=>Id(r)==id && Type(r)==9),"unsupported directory");
             else
-                Need(p.U32(56)==1 && rows.All(r=>Id(r)!=id || Type(r) is 3 or 6 or 8),
+                Need(p.U32(56)==1 && rows.All(r=>Id(r)!=id || Type(r) is 3 or 6 or 8 || BoundHint(r)),
                     "linked or extended file");
             var entry=CheckEntry(id,from.Parent,name,folder);
             Need(Spelling(entry)==from.Name,"stale source spelling");
@@ -71,6 +71,7 @@ internal sealed partial class ExistingVolume
                 foreach(var range in DetachExtents(file,item.Stream))AppendRun(removed,range.First,range.Count);
                 files--;
             }
+            RemoveHint(file);
             Need(rows.Remove(Inode(file)),"missing deletion inode");
         }
 

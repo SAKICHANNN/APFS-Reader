@@ -47,7 +47,7 @@ internal sealed partial class ExistingVolume
                     if(editor.accepted.TryGetValue(key,out var b))
                     {
                         Need(key!=1 && b.Links==1,"protected link");
-                        Revision.ProbeRemoval(editor.current,b,editor.accepted[b.Parent].File);
+                        Revision.ProbeRemoval(editor.current,b,editor.accepted[b.Parent]);
                     }
                     else Need(key>=WorkspaceTree.FirstNew,"missing original name");
                 });
@@ -90,16 +90,17 @@ internal sealed partial class ExistingVolume
         internal static void ProbeFile(ExistingVolume source,Binding b)
         {
             var probe=new Revision(source,long.MaxValue-2,default);
-            probe.BindMode(b);
+            probe.BindAttributes(b);
             probe.CheckStream(b.File);
         }
 
-        internal static void ProbeRemoval(ExistingVolume source,Binding b,ulong parent)
+        internal static void ProbeRemoval(ExistingVolume source,Binding b,Binding parent)
         {
             var probe=new Revision(source,long.MaxValue-2,default);
-            probe.BindMode(b);
-            _=probe.Resolve(new(b.File,parent,b.Raw));
-            probe.TouchDirectory(parent,0);
+            probe.BindAttributes(b);
+            probe.BindAttributes(parent);
+            _=probe.Resolve(new(b.File,parent.File,b.Raw));
+            probe.TouchDirectory(parent.File,0);
         }
 
         // Discard this draft. Only a complete publication can allocate.

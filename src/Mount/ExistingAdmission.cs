@@ -16,10 +16,7 @@ internal interface IExistingAdmission:IWorkspaceAdmission
 internal sealed partial class WorkspaceTree
 {
     internal static bool ExistingAttributes(uint attrs,bool folder)
-    {
-        if(folder)return (attrs&~(Archive|Hidden))==Directory;
-        return attrs==Normal || attrs!=0 && (attrs&~(ReadOnly|Archive|Hidden))==0;
-    }
+        =>BlankVolumeAdmission.Supported(attrs,folder,standalone:true);
 
     internal void BindExisting(IExistingAdmission policy)
     {

@@ -422,6 +422,15 @@ the same file and to a replacement destination. Editing by a bare file
 number has no such grant. The tests in `existing-admission` exercise
 reopen, replay and the two case rules without mounting a volume.
 
+Regular files and non-root directories can use the same
+[Windows file hints](#windows-file-and-folder-attributes) as a standalone
+image. The prior projection must match the entire inline record, including
+the flag word, length and marker. A new attribute on an existing item
+reserves an extra page. An unrelated attribute or invalid marker blocks
+editing that item. The `existing-hints` test writes and reopens a temporary
+draft, changes bytes across a journal window and saves it over a different
+file. A temporary file only disappears on an explicit removal or replacement.
+
 The journal adapter resolves swaps, nested moves and replacement saves
 as one change set. It compares the committed replay to the live tree and
 checks every readable stream against the new image. The writer retains

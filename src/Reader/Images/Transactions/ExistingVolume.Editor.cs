@@ -224,6 +224,10 @@ internal sealed partial class ExistingVolume
                 if(saved.ImageAttributes && n.Parent!=null)
                     Need((e!.Inode?.IsHidden==true)==((n.Info.Attributes&WorkspaceTree.Hidden)!=0),
                         "published visibility differs from journal");
+                if(saved.ImageAttributes && n.Parent!=null &&
+                    ((n.Info.Attributes&WindowsFileHints.Mask)!=0 || e!.Attributes.Count>0))
+                    Need(WindowsFileHints.Read(view,e!)==(n.Info.Attributes&WindowsFileHints.Mask),
+                        "published hints differ from journal");
                 if(saved.ImageAttributes && !n.Folder && e!.Readable)
                     Need((e.Inode?.Mode==WorkspaceTree.ReadOnlyFileMode)==
                         ((n.Info.Attributes&WorkspaceTree.ReadOnly)!=0),"published mode differs from journal");
@@ -248,7 +252,7 @@ internal sealed partial class ExistingVolume
             Dictionary<ulong,Binding> target,WorkspaceTree? saved,List<Node> nodes,ulong stamp,CancellationToken cancel)
         {
             var plan=new Revision(current,stamp,cancel);
-            foreach(var binding in accepted.Values)plan.BindMode(binding);
+            foreach(var binding in accepted.Values)plan.BindAttributes(binding);
             var names=plan.Reconcile(accepted,target,nodes);
             var changed=new HashSet<ulong>();
             // Bound the aggregate payload read from the journal. TakePage
@@ -294,6 +298,7 @@ internal sealed partial class ExistingVolume
                 "unbound visibility change");
             W32(inode,68,flags);
             if(!n.Folder)CopyMode(inode,n.Info,before);
+            CopyHints(id,n.Info,before);
             var old=n.Body.Source?.Inode;
             W64(inode,16,WorkspaceProjection.Time(n.Info.Creation,old?.Created));
             W64(inode,24,WorkspaceProjection.Time(n.Info.Write,old?.Modified));

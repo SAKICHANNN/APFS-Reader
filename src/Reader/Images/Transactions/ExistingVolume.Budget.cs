@@ -49,9 +49,27 @@ internal sealed partial class ExistingVolume
                         before.Parent!=name.Parent || before.Name!=name.Name))left-=B;
                 if(left<0)throw WorkspaceRefused.Full();
                 foreach(var item in candidate.Contents)
-                    if(item.Data!=null && item.Key!=update?.Key)Charge(item,item.Data.Length,0,0);
-                if(update!=null)Charge(update,length,offset,count);
+                {
+                    if(item.Key==update?.Key)continue;
+                    Hint(item);
+                    if(item.Data!=null)Charge(item,item.Data.Length,0,0);
+                }
+                if(update!=null)
+                {
+                    Hint(update);
+                    Charge(update,length,offset,count);
+                }
+                if(left<0)throw WorkspaceRefused.Full();
                 return left;
+
+                // A new name already has a page allowance. Reserve one
+                // for an additional inline record on an existing inode.
+                void Hint(WorkspaceContent info)
+                {
+                    if((info.Attributes&WindowsFileHints.Mask)!=0 &&
+                        editor.accepted.TryGetValue(info.Key,out var before) &&
+                        (before.Info.Attributes&WindowsFileHints.Mask)==0)left-=B;
+                }
 
                 void Charge(WorkspaceContent item,long size,long start,int changed)
                 {

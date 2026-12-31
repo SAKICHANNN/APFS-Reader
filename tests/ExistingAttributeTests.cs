@@ -13,7 +13,7 @@ internal static partial class Suite
 {
     // Modify one field in the root leaf of a generated single-leaf
     // catalog. Re-encode the whole page, including its checksum.
-    static byte[] AttributeSample(ulong id,Action<byte[]> edit)
+    static byte[] AttributeSample(ulong id,Action<byte[]> edit,params ImageTreeRecord[] extra)
     {
         const int B=4096;
         var fixture=new VolumeTransaction(4,[new(2,"folder",null),new(16,"item",[1,2,3])]);
@@ -23,7 +23,7 @@ internal static partial class Suite
         int block=source.Metadata.Single(i=>ReadUInt64LittleEndian(data.AsSpan(i*B+8))==root);
         var rows=source.Catalog.Records;
         edit(rows.Single(r=>ExistingKey(r)==((3UL<<60)|id)).Value);
-        var tree=ImageTree.Plan(ImageTreeKind.Catalog,rows,source.Catalog.LongestKey,
+        var tree=ImageTree.Plan(ImageTreeKind.Catalog,rows.Concat(extra),source.Catalog.LongestKey,
             source.Catalog.LongestValue,names:source.Names);
         Require(source.CatalogPages==1 && tree.PageCount==1,"single attribute sample leaf");
         tree.Encode(source.Checkpoint.Xid,[root])[root].CopyTo(data,block*B);

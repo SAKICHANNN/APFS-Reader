@@ -19,8 +19,7 @@ internal sealed partial class WorkspaceTree
     void CheckAttributes(uint attrs,bool folder)
     {
         uint allowed=Normal|Archive|(folder?Directory:0);
-        if(admission is IExistingAdmission)allowed|=folder?Hidden:Hidden|ReadOnly;
-        if(admission is BlankVolumeAdmission{Standalone:true})
+        if(admission is IExistingAdmission or BlankVolumeAdmission{Standalone:true})
             allowed|=(folder?Hidden:Hidden|ReadOnly)|WindowsFileHints.Allowed(folder);
         if(admission!=null && (attrs&~allowed)!=0)throw new WorkspaceRefused(STATUS_NOT_SUPPORTED);
     }

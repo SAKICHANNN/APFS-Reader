@@ -83,7 +83,7 @@ internal sealed partial class ExistingVolume
                 p.U64(48)==0x8000 && (id==2?p.U32(68)==0:EditableFlags(p)) &&
                 stream.Length==0 && p.U64(84)==0 &&
                 stamp>=p.U64(24) && stamp>=p.U64(32) && p.U32(56)==children && children+delta>=0 &&
-                rows.All(r=>Id(r)!=id || Type(r) is 3 or 9),"unsupported parent attributes or child count");
+                rows.All(r=>Id(r)!=id || Type(r) is 3 or 9 || BoundHint(r)),"unsupported parent attributes or child count");
             CheckEntry(id,p.U64(0),name,true);
             var changed=p.ToArray();
             W64(changed,24,stamp);W64(changed,32,stamp);
