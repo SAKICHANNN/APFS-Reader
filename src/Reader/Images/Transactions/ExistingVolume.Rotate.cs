@@ -5,6 +5,8 @@ namespace Apfs.Reader.Transactions;
 
 internal sealed partial class ExistingVolume
 {
+    int MinimumFreePages=>Math.Max(16,BlockCount/100);
+
     internal sealed partial class Revision
     {
         // Coalesce adjacent pages only within the same retirement version.
@@ -47,7 +49,7 @@ internal sealed partial class ExistingVolume
                 if(run.Xid<xid-1)held.AsSpan(run.Start,run.Count).Clear();
             foreach(int n in allocated)Hold(held,n,1);
             int free=held.AsSpan().Count(false);
-            Need(free>=Math.Max(16,source.BlockCount/100),"insufficient copy-on-write reserve");
+            Need(free>=source.MinimumFreePages,"insufficient copy-on-write reserve");
             W64(sm,72,(ulong)free);
 
             var pool=new bool[a.First-a.Pool];

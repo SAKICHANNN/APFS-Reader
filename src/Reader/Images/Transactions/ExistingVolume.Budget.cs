@@ -21,7 +21,11 @@ internal sealed partial class ExistingVolume
                 int pages=0;
                 for(int i=model.ReservedPages;i<model.BlockCount;i++)
                     if(model.Available(i))pages++;
-                int reserve=Math.Max(16,model.objects.Count+8);
+                // Keep the publisher's floor in addition to metadata. A
+                // full write can be followed by truncation and further
+                // metadata-only versions before retired pages are reusable
+                // in both views. Never spend their expected release early.
+                int reserve=checked(model.MinimumFreePages+4*(model.objects.Count+8));
                 budget=(long)Math.Clamp(pages-reserve,0,32768)*B;
                 basis=model;
                 return budget;

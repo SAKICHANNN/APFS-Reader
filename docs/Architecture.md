@@ -462,7 +462,12 @@ writes through either name. Unsupported metadata does not make a readable
 file disappear.
 
 The displayed write allowance counts pages free in both protected
-generations and reserves room for metadata. Pending data is charged
+generations. It preserves the publisher's free-space floor of 16 pages
+or one percent of the image, whichever is larger, and reserves four
+metadata rewrites. Those allow a full write, truncation and later
+updates while old pages remain in the retirement queue. Run
+`existing-pressure` for exact-limit writes followed by truncation and
+reuse on three 4 MiB layouts. Pending data is charged
 once per stream, in affected 64 KiB journal windows rounded to APFS
 pages. This can overestimate a small overwrite. A successful flush
 recalculates the allowance from the new allocation map. The estimate
