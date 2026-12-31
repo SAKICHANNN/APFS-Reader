@@ -204,7 +204,51 @@ def stored(reader, helpers):
     print(f"PASS  stored sample copies under artifacts/scratch/{folder}")
 
 
-def interrupted(reader, helpers):
+def fixture_inodes(raw, xid, primary=0):
+    """Check native flags through the object maps of a 4 MiB copy."""
+    cow = runpy.run_path(str(Path(__file__).with_name("native-apfs-cow.py")))
+    checked, get, records = cow["checked"], cow["get"], cow["records"]
+    nx = checked(raw, primary, xid, 0x80000001, 1)
+    check(nx[32:36] == b"NXSB" and cow["select"](raw) == xid, "Sample checkpoint")
+
+    def mappings(addr):
+        obj = checked(raw, addr, xid, 0x4000000B, addr)
+        tree = get(obj, 48)
+        root = checked(raw, tree, xid, 0x40000002, tree, 11)
+        pairs = {}
+        for k, v, _, _ in records(root):
+            oid = get(k, 0)
+            check(oid not in pairs and get(k, 8) == xid and get(v, 0) == 4096 << 32, "Sample mapping")
+            pairs[oid] = get(v, 8)
+        check(len(pairs) == get(root, 4080), "Sample mapping count")
+        return pairs
+
+    container = mappings(get(nx, 160))
+    volume_id = get(nx, 184)
+    check(list(container) == [volume_id], "Sample volume count")
+    volume = checked(raw, container[volume_id], xid, 13, volume_id)
+    nodes = mappings(get(volume, 128))
+    root_id = get(volume, 136)
+    root = checked(raw, nodes.pop(root_id), xid, 2, root_id, 14)
+    check(get(root, 34, "H") == 1, "Expected a two-level sample catalog")
+    output = {}
+    for key, pointer, _, _ in records(root):
+        oid = get(pointer, 0)
+        leaf = checked(raw, nodes.pop(oid), xid, 3, oid, 14)
+        rows = list(records(leaf))
+        check(rows and rows[0][0] == key and get(leaf, 34, "H") == 0, "Sample leaf")
+        for k, v, _, _ in rows:
+            item = get(k, 0)
+            if item >> 60 != 3:
+                continue
+            number = item & ((1 << 60) - 1)
+            check(number not in output and len(v) >= 92, "Sample inode")
+            output[number] = (get(v, 48), get(v, 68, "I"), get(v, 80, "H"))
+    check(not nodes, "Unvisited sample nodes")
+    return output
+
+
+def interrupted(reader, helpers, draft=None):
     root, scratch, ordinary = helpers["ROOT"], helpers["SCRATCH"], helpers["ordinary"]
     tool = root / "src/Cli/bin/Release/net10.0-windows/apfs.exe"
     for path in (scratch, tool, tool.with_suffix(".dll")):
@@ -213,13 +257,17 @@ def interrupted(reader, helpers):
     env = os.environ.copy()
     env.update(APFS_BUILD_OFFLINE="1", APFS_LAB_CHECKOUT=str(root))
     for profile, (label, digest) in CASES.items():
-        run = subprocess.run([helpers["TESTS"], "existing-exit", "--synthetic-only", profile],
+        args = [helpers["TESTS"], "existing-exit", "--synthetic-only", profile]
+        if draft:
+            args.append(draft)
+        run = subprocess.run(args,
                              cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=240)
         match = re.fullmatch(rb"EXISTING-EXIT  (existing-exit-[0-9a-f]{32}) (\.apfs-[0-9a-f]{32}\.partial) "
                              rb"26 ([1-9][0-9]{0,3}) ([1-9][0-9]{0,3}) ([0-9A-F]{64})\r?\n", run.stdout)
         check(run.returncode == 73 and match is not None, "Missing deliberate exit or stage identity")
         name, partial, flushed, latest, log_sha = (part.decode("ascii") for part in match.groups())
-        check(int(latest) == int(flushed) + 1, "The last write did not reach the journal")
+        check(int(latest) == int(flushed) + (4 if draft == "replacement" else 1),
+              "The last edits did not reach the journal")
         folder = scratch / name
         ordinary(folder)
         source, journal, stage = folder / "source.apfs", folder / "edits.apfswork", folder / partial
@@ -246,10 +294,35 @@ def interrupted(reader, helpers):
         versions = [int.from_bytes(raw[i + 16:i + 24], "little") for i in slots if raw[i + 32:i + 36] == b"NXSB"]
         check(sorted(versions) == [24, 25, 26], "Unexpected retained checkpoints")
         baseline = inventory(reader, before, label, 44)
-        data = bytearray((i * 73 + 26 * 41) & 255 for i in range(8193))
+        length = 65539 if draft else 8193
+        data = bytearray((i * 73 + 26 * 41) & 255 for i in range(length))
 
-        def compare(image):
-            actual = inventory(reader, image, label, 44)
+        def compare(image, recovered=False):
+            replaced = recovered and draft == "replacement"
+            actual = inventory(reader, image, label, 45 if draft and not replaced else 44)
+            if draft:
+                # A pending delete has not reached Cleanup. It must not
+                # discard the open file, even when the process has exited.
+                record = actual.pop("empty" if replaced else "editor.tmp")
+                if replaced:
+                    expected = {k: v for k, v in baseline.items() if k != "empty"}
+                else:
+                    expected = baseline
+                bits = 0x2000 if replaced else 0x2100
+                hints = {"APFSReader.WindowsFileHints": b"APFSWIN1" + bits.to_bytes(4, "little")}
+                mode = stat.S_IFREG | (0o444 if replaced else 0o644)
+                check(actual == expected, "Unrelated metadata changed on interrupted save")
+                check(record[:4] == (66, 2, mode, hints) and record[-2:] == (length, data),
+                      "Incorrect draft, replacement or hints")
+                # The pinned Python reader exposes the mode but not BSD
+                # flags. Resolve the inode directly as a separate check.
+                primary = 0 if recovered else next(i for i in range(first, first + count)
+                    if image[4096*i + 32:4096*i + 36] == b"NXSB" and
+                    int.from_bytes(image[4096*i + 16:4096*i + 24], "little") == 26)
+                inodes = fixture_inodes(image, 5 if recovered else 26, primary)
+                check(inodes[66] == (0x8000, 0 if replaced else 0x8000, mode) and
+                      (18 in inodes) != replaced, "Wrong visibility, permissions or replacement victim")
+                return
             check(actual.keys() == baseline.keys(), "Lost paths in session")
             for key, old in baseline.items():
                 new = actual[key]
@@ -272,12 +345,13 @@ def interrupted(reader, helpers):
               receipt["sha256"].lower() == hashlib.sha256(image).hexdigest() and
               receipt["sourceSha256"].lower() == digest and receipt["workspaceSha256"].upper() == log_sha,
               "Unbound recovery receipt")
-        data[4094:4098] = bytes((7, 61, 122, 250))
-        compare(image)
+        offset = 65534 if draft else 4094
+        data[offset:offset + 4] = bytes((7, 61, 122, 250))
+        compare(image, recovered=True)
         check(checked(source) == before and checked(stage) == raw and checked(journal, 16 << 20) == log,
               "Recovery changed an input")
-        print(f"PASS  {profile} process exit, checkpoint 26 with opening primary, "
-              f"journal {flushed} to {latest}, 44 paths under artifacts/scratch/{name}")
+        print(f"PASS  {profile} {draft or 'linked'} process exit, checkpoint 26 with opening primary, "
+              f"journal {flushed} to {latest}, checked paths under artifacts/scratch/{name}")
 
 
 def windows_result(reader, helpers):
@@ -331,10 +405,10 @@ def windows_result(reader, helpers):
 
 
 def main():
-    options = ([], ["--stored"], ["--interrupted"], ["--windows-result"])
+    options = ([], ["--stored"], ["--interrupted"], ["--draft-exit"], ["--windows-result"])
     if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in options:
         raise SystemExit("Run python -I -B -X utf8 tools/check-existing-interop.py "
-                         "[--stored | --interrupted | --windows-result]")
+                         "[--stored | --interrupted | --draft-exit | --windows-result]")
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
     helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
@@ -343,6 +417,9 @@ def main():
     root, tests = helpers["ROOT"], helpers["TESTS"]
     for path in (tests, tests.with_suffix(".dll"), root / "artifacts/fixtures"):
         helpers["ordinary"](path)
+    if sys.argv[1:] == ["--draft-exit"]:
+        interrupted(pyfsapfs, helpers, "pending")
+        return interrupted(pyfsapfs, helpers, "replacement")
     if sys.argv[1:] == ["--interrupted"]:
         return interrupted(pyfsapfs, helpers)
     if sys.argv[1:]:

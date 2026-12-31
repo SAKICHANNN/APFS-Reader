@@ -369,6 +369,18 @@ edit there. It leaves both attempts in the checkout and verifies that
 neither recovery changed any input. This tests process teardown. It
 cannot establish power-loss durability.
 
+With the same prerequisites, run
+`& $python -I -B -X utf8 tools/check-existing-interop.py --draft-exit`
+for a temporary file. Each public fixture gets two separate child
+processes. One exits before a pending delete reaches cleanup. Its draft
+must remain recoverable. The other clears the temporary attribute,
+replaces an existing file and protects the result before the next native
+flush. Both tests check the last committed cross-page write and all
+unrelated paths in the recovered copy. A separate walk of both object
+maps checks visibility, file modes and removal of the correct inode.
+The four children need about 64 MiB of scratch space. They use managed
+callbacks without attaching a drive.
+
 ### Independent readback after an interrupted session
 
 Use the same optional Python environment on a checkout with at least
