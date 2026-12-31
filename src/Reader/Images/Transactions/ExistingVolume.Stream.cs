@@ -16,6 +16,7 @@ internal sealed partial class ExistingVolume
         readonly List<Extent> removed=[];
         readonly record struct Payload(Slot Page,byte[]? Digest);
         readonly SortedDictionary<int,Payload> payload=[];
+        int payloadLimit=PrivatePayload/B,bufferedPages;
         readonly List<ImageTreeRecord> rows;
         readonly Dictionary<int,ImageTreeRecord> refs;
         readonly CancellationToken cancel;

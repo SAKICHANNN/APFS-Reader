@@ -41,7 +41,7 @@ public static partial class NativeVolumes
             s.ContainerId==Guid.Empty || s.VolumeId==Guid.Empty || s.ContainerId==s.VolumeId ||
             s.ContainerId!=s.NativeContainerId || s.VolumeId!=s.NativeVolumeId ||
             s.NativeCapacityBytes!=s.Capacity || !ExistingVolume.EditSize(s.Capacity) ||
-            s.NativeFreeBytes%4096!=0 || s.NativeFreeBytes>(128L<<20) || s.VolumeXid is 0 or >=int.MaxValue || s.Checkpoint!=s.VolumeXid ||
+            s.NativeFreeBytes%4096!=0 || s.NativeFreeBytes>ExistingVolume.JournalLimit(s.Capacity) || s.VolumeXid is 0 or >=int.MaxValue || s.Checkpoint!=s.VolumeXid ||
             s.NativeXid<(int)s.VolumeXid || (long)s.NativeXid!.Value-(long)s.VolumeXid>s.NativeGeneration ||
             s.SourceName is not {Length:>5} name || !name.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase) ||
             Path.GetFileName(name)!=name || name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 ||
@@ -64,7 +64,7 @@ public static partial class NativeVolumes
         if(!ExistingVolume.EditSize(bytes) || seed<=0 || seed>bytes ||
             (ExistingVolume.FlatSize(bytes)?seed!=bytes:seed%unit!=0))
             throw new InvalidDataException("Unsupported APFS image size or allocation.");
-        long payload=Math.Min(bytes,128L<<20);
+        long payload=Math.Min(bytes,ExistingVolume.JournalLimit(bytes));
         long growth=Math.Min(bytes-seed,payload+2*unit);
         long journal=checked(4096+payload+(payload/WorkspaceData.Page+1)*4096);
         return (checked(seed+growth+journal+WorkspaceTree.SnapshotReserve(false)),growth);

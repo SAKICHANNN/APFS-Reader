@@ -57,14 +57,17 @@ internal sealed partial class ExistingVolume
                 // Keep the digest of the exact padded bytes observed through
                 // the saved tree. Check it against the journal-backed overlay
                 // before transferring even one page to the staged image.
-                if(plan.payload.Count>=32768)
-                    throw new NotSupportedException("One saved copy can change up to 128 MiB of data pages.");
+                if(plan.payload.Count>=plan.payloadLimit)
+                    throw new NotSupportedException($"The change exceeds {plan.payloadLimit*B>>20} MiB of data pages.");
                 int address=plan.TakeDataPage(previousPage,prior);
                 if(record!=null)
                     plan.payload.Add(address,new(new(null,record,offset),SHA256.HashData(page)));
                 else
                 {
-                    var bytes=page.ContainsAnyExcept((byte)0)?page.ToArray():EmptyPage;
+                    bool buffered=page.ContainsAnyExcept((byte)0);
+                    if(buffered && ++plan.bufferedPages>PrivatePayload/B)
+                        throw new NotSupportedException("Too much changed data outside the pinned workspace.");
+                    var bytes=buffered?page.ToArray():EmptyPage;
                     plan.payload.Add(address,new(new(bytes,null,0),null));
                 }
                 AppendRun(result,address,1);

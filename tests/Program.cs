@@ -181,6 +181,11 @@ if(args is ["existing-request"]){Suite.ExistingRequestTests();return 0;}
 if(args is ["existing-host"]){Suite.ExistingHostTests();return 0;}
 if(args is ["existing-backing"]){Suite.ExistingBacking();return 0;}
 if(args is ["existing-session"]){Suite.ExistingSessionTests();return 0;}
+if(args is ["existing-payload","--synthetic-only"])
+{
+    try{Suite.ExistingPayload();return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-growth","--synthetic-only"]){Suite.ExistingGrowth();return 0;}
 if(args is ["existing-sparse"]){Suite.ExistingSparseCopy();return 0;}
 if(args is ["existing-stage"]){Suite.ExistingStageTests();return 0;}

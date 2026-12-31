@@ -263,6 +263,7 @@ internal sealed partial class ExistingVolume
             CancellationToken cancel,bool retainJournal=false)
         {
             var plan=new Revision(current,stamp,cancel);
+            if(retainJournal && saved!=null)plan.payloadLimit=JournalLimit(current.Length)/B;
             foreach(var binding in accepted.Values)plan.BindAttributes(binding);
             var names=plan.Reconcile(accepted,target,nodes);
             var changed=new HashSet<ulong>();

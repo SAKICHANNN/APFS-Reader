@@ -4,6 +4,11 @@ namespace Apfs.Reader.Transactions;
 
 internal sealed partial class ExistingVolume
 {
+    // A pinned journal can supply changed pages on demand. Detached byte
+    // plans keep the smaller private-memory ceiling at every capacity.
+    const int PrivatePayload=128<<20;
+    internal static int JournalLimit(long bytes)=>bytes>=1L<<30?256<<20:PrivatePayload;
+
     // A free bit alone is insufficient. Only pages also free in
     // the retained view may be allocated by this transaction.
     // Reserve the current metadata footprint and tree growth.
@@ -17,7 +22,7 @@ internal sealed partial class ExistingVolume
         // metadata-only versions before retired pages are reusable
         // in both views. Never spend their expected release early.
         int reserve=checked(MinimumFreePages+4*(objects.Count+8));
-        return (long)Math.Clamp(pages-reserve,0,32768)*B;
+        return (long)Math.Clamp(pages-reserve,0,JournalLimit(Length)/B)*B;
     }
 
     internal sealed partial class Editor

@@ -602,8 +602,12 @@ unmounted, unencrypted single-volume image, its closed workspace, and
 the SHA-256 saved when the workspace was closed. Current limits include
 4 MiB to 16 GiB and up to 128 allocation chunks in two index blocks.
 Snapshots, clones and unsupported volume features prevent a save.
-A save can stage up to 128 MiB of new or changed file data, measured in
-4 KiB pages. Free space for metadata and both retained generations can
+A journal-backed save can stage up to 128 MiB of new or changed file data,
+or 256 MiB at image sizes of 1 GiB and up. The writer counts 4 KiB pages.
+A detached in-memory plan retains the 128 MiB bound. An active copy
+applies the limit per checkpoint. Recovery from the original and a journal
+produces a single checkpoint, so the combined changes must also fit.
+Free space for metadata and both retained generations can
 reduce this further. A few edits to a larger file can fit because unchanged
 pages keep their original addresses. **Edit a copy** accepts 4 to
 512 MiB and the tested larger sizes of exactly 1, 4 and 16 GiB. The
@@ -627,8 +631,9 @@ For an active copy, `NativeCopyPlan.ImageBytes` is the logical length.
 describes the destination even when a dense original fills every band.
 The manager checks both names under one pinned parent. It budgets the
 seed, journal records, a full manifest and seal, and a 128 MiB reserve.
-For a sparse copy it leaves up to another 136 MiB for sequential growth
-and band edges, capped by the empty bands. This is one opening estimate.
+For a sparse copy it leaves up to another 136 MiB (264 MiB at 1 GiB
+and above) for sequential growth and band edges, capped by the empty
+bands. This is one opening estimate.
 It cannot guarantee enough space for a later change. The worker computes
 the allocation again from its own source scan before creating a journal.
 It withholds the same growth allowance from local journal writes.

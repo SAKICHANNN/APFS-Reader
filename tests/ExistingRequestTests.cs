@@ -22,11 +22,12 @@ internal static partial class Suite
         foreach(long size in new[]{4*m,4*m+4096,512*m,1024*m,4096*m,16384*m})
         {
             var full=NativeVolumes.CopyBudget(size,size);
-            Require(full.Growth==0 && full.Minimum>size+Math.Min(size,128*m)+128*m,"full image charge");
+            long limit=size>=1024*m?256*m:128*m;
+            Require(full.Growth==0 && full.Minimum>size+Math.Min(size,limit)+128*m,"full image charge");
             if(size<=512*m)continue;
             var sparse=NativeVolumes.CopyBudget(size,12*m);
             var almost=NativeVolumes.CopyBudget(size,size-4*m);
-            Require(sparse.Growth==136*m && sparse.Minimum==full.Minimum-size+148*m &&
+            Require(sparse.Growth==264*m && sparse.Minimum==full.Minimum-size+276*m &&
                 almost.Growth==4*m && almost.Minimum==full.Minimum,"sparse edit headroom");
         }
         foreach(long size in new[]{4*m-4096,512*m+4096,1024*m+4096,8192*m,16384*m+4096})

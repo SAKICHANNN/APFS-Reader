@@ -485,6 +485,25 @@ and one byte short, a repeated allocation in a partly used band,
 misdirected and incomplete writes, and all three stored checkpoints.
 It leaves the original and edited copy in a new scratch folder.
 
+### Check a full 256 MiB edit
+
+Use the same offline checkout and Python environment with more than
+3 GiB free. This optional test generates a 1 GiB sparse image, fills
+one file in 4 MiB writes and checks that one extra byte is rejected
+before the journal changes. It patches across the 128 MiB boundary,
+closes the copy and rebuilds another copy from the journal. The three
+images and journal use about 810 MiB on the test system. They remain
+under `artifacts/scratch` for inspection.
+
+```powershell
+$report = & .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-payload --synthetic-only
+if ($LASTEXITCODE -ne 0) { throw "Stored edit failed" }
+$report | & $python -I -B -X utf8 tools/check-existing-payload.py
+```
+
+The Python check reads the original, historical and rebuilt views
+with libfsapfs and compares every file byte to an independent pattern.
+
 ### Large-file readback without reserving 64 GiB
 
 Use the same optional Python environment after the regular build.

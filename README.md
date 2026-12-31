@@ -150,7 +150,10 @@ stay unchanged. **The copy may still contain deleted files.** Keep it private.
 
 This option and `apfs save-image --preserve-volume` support a
 [limited set of flat images from 4 MiB to 16 GiB](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
-One save can add or replace up to 128 MiB of file data, counted in 4 KiB pages.
+One save can change up to 128 MiB of file data, or **256 MiB** for
+images of 1 GiB or more. Each changed 4 KiB page counts toward that limit.
+Rebuilding a copy from its journal counts all changes together. A long
+editing session can exceed this limit even when each individual save fits.
 Above 512 MiB, choose an uncompressed, unencrypted NTFS folder. Empty
 ranges can save space here. Copying the result elsewhere may use its full size.
 
