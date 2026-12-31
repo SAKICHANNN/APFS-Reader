@@ -40,7 +40,8 @@ internal sealed partial class ExistingVolume
             internal long Generation{get{lock(gate)return editor?.Generation??0;}}
 
             internal Durable(string image,string destination,CancellationToken cancel=default,Session? owner=null,
-                NativeVolumes.PreparationMeter? meter=null)=>stage=new(image,destination,cancel,owner,meter);
+                NativeVolumes.PreparationMeter? meter=null,FreshImageFile.CopySource? prepared=null)
+                =>stage=new(image,destination,cancel,owner,meter,prepared);
 
             void Run(Phase required,Phase next,Action work)
             {

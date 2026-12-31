@@ -77,8 +77,17 @@ internal static partial class Suite
             }
 
             string partial;
-            using(var abandoned=new Stage(input,unused))
+            using var prepared=new FreshImageFile.CopySource(input,unused);
+            Busy(input);
+            Require(prepared.SeedBytes==seed.Length && prepared.Binding.Sha256==digest &&
+                !File.Exists(unused),"verified source lease before opening target");
+            Reject<InvalidDataException>(()=>prepared.Take(input,output,null),"reject another target");
+            Reject<InvalidDataException>(()=>prepared.Take(output,unused,null),"reject another input");
+            using(var abandoned=new Stage(input,unused,prepared:prepared))
             {
+                Reject<InvalidOperationException>(()=>prepared.Take(input,unused,null),"one handoff only");
+                prepared.Dispose();
+                Busy(input);
                 _=Advance(abandoned,9);
                 partial=abandoned.PartialPath;
             }

@@ -33,23 +33,16 @@ internal sealed partial class FreshImageFile
         internal long Transferred{get{lock(file.gate)return transferred;}}
 
         internal ExistingStage(string image,string destination,CancellationToken cancel=default,Session? owner=null,
-            NativeVolumes.PreparationMeter? meter=null)
+            NativeVolumes.PreparationMeter? meter=null,CopySource? prepared=null)
         {
             cancel.ThrowIfCancellationRequested();
-            WorkspaceFileGuard.CheckImagePath(image);
-            WorkspaceFileGuard.CheckImagePath(destination);
-            if(image.Equals(destination,StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Choose a new file for the edited copy.");
             this.destination=destination;
-            original=new ImageSource(image,cancel);
+            using var seed=prepared??new CopySource(image,destination,cancel,owner,meter);
+            original=seed.Take(image,destination,owner);
             try
             {
-                var source=owner==null?ExistingVolume.BorrowRevision(original,cancel):
-                    ExistingVolume.BorrowFlat(original,cancel);
-                NativeImages.RequireLabel(source.Volume.Name);
-                var check=meter?.Track(NativePreparationStep.CheckingWorkspace);
-                Binding=owner==null?new(source,cancel,check,planCopy:true):
-                    new(source,owner,original.PathName,cancel,check);
+                Binding=seed.Binding;
+                var source=Binding.Source;
                 CheckInput();
                 file=Binding.Layout is {} plan?CreateCopy(destination,plan):Create(destination,source.Length);
                 try

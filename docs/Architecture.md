@@ -537,8 +537,11 @@ match the complete staging readback before the final rename.
 The existing-image drive request has its own size and source digest.
 The worker validates the request again, reopens the selected regular
 file read-only, checks the current volume, and compares the digest
-before creating the adjacent journal. The writer binds to the same
-catalog before the drive can accept an operation. Detach returns three
+before creating the adjacent journal. Both read-only handles must agree
+on the workspace identity and file digest. A one-use handoff keeps the
+second handle pinned from that check through staging, including the
+space check. Cancelling either source pass leaves no new journal. The
+writer binds to the same catalog before accepting an operation. Detach returns three
 distinct checks for the original, the journal and the new file. An idle
 copy must match every byte of the original. After the first new APFS
 checkpoint the two image checks must differ. This mode can export a

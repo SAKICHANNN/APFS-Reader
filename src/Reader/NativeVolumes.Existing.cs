@@ -89,7 +89,11 @@ public static partial class NativeVolumes
         if(session.ImageCheck is not {} verified || verified.StoredBytes!=bytes ||
             !verified.StoredSha256.Equals(r.NativeBaseSha256,StringComparison.OrdinalIgnoreCase))
             throw new IOException("The source image no longer matches the checked copy.");
-        PreviewExisting(r.NativeTarget!,bytes);
+        using var source=new FreshImageFile.CopySource(session.Location,r.NativeTarget!,cancel,session,meter);
+        if(source.Binding.Identity!=identity || source.Binding.Source.Length!=bytes ||
+            !source.Binding.Sha256.Equals(r.NativeBaseSha256,StringComparison.OrdinalIgnoreCase))
+            throw new IOException("The two checks of the original image disagree.");
+        PreviewExisting(r.NativeTarget!,source.SeedBytes);
         cancel.ThrowIfCancellationRequested();
         var pin=WorkspaceFileGuard.Open(r.Workspace!,true);
         try
@@ -99,7 +103,7 @@ public static partial class NativeVolumes
             {
                 var tree=new WorkspaceTree(catalog,log,pin.AvailableBytes,cancel,imageAttributes:true);
                 if(tree.FreeBytes==0)throw new IOException("Not enough room for the editable copy.");
-                var image=new ExistingActiveImage(r.NativeTarget!,session,tree,pin,cancel,meter);
+                var image=new ExistingActiveImage(r.NativeTarget!,session,tree,pin,cancel,meter,source);
                 return (pin,log,tree,image);
             }
             catch{log.Dispose();throw;}

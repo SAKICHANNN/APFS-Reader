@@ -77,6 +77,14 @@ internal static partial class Suite
                 "original changed");
             Reject<OperationCanceledException>(()=>NativeVolumes.PrepareExisting(r,host,new(true)),"worker canceled");
             Require(!File.Exists(journal) && !File.Exists(target),"no files on failed selection");
+            using(var bound=new FreshImageFile.CopySource(input,target,session:host))
+            using(var otherSession=Session.Image(input))
+            {
+                Reject<InvalidDataException>(()=>bound.Take(input,target,null),"cannot drop the session");
+                Reject<InvalidDataException>(()=>bound.Take(input,target,otherSession),"cannot switch sessions");
+                bound.Dispose();
+                Reject<InvalidOperationException>(()=>bound.Take(input,target,host),"released source");
+            }
             var initial=new DriveStatus
             {
                 SessionId=Guid.NewGuid(),HostPid=Environment.ProcessId,Letter='Q',StartedUtc=DateTimeOffset.UtcNow,
@@ -177,6 +185,8 @@ internal static partial class Suite
                     },"cancellation at "+pass+" "+edge);
                     Require(stop.IsCancellationRequested && !File.Exists(canceled) && Hash(input)==digest,
                         "cancellation never publishes a final name");
+                    Require(File.Exists(changes)==(pass>=NativePreparationStep.WritingImage),
+                        "both source passes precede journal creation");
                     if(File.Exists(changes))
                     {
                         using var logFile=new FileStream(changes,FileMode.Open,FileAccess.Read,FileShare.None);
