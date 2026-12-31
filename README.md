@@ -158,9 +158,9 @@ data twice can take less space than adding new data.
 | 16 GiB to 64 GiB | 2 GiB | 4 GiB |
 
 These are upper limits. Names, metadata and space left in the image also count.
-A file with supported Finder tags keeps its labels when edited or
-renamed. If your app saves by replacing a tagged file, use **Save As**
-with a new name. Some entries stay read-only.
+Files keep supported Finder tags when you edit or rename them or
+change Windows indexing settings. If your app saves by replacing a
+tagged file, use **Save As** with a new name. Some entries stay read-only.
 
 **Open one image at a time.** The copy
 shares the original APFS identifiers and may contain deleted data.

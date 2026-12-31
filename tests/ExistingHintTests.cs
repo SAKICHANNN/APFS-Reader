@@ -136,7 +136,7 @@ internal static partial class Suite
 
         internal static void ForeignHints(string root)
         {
-            foreach(string kind in new[]{"marker","bits","name","extra"})
+            foreach(string kind in new[]{"marker","bits","name","extra","owned","tag-owned","tag-bad","tag-other","hint-owned","triple"})
             {
                 var row=FreshCatalog.Hint(17,Hints.Temporary,false);
                 var other=FreshCatalog.Hint(17,Hints.Temporary,false);
@@ -144,7 +144,17 @@ internal static partial class Suite
                 if(kind=="marker")row.Value[11]=(byte)'2';
                 if(kind=="bits")row.Value[^1]=1;
                 if(kind=="name")row=other;
-                ImageTreeRecord[] extra=kind=="extra"?[row,other]:[row];
+                var tag=Tag(17,kind=="tag-bad"?[1,2,3]:Labels(true,false),
+                    kind=="tag-other"?FinderTags.AttributeName+"X":FinderTags.AttributeName);
+                if(kind is "owned" or "hint-owned")row.Value[0]=6;
+                if(kind=="tag-owned")tag.Value[0]=6;
+                ImageTreeRecord[] extra=kind switch
+                {
+                    "extra"=>[row,other],
+                    "tag-owned" or "tag-other" or "tag-bad" or "hint-owned"=>[row,tag],
+                    "triple"=>[row,tag,other],
+                    _=>[row]
+                };
                 var data=AttributeSample(17,_=>{},extra);
                 string prefix=Path.Combine(root,"reject-"+kind);
                 WriteSeed(prefix+".apfs",data);

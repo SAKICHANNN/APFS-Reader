@@ -327,7 +327,7 @@ internal sealed partial class FileTree
                 Need(v.Length>=52 && v.U64(4)!=0 && v.I64(12)>=0 &&
                     extras.TryAdd(key,(v.U64(4),v.I64(12),null)),"扩展属性数据流无效。");
             }
-            else Need((flags&3)==2 && extras.TryAdd(key,(0,v.Length-4,node.EmbeddedAt(index,4))),"内联属性缺失或重复。");
+            else Need((flags&3)==2 && extras.TryAdd(key,(0,v.Length-4,node.EmbeddedAttributeAt(index))),"内联属性缺失或重复。");
             return;
         }
         if(compression)
@@ -343,7 +343,7 @@ internal sealed partial class FileTree
             {
                 Need((flags&3)==2 && v.Length>=20,"压缩信息缺失或不支持。");
                 a.Compression=v.Slice(4,16).ToArray();
-                a.Packed=node.EmbeddedAt(index,4);
+                a.Packed=node.EmbeddedAttributeAt(index);
             }
         }
         else
@@ -354,7 +354,7 @@ internal sealed partial class FileTree
                 Need(v.Length>=52 && v.U64(4)!=0 && v.I64(12)>=0,"资源分支描述截断。");
                 a.ResourceId=v.U64(4);a.ResourceSize=v.I64(12);
             }
-            else if((flags&3)==2)a.Resource=node.EmbeddedAt(index,4);
+            else if((flags&3)==2)a.Resource=node.EmbeddedAttributeAt(index);
             else a.Special=true;
         }
     }

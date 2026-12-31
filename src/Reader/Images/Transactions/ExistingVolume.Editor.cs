@@ -260,7 +260,7 @@ internal sealed partial class ExistingVolume
                         "published visibility differs from journal");
                 if(saved.ImageAttributes && n.Parent!=null &&
                     ((n.Info.Attributes&WindowsFileHints.Mask)!=0 || e!.Attributes.Count>0))
-                    Need(WindowsFileHints.Read(view,e!)==(n.Info.Attributes&WindowsFileHints.Mask),
+                    Need(WindowsFileHints.ReadExisting(view,e!,cancel)==(n.Info.Attributes&WindowsFileHints.Mask),
                         "published hints differ from journal");
                 if(saved.ImageAttributes && !n.Folder && e!.Readable)
                     Need((e.Inode?.Mode==WorkspaceTree.ReadOnlyFileMode)==

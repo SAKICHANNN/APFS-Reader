@@ -13,6 +13,8 @@ public sealed class MacAttribute
     public long Length {get;}
     public bool Resource=>Name==ResourceName;
     public bool IsEmbedded=>Data is Embedded;
+    /// <summary>Inline value with only the APFS embedded flag set.</summary>
+    public bool IsPlainEmbedded=>Data is Embedded {PlainAttribute:true};
     public string? Problem=>issue??Data?.MappingRestriction;
     readonly string? issue;
     public bool Readable=>Data!=null && Problem==null;
@@ -206,6 +208,7 @@ internal sealed class Inline(byte[] data,string description) : Content
 // particular, two reads made by verified copy must traverse the source twice.
 internal sealed class Embedded(long block,int pageSize,int start,int count,byte[] fingerprint):Content
 {
+    internal bool PlainAttribute {get;init;}
     internal int Length=>count;
     internal override string Description=>"内联属性";
     internal override void Read(ISource source,long offset,Span<byte> buffer)

@@ -463,9 +463,16 @@ An otherwise eligible item can keep one inline Finder tag list
 It parses the existing XML or binary property list and checks the entire
 stored key and value after publication. It never encodes new tags.
 Editing the data, renaming an item and adding children to a tagged
-folder keep the original tag bytes and file ID. Deletion, replacing
-a tagged destination and adding Windows hints to a tagged item are
-refused. Applications that save by replacing the original may need
+folder keep the original tag bytes and file ID. Windows hints can be
+added, changed or cleared alongside that list. Both attributes must be
+plain inline values. A second unrecognized record, a malformed tag list
+or additional flag bits prevent this pairing. The editor rechecks the
+original tags and the exact Windows hint separately after each save.
+A standalone export still requires at most one recognized hint and
+cannot discard a tag list.
+
+The editor refuses deletion or replacement of a tagged destination.
+Applications that save by replacing the original may need
 **Save As** with a new name. Other metadata can still prevent edits.
 
 The journal adapter resolves swaps, nested moves and replacement saves

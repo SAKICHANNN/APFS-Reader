@@ -467,6 +467,14 @@ edited copy and a separate journal replay. It reads the attribute bytes
 with libfsapfs and checks the labels with Python's `plistlib`. Both XML
 and binary lists must remain unchanged across data and name changes.
 
+Run `existing-tag-hints` instead and add `--hints` to the Python
+command to exercise Windows attributes alongside the same Finder tags.
+The test adds separate records on the file and its parent, changes
+and clears hints across two saves, then reopens the copy and clears
+the remaining hint. The reader checks six views and six hashes per
+format, including both journals. The `existing-hints` negative cases
+cover extra records, invalid labels and nonstandard attribute flags.
+
 ### Independent readback after an interrupted session
 
 Use the same optional Python environment on a checkout with at least

@@ -43,7 +43,7 @@ internal sealed partial class ExistingVolume
             if(old!=0)RemoveHint(id);
             if(bits==0)return;
             Need(id>=16 && WindowsFileHints.Valid(bits,next.Data==null) &&
-                rows.All(r=>Id(r)!=id || Type(r)!=4),"unrelated or unsupported extended attribute");
+                rows.All(r=>Id(r)!=id || Type(r)!=4 || TagRow(r) && KeepAttribute(r)),"unrelated or unsupported extended attribute");
             rows.Add(FreshCatalog.Hint(id,bits,next.Data==null));
         }
     }

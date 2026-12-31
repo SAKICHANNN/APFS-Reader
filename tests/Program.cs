@@ -191,7 +191,11 @@ if(args is ["existing-disk-exit","--synthetic-only","sensitive" or "folded","512
     "linked" or "pending" or "replacement"] && Console.IsOutputRedirected)
     return Suite.ExistingExit(args[2]=="folded",args[4]=="linked"?null:args[4],args[3]=="512"?512:4096);
 if(args is ["existing-pressure"]){Suite.ExistingPressureTests();return 0;}
-if(args is ["existing-tags"]){Suite.ExistingTagTests();return 0;}
+if(args is ["existing-tags" or "existing-tag-hints"])
+{
+    try{Suite.ExistingTagTests(args[0]=="existing-tag-hints");return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-hints"]){Suite.ExistingHintTests();return 0;}
 if(args is ["existing-admission"]){Suite.ExistingAdmissionTests();return 0;}
 if(args is ["existing-request"]){Suite.ExistingRequestTests();return 0;}

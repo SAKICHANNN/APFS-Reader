@@ -118,12 +118,14 @@ internal sealed class TreePage
     public ReadOnlySpan<byte> Key(int index) => data.Span.Slice(items[index].K,items[index].KL);
     public ReadOnlySpan<byte> Value(int index) => data.Span.Slice(items[index].V,items[index].VL);
     byte[]? fingerprint;
-    internal Embedded EmbeddedAt(int index,int skip)
+    internal Embedded EmbeddedAttributeAt(int index)
     {
+        const int skip=4;
         var range=items[index];
-        Need(skip>=0 && skip<=range.VL,"属性偏移超出记录。");
+        Need(skip<=range.VL && Value(index).U16(2)==range.VL-skip,"属性偏移超出记录。");
         fingerprint??=System.Security.Cryptography.SHA256.HashData(data.Span);
-        return new Embedded(Block,data.Length,range.V+skip,range.VL-skip,fingerprint);
+        return new Embedded(Block,data.Length,range.V+skip,range.VL-skip,fingerprint)
+            {PlainAttribute=Value(index).U16(0)==2};
     }
     public TreePage(ReadOnlyMemory<byte> raw, long block, bool root, bool map, int? expectedLevel=null,uint? subtype=null)
     {

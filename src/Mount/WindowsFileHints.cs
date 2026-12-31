@@ -35,8 +35,35 @@ internal static class WindowsFileHints
 
     internal static uint Read(Catalog source,Entry entry)
     {
+        if(entry.Attributes is not [var attr])return 0;
+        return ReadHint(source,entry,attr);
+    }
+
+    // Only the existing-volume editor preserves Finder tags. Standalone
+    // exports still require a single canonical Windows attribute.
+    internal static uint ReadExisting(Catalog source,Entry entry,CancellationToken cancel=default)
+    {
+        cancel.ThrowIfCancellationRequested();
+        if(entry.Attributes.Count!=2)return Read(source,entry);
+        var hint=entry.Attributes[0];
+        var tag=entry.Attributes[1];
+        if(tag.Name==Name)(tag,hint)=(hint,tag);
+        if(tag is not {Name:FinderTags.AttributeName,IsPlainEmbedded:true,Readable:true,Length:>0 and <3804})
+            return 0;
+        uint flags=ReadHint(source,entry,hint);
+        if(flags==0)return 0;
+        try{return FinderTags.Read(source,entry,cancel)==null?0:flags;}
+        catch(Exception ex)when(!source.Faulted && (ex is InvalidDataException or NotSupportedException))
+        {
+            // Unrecognized metadata must not give Windows instructions.
+            return 0;
+        }
+    }
+
+    static uint ReadHint(Catalog source,Entry entry,MacAttribute attr)
+    {
         if(entry.Parent==null || !(entry.IsFolder || entry.Readable) || entry.UsesCompression ||
-            entry.Attributes is not [{Name:Name,Length:Length,IsEmbedded:true,Readable:true} attr])return 0;
+            attr is not {Name:Name,Length:Length,IsPlainEmbedded:true,Readable:true})return 0;
         Span<byte> bytes=stackalloc byte[Length];
         source.Read(entry,0,bytes,attr);
         return Decode(bytes,entry.IsFolder);

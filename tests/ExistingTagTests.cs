@@ -7,17 +7,18 @@ using System.Text;
 using static Fsp.FileSystemBase;
 using static System.Buffers.Binary.BinaryPrimitives;
 using Durable=Apfs.Reader.Transactions.ExistingVolume.Editor.Durable;
+using Hints=Apfs.Mount.WindowsFileHints;
 
 namespace Apfs.Tests;
 
 internal static partial class Suite
 {
-    public static void ExistingTagTests()
+    public static void ExistingTagTests(bool mixed=false)
     {
         MountRuntime.Prepare();
         int start=count;
-        string root=ExistingScratch("finder-tags-");
-        foreach(bool binary in new[]{false,true})WorkspaceCalls.TaggedCopy(root,binary);
+        string root=ExistingScratch(mixed?"finder-hints-":"finder-tags-");
+        foreach(bool binary in new[]{false,true})WorkspaceCalls.TaggedCopy(root,binary,mixed);
         WorkspaceCalls.ProtectedTags();
         Console.WriteLine($"PASS  {count-start} retained Finder tag checks");
     }
@@ -76,7 +77,7 @@ internal static partial class Suite
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        internal static void TaggedCopy(string root,bool binary)
+        internal static void TaggedCopy(string root,bool binary,bool mixed)
         {
             var parent=Labels(!binary,true);
             var labels=Labels(binary,false);
@@ -101,14 +102,29 @@ internal static partial class Suite
                 Require(lab.Fs.Open(from,OnClose,Edit,out _,out _,out _,out _)==STATUS_NOT_SUPPORTED &&
                     lab.Fs.CanDelete(file.Node,file.Desc,from)==STATUS_NOT_SUPPORTED &&
                     lab.Log.Generation==0 && owner.Transferred==0,"refuse deletion before append");
+                var folder=lab.Open(@"\folder");
+                void Set(FileContext item,uint value)
+                {
+                    Require(lab.Fs.SetBasicInfo(item.Node,item.Desc,value,0,0,0,0,out var info)==0 &&
+                        (info.FileAttributes&Hints.Mask)==(value&Hints.Mask),"update hints beside Finder tags");
+                }
+                if(mixed)
+                {
+                    long initial=lab.Tree.AdmissionSpace!.Value.RemainingBytes;
+                    Set(folder,Hints.SystemFile|Hints.NotIndexed);
+                    Set(file,Hints.Temporary|Hints.NotIndexed);
+                    Require(lab.Tree.AdmissionSpace!.Value.RemainingBytes==initial-8192,"both records charged");
+                }
                 Require(lab.Put(file,body)==0 && lab.Fs.Flush(file.Node,file.Desc,out _)==0 &&
                     owner.Xid==first+1,"save new data with original labels "+lab.Counters.LastError);
                 long generation=lab.Log.Generation;
-                Require(lab.Fs.SetBasicInfo(file.Node,file.Desc,WindowsFileHints.NotIndexed,0,0,0,0,out _)
-                    ==STATUS_NOT_SUPPORTED && lab.Log.Generation==generation,"do not silently mix attributes");
+                Set(file,Hints.NotIndexed);
+                Set(mixed?folder:file,WorkspaceTree.Normal);
+                Require(lab.Log.Generation==generation+2 &&
+                    lab.Fs.CanDelete(file.Node,file.Desc,from)==STATUS_NOT_SUPPORTED,
+                    "changing a hint does not permit dropping Finder tags");
                 Require(lab.Fs.Rename(file.Node,file.Desc,from,to,false)==0,"move tagged file");
                 lab.Close(file);
-                var folder=lab.Open(@"\folder");
                 Require(lab.Fs.CanDelete(folder.Node,folder.Desc,@"\folder")==STATUS_NOT_SUPPORTED &&
                     lab.Fs.Rename(folder.Node,folder.Desc,@"\folder",@"\photos",false)==0,
                     "keep empty tagged directory and permit rename");
@@ -129,11 +145,17 @@ internal static partial class Suite
                 foreach(string path in new[]{folder,name})
                 {
                     var item=view.Find(path)!;
-                    var attr=item.Attributes.Single();
+                    var attr=item.Attributes.Single(a=>a.Name==FinderTags.AttributeName);
                     var data=new byte[checked((int)attr.Length)];
                     view.Read(item,0,data,attr);
                     var tags=FinderTags.Read(view,item)!;
                     bool directory=path==folder;
+                    uint expected=!mixed || !written?0:directory?
+                        (moved?0:Hints.SystemFile|Hints.NotIndexed):moved?Hints.NotIndexed:Hints.NotIndexed|Hints.Temporary;
+                    Require(item.Attributes.Count==(expected==0?1:2) && item.Attributes.All(a=>a.IsPlainEmbedded) &&
+                        Hints.ReadExisting(view,item)==expected && Hints.Read(view,item)==0,
+                        "existing hints and strict standalone projection");
+                    Reject<OperationCanceledException>(()=>Hints.ReadExisting(view,item,new(true)),"cancel paired read");
                     Require(item.ObjectId==(directory?16UL:17UL) && attr.Name==FinderTags.AttributeName &&
                         data.SequenceEqual(directory?parent:labels) && tags.Select(t=>t.Raw).SequenceEqual(
                             directory?new[]{"Folder\n5"}:new[]{"Ice\n4","旅行\n2"}),"exact label bytes and names");
@@ -159,7 +181,36 @@ internal static partial class Suite
             Verify(new ExistingVolume(File.ReadAllBytes(replay)).View,true,true);
             Require(result.SourceSha256==original && result.WorkspaceSha256==digest && original==CopyHash(input) &&
                 CopyHash(journal)==digest && CopyHash(replay)==result.Sha256,"tagged replay receipts");
-            Console.WriteLine($"TAGS  {Path.GetFileName(root)} {kind} {first} {original} {digest} {CopyHash(output)} {result.Sha256}");
+            string more="";
+            if(mixed)
+            {
+                ImageResult receipt;
+                using(var next=new Durable(output,prefix+"-cleared.apfs"))
+                using(var lab=new Lab(next.Binding.Source.View,prefix+"-clear.apfswork",barrier:true,
+                    identity:next.Binding.Identity,imageAttributes:true))
+                {
+                    next.Attach(lab.Tree,lab.File);
+                    lab.Barrier=next.Flush;
+                    var item=lab.Open(to);
+                    Require(lab.Fs.GetFileInfo(item.Node,item.Desc,out var info)==0 &&
+                        (info.FileAttributes&Hints.Mask)==Hints.NotIndexed &&
+                        lab.Fs.SetBasicInfo(item.Node,item.Desc,WorkspaceTree.Normal,0,0,0,0,out _)==0 &&
+                        lab.Fs.CanDelete(item.Node,item.Desc,to)==STATUS_NOT_SUPPORTED,"reopen and clear hint only");
+                    lab.Close(item);
+                    Require(lab.Fs.Drain() && next.Xid==first+3 && lab.Stops==0,"clear after reopening");
+                    receipt=next.Commit();
+                }
+                Require(receipt.WorkspaceSha256==CopyHash(prefix+"-clear.apfswork") &&
+                    receipt.Sha256==CopyHash(prefix+"-cleared.apfs") && receipt.SourceSha256==CopyHash(output),
+                    "reopened copy and second journal receipts");
+                more=$" {receipt.WorkspaceSha256} {receipt.Sha256}";
+                var clear=new ExistingVolume(File.ReadAllBytes(prefix+"-cleared.apfs")).View;
+                var entry=clear.Find("film.bin")!;
+                Require(entry.Attributes is [{Name:FinderTags.AttributeName}] &&
+                    FinderTags.Read(clear,entry)!.Count==2 && Contents(clear,"film.bin").SequenceEqual(body),
+                    "only the two original labels remain");
+            }
+            Console.WriteLine($"TAGS  {Path.GetFileName(root)} {kind} {first} {original} {digest} {CopyHash(output)} {result.Sha256}{more}");
         }
     }
 }
