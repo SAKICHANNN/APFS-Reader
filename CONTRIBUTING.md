@@ -497,6 +497,15 @@ unchanged neighbors around the 18 newly allocated pages. Neither step
 mounts a drive. For a separate in-memory test of high-offset transfers,
 run the Release tests with `existing-wide-audit`.
 
+Run `existing-tail --synthetic-only` to check a flat image ending
+one 4 KiB page into its last 4 MiB band. The test builds two controls
+of 1,069,551,616 bytes each. The second carries a marker at the final
+byte, in free space. The copy budget must differ by a whole band.
+For each control, the test saves three checkpoints through managed
+callbacks and replays the journal into another file. It verifies the
+logical lengths, last page, contents and sparse allocation. Allow
+2 GiB of free space on uncompressed local NTFS for this optional test.
+
 The optional `existing-growth --synthetic-only` case uses a 1 GiB
 sparse file in the same offline environment. It checks exact space
 and one byte short, a repeated allocation in a partly used band,

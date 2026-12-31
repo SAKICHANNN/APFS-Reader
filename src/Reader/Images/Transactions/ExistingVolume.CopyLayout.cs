@@ -16,13 +16,14 @@ internal sealed partial class ExistingVolume
         internal long Length {get;}
         internal string Digest {get;}
         internal long RequiredBytes=>remaining[0];
+        internal static long ChargeCeiling(long bytes)=>checked((bytes+Unit-1)/Unit*Unit);
 
         internal CopyLayout(ExistingVolume view,CancellationToken cancel=default,Action<long,long>? progress=null)
         {
             cancel.ThrowIfCancellationRequested();
             source=view;
             Length=view.Length;
-            int count=checked((int)((Length+Unit-1)/Unit));
+            int count=checked((int)(ChargeCeiling(Length)/Unit));
             hashes=new byte[count][];
             remaining=new long[count+1];
             int seen=0;

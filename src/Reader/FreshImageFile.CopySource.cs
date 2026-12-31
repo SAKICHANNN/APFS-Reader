@@ -30,7 +30,7 @@ internal sealed partial class FreshImageFile
             var file=new ImageSource(image,cancel);
             try
             {
-                var source=ExistingVolume.BorrowRevision(file,cancel);
+                var source=ExistingVolume.BorrowFlat(file,cancel);
                 NativeImages.RequireLabel(source.Volume.Name);
                 var check=meter?.Track(NativePreparationStep.CheckingWorkspace);
                 Binding=session==null?new(source,cancel,check,planCopy:true):

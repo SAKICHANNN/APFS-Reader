@@ -186,6 +186,11 @@ if(args is ["existing-payload" or "existing-cumulative","--synthetic-only"])
     try{Suite.ExistingPayload(args[0]=="existing-cumulative");return 0;}
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
+if(args is ["existing-tail","--synthetic-only"])
+{
+    try{Suite.ExistingTail();return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-growth","--synthetic-only"]){Suite.ExistingGrowth();return 0;}
 if(args is ["existing-sparse"]){Suite.ExistingSparseCopy();return 0;}
 if(args is ["existing-stage"]){Suite.ExistingStageTests();return 0;}

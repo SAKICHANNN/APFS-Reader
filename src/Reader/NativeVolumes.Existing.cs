@@ -10,7 +10,7 @@ public static partial class NativeVolumes
 
     static void ValidateExisting(DriveRequest r,string[] images)
     {
-        if(r.NativeExistingBytes is not long bytes || !ExistingVolume.EditSize(bytes) ||
+        if(r.NativeExistingBytes is not long bytes || !ExistingVolume.RevisionSize(bytes) ||
             r.NativeTarget is not {} target || !CompleteHash(r.NativeBaseSha256) ||
             r.Previous!=null || r.HistoryBytes!=null || r.NativeDisk!=null ||
             !r.CreateWorkspace || !r.CheckSpace || r.AllowPartial || r.ResourceStreams ||
@@ -40,7 +40,7 @@ public static partial class NativeVolumes
             s.NativeHistoryStartXid!=null || s.NativeHistoryKey!=null ||
             s.ContainerId==Guid.Empty || s.VolumeId==Guid.Empty || s.ContainerId==s.VolumeId ||
             s.ContainerId!=s.NativeContainerId || s.VolumeId!=s.NativeVolumeId ||
-            s.NativeCapacityBytes!=s.Capacity || !ExistingVolume.EditSize(s.Capacity) ||
+            s.NativeCapacityBytes!=s.Capacity || !ExistingVolume.RevisionSize(s.Capacity) ||
             s.NativeFreeBytes%4096!=0 || s.NativeFreeBytes>ExistingVolume.JournalLimit(s.Capacity) || s.VolumeXid is 0 or >=int.MaxValue || s.Checkpoint!=s.VolumeXid ||
             s.NativeXid<(int)s.VolumeXid || (long)s.NativeXid!.Value-(long)s.VolumeXid>s.NativeGeneration ||
             s.SourceName is not {Length:>5} name || !name.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase) ||
@@ -61,11 +61,16 @@ public static partial class NativeVolumes
     internal static (long Minimum,long Growth) CopyBudget(long bytes,long seed)
     {
         const int unit=ExistingVolume.CopyLayout.Unit;
-        if(!ExistingVolume.EditSize(bytes) || seed<=0 || seed>bytes ||
-            (ExistingVolume.FlatSize(bytes)?seed!=bytes:seed%unit!=0))
+        if(!ExistingVolume.RevisionSize(bytes) || seed<=0)
             throw new InvalidDataException("Unsupported APFS image size or allocation.");
+        // A single byte in a short final band reserves the same space as
+        // a full band. Use the same upper bound for empty bands and growth.
+        bool dense=ExistingVolume.FlatSize(bytes);
+        long ceiling=dense?bytes:ExistingVolume.CopyLayout.ChargeCeiling(bytes);
+        if(seed>ceiling || (dense?seed!=bytes:seed%unit!=0))
+            throw new InvalidDataException("Unexpected initial copy allocation.");
         long payload=Math.Min(bytes,ExistingVolume.JournalLimit(bytes));
-        long growth=Math.Min(bytes-seed,payload+2*unit);
+        long growth=Math.Min(ceiling-seed,payload+2*unit);
         long journal=checked(4096+payload+(payload/WorkspaceData.Page+1)*4096);
         return (checked(seed+growth+journal+WorkspaceTree.SnapshotReserve(false)),growth);
     }

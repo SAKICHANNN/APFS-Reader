@@ -33,7 +33,7 @@ public static partial class DriveController
         // An existing image also rereads the pinned source. Leave time for
         // both complete checks even if the seed was almost entirely empty.
         if(expected.NativeExistingSha256!=null && expected.Capacity>512L<<20)
-            return expected.Capacity>=16L<<30?TimeSpan.FromHours(1):TimeSpan.FromMinutes(15);
+            return TimeSpan.FromMinutes(15*(1+Math.Min(3,(expected.Capacity-1)/(4L<<30))));
         return FreshImageFile.SeedAllowance(expected.Capacity)>0?
             TimeSpan.FromMinutes(15):TimeSpan.FromMinutes(2);
     }

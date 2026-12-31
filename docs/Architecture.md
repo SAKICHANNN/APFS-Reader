@@ -406,6 +406,11 @@ rejects overlaps even if the free count would still balance.
 
 New file and tree pages must be free in both retained views.
 The retired data and metadata remain available to the retained history.
+Both checkpoints must also match the supported free queue limits. The
+[Apple reference](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=160)
+specifies the fields. The capacity cutoffs follow the independently tested
+[apfsprogs profiles](https://github.com/linux-apfs/apfsprogs/blob/b9c4cb404f88ffab6c4f260bbab29a8fb4784907/lib/parameters.c).
+A different limit prevents editing. It does not establish corruption.
 The writer rotates the pool bitmap and checkpoint map before publishing
 the new superblock. A clean copy of block zero comes last.
 
@@ -648,15 +653,20 @@ layout can still prevent publication.
 
 Free space for metadata and both retained generations can
 reduce this further. A few edits to a larger file can fit because unchanged
-pages keep their original addresses. **Edit a copy** accepts 4 to
-512 MiB and the tested larger sizes of exactly 1, 4 and 16 GiB. The
-capacity check alone does not qualify a volume for editing.
+pages keep their original addresses. **Edit a copy** and journal replay
+accept 4 KiB aligned flat images from 4 MiB to 16 GiB. The capacity
+check alone does not qualify a volume for editing. The final disconnect
+wait for an existing image above 512 MiB allows 15 minutes per started
+4 GiB of capacity, up to one hour. Progress messages never reset the timer.
 
 Up to 512 MiB, the writer reserves the entire file. Larger saves use
 sparse staging automatically and require an uncompressed, unencrypted
 NTFS folder. A dense source can still require space for the full image.
 The writer plans the entire immutable view in 4 MiB bands, including
-unreferenced bytes. Any nonzero byte reserves the whole band. Before
+unreferenced bytes. Any nonzero byte reserves the whole band, even if only
+one page remains. Preview and preparation round the maximum charge up
+to the next band boundary. Copying, hashing and hole checks always stop
+at the original byte length. Before
 each append the writer requires the planned offset, exact length and
 SHA-256 or a second all-zero check. It can skip a range only in a fresh,
 exclusive NTFS file with a verified empty allocation map. The guard

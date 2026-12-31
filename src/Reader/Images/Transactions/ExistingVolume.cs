@@ -78,26 +78,15 @@ internal sealed partial class ExistingVolume
 
     internal static bool FlatSize(long bytes)=>bytes is >=(4L<<20) and <=(512L<<20) && bytes%B==0;
 
-    // Live editing additionally requires a tested multi-checkpoint layout.
-    internal static bool EditSize(long bytes)=>FlatSize(bytes) || bytes is (1L<<30) or (4L<<30) or (16L<<30);
+    internal static bool RevisionSize(long bytes)=>bytes is >=(4L<<20) and <=(16L<<30) && bytes%B==0;
 
-    // A single open regular file, held read-only by the caller until
-    // publication. Never adopt a path or a device supplied as an ISource.
+    // Private edits and journal replay use the same regular-file limits.
+    // The caller holds this input read-only through publication.
     internal static ExistingVolume BorrowFlat(ImageSource input,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
-        if(!EditSize(input.Length))
-            throw new NotSupportedException("This drive mode requires a flat APFS image of 4 to 512 MiB or exactly 1, 4 or 16 GiB.");
-        return BorrowRevision(input,cancel);
-    }
-
-    internal static bool RevisionSize(long bytes)=>bytes is >=(4L<<20) and <=(16L<<30) && bytes%B==0;
-
-    internal static ExistingVolume BorrowRevision(ImageSource input,CancellationToken cancel)
-    {
-        cancel.ThrowIfCancellationRequested();
         if(!RevisionSize(input.Length))
-            throw new NotSupportedException("This save mode requires a 4 MiB to 16 GiB flat APFS image.");
+            throw new NotSupportedException("Use a flat APFS image from 4 MiB to 16 GiB, aligned to 4 KiB.");
         Need(input.SameFile,"original image changed before inspection");
         var result=new ExistingVolume(new Pages(input),false,cancel);
         Need(input.SameFile,"original image changed during inspection");

@@ -19,19 +19,24 @@ internal static partial class Suite
     static void CheckCopyBudget()
     {
         const long m=1L<<20;
-        foreach(long size in new[]{4*m,4*m+4096,512*m,1024*m,4096*m,16384*m})
+        foreach(long size in new[]{4*m,4*m+4096,512*m,512*m+4096,513*m,516*m,1024*m-4096,
+            1024*m,1024*m+4096,2048*m,4096*m,8192*m,16384*m-4096,16384*m})
         {
-            var full=NativeVolumes.CopyBudget(size,size);
+            long rounded=size<=512*m?size:(size-1)/(4*m)*(4*m)+4*m;
+            var full=NativeVolumes.CopyBudget(size,rounded);
             long limit=size>=1024*m?256*m:128*m;
-            Require(full.Growth==0 && full.Minimum>size+Math.Min(size,limit)+128*m,"full image charge");
+            Require(full.Growth==0 && full.Minimum>rounded+Math.Min(size,limit)+128*m,"full image charge");
             if(size<=512*m)continue;
             var sparse=NativeVolumes.CopyBudget(size,12*m);
-            var almost=NativeVolumes.CopyBudget(size,size-4*m);
-            Require(sparse.Growth==264*m && sparse.Minimum==full.Minimum-size+276*m &&
+            var almost=NativeVolumes.CopyBudget(size,rounded-4*m);
+            Require(sparse.Growth==limit+8*m && sparse.Minimum==full.Minimum-rounded+limit+20*m &&
                 almost.Growth==4*m && almost.Minimum==full.Minimum,"sparse edit headroom");
+            Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(size,rounded+4*m),"band beyond EOF");
+            if(size!=rounded)
+                Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(size,size),"undercharged final band");
         }
-        foreach(long size in new[]{4*m-4096,512*m+4096,1024*m+4096,8192*m,16384*m+4096})
-            Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(size,size),"unverified size");
+        foreach(long size in new[]{long.MinValue,4*m-4096,512*m+1,1024*m-1,8192*m+512,16384*m+4096,long.MaxValue})
+            Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(size,4*m),"invalid file size");
         foreach(long seed in new[]{0L,-1,1,4*m+4096,1028*m})
             Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(1024*m,seed),"bad sparse charge");
         Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(512*m,4*m),"short dense charge");
@@ -76,7 +81,7 @@ internal static partial class Suite
             foreach(var invalid in new[]
             {
                 r with{NativeExistingBytes=null},r with{NativeExistingBytes=1},
-                r with{NativeExistingBytes=4L*1024*1024+1},r with{NativeExistingBytes=513L<<20},
+                r with{NativeExistingBytes=4L*1024*1024+1},r with{NativeExistingBytes=(16L<<30)+4096},
                 r with{NativeBaseSha256=null},r with{NativeBaseSha256=digest.ToLowerInvariant()},
                 r with{NativeBaseSha256=new string('0',64)},r with{Checkpoint=null},r with{ExpectedVolumeXid=5},
                 r with{Checkpoint=int.MaxValue,ExpectedVolumeXid=int.MaxValue},r with{Volume=r.ExpectedContainer},
@@ -142,6 +147,15 @@ internal static partial class Suite
                 DriveStatus Sample(bool closed=false)=>Wire(new("state",Status:NativeVolumes.Describe(
                     initial.SampleWorkspace(counters,log,tree.ReportedFreeBytes,closed),image,tree,closed))).Status!;
                 var ready=Sample();
+                foreach(var (size,minutes) in new (long,int)[]{((512L<<20)+4096,15),(513L<<20,15),
+                    (4L<<30,15),((4L<<30)+4096,30),(8L<<30,30),((8L<<30)+4096,45),(16L<<30,60)})
+                {
+                    var resized=Wire(new("open",Request:r with{NativeExistingBytes=size})).Request!.Validate(true);
+                    var status=ready with{Capacity=size,NativeCapacityBytes=size};
+                    Require(resized.NativeExistingBytes==size && !NativeVolumes.Ready(resized,ready) &&
+                        DriveController.FinalWait(status)==TimeSpan.FromMinutes(minutes),
+                        "aligned private image request and bounded detach");
+                }
                 Require(NativeVolumes.Ready(r,ready) && ready.NativeExistingSha256==digest &&
                     !NativeVolumes.Ordinary(ready) && !NativeVolumes.HasPublicationReceipt(ready) &&
                     ready.VolumeName==plan.VolumeName && ready.NativeFreeBytes==plan.EditBytes &&

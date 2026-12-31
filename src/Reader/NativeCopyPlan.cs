@@ -13,7 +13,8 @@ public sealed class NativeCopyPlan
     public string Workspace=>NativeVolumes.WorkspacePath(Destination);
     public string SourceSha256 {get;}
     public long ImageBytes {get;}
-    /// <summary>Space budget for the initial copy, including all nonzero bands.</summary>
+    /// <summary>Space budget for the initial copy. Charging a partial final
+    /// band in full can put this value above the logical image length.</summary>
     public long SeedBytes {get;}
     /// <summary>Requires an uncompressed, unencrypted NTFS destination folder.</summary>
     public bool UsesSparseStorage {get;}

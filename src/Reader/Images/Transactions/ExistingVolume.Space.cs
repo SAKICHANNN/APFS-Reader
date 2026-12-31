@@ -28,6 +28,23 @@ internal sealed partial class ExistingVolume
         internal bool Live(int page)=>Ordinary(page) && Held[page] && Main.Released(page)==0;
     }
 
+    // Supported 4 KiB block profiles only. The Apple reference lists
+    // sfq_tree_node_limit but leaves the sizing policy unspecified. Match
+    // the independently checked formatter profiles (see Architecture).
+    internal static (int Pool,int Main) QueueLimits(int blocks)
+    {
+        Need(blocks is >=1024 and <=16_777_216,"capacity outside supported queue profiles");
+        int chunks=(blocks+Chunk-1)/Chunk;
+        int main=blocks switch
+        {
+            <262_144=>(blocks+4543)/4544,
+            <1_048_576=>116+(blocks-261_281)/2272,
+            _=>512
+        };
+        // Two nodes would leave no room for a root with two children.
+        return (chunks<=375?1:3,main==2?3:main);
+    }
+
     // Require exactly the four known ephemeral objects. Their order and
     // positions are determined by the selected checkpoint map.
     Allocation InspectAllocation(SpacePool pool,SpaceReview review,CancellationToken cancel)
@@ -89,6 +106,7 @@ internal sealed partial class ExistingVolume
         var ip=ImageTree.DecodeQueue(Page(internalRoot),sm[200..240],sm.U64(208),xid,start,end);
         var main=ImageTree.DecodeQueue(Page(mainRoot),sm[240..280],sm.U64(248),xid,first,BlockCount);
 
+        Need(QueueLimits(BlockCount)==(ip.Limit,main.Limit),"unsupported free queue limits");
         int slot=PoolSlot(sm,pool,xid);
         var held=new bool[BlockCount];
         // A gap between the checkpoint ring and the internal pool is

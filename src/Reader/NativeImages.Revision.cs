@@ -26,7 +26,7 @@ public static partial class NativeImages
         Report(progress,cancel,"Checking the original APFS image and saved edits");
         using var pin=WorkspaceFileGuard.Examine(workspace);
         using var input=new ImageSource(image,cancel);
-        var original=ExistingVolume.BorrowRevision(input,cancel);
+        var original=ExistingVolume.BorrowFlat(input,cancel);
         RequireLabel(original.Volume.Name);
         var binding=new ExistingVolume.SourceBinding(original,cancel,
             (at,total)=>Report(progress,cancel,"Checking original image bytes",at,total));

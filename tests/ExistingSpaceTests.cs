@@ -10,6 +10,12 @@ internal static partial class Suite
         const int B=4096;
         int start=count;
         CheckRetainedOwnership();
+        foreach(var (blocks,limit) in new (int,int)[]{(1024,1),(4544,1),(4545,3),(9088,3),(9089,3),
+            (13632,3),(13633,4),(131072,29),(131073,29),(261121,58),(262143,58),(262144,116),
+            (263552,116),(263553,117),(524288,231),(1048575,462),(1048576,512),(4194304,512)})
+            Require(ExistingVolume.QueueLimits(blocks)==(1,limit),"main queue size boundary");
+        Require(ExistingVolume.QueueLimits(375*32768)==(1,512) &&
+            ExistingVolume.QueueLimits(375*32768+1)==(3,512),"internal queue size boundary");
         foreach(bool fold in new[]{false,true})
         {
             var bytes=ExistingFixture(fold);
@@ -36,6 +42,9 @@ internal static partial class Suite
             Change(19,344,1,8,"allocation zone in use");
             Change(19,208,1029,8,"queue identity collision");
             Change(19,200,2,8,"pool queue count mismatch");
+            Change(19,224,3,2,"wrong pool queue limit");
+            Change(19,264,58,2,"main queue limit from larger image");
+            Change(15,264,2,2,"wrong limit in predecessor");
             Change(20,40,7,8,"pending reaper");
             Change(7,104,1029,8,"reaper alias");
             Change(7,112,21,8,"overlapping ephemeral mappings");
