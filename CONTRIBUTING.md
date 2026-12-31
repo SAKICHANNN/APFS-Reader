@@ -430,6 +430,15 @@ maps checks visibility, file modes and removal of the correct inode.
 Allow 96 MiB of scratch space for all four children. They use managed
 callbacks without attaching a drive.
 
+Use `--disk-exit 512` or `--disk-exit 4096` in place of `--draft-exit`
+to check the same three abrupt exits for each fixture inside a GPT disk
+image. Allow 192 MiB per sector size. The test checks all four GPT
+frames in each case, including the unfinished file. The original,
+abandoned stage and both recovery outputs must have eight different GPT
+IDs. Only the two recovered APFS partitions must match byte for byte.
+The recovery ID binds the whole original disk, the committed journal
+and the planned APFS partition.
+
 ### Check Finder tags on an edited file
 
 Run the Release test with the same Python environment. It generates its

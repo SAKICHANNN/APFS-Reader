@@ -187,6 +187,9 @@ if(args is ["existing-exit","--synthetic-only","sensitive" or "folded"] && Conso
 if(args is ["existing-exit","--synthetic-only","sensitive" or "folded","pending" or "replacement"]
     && Console.IsOutputRedirected)
     return Suite.ExistingExit(args[2]=="folded",args[3]);
+if(args is ["existing-disk-exit","--synthetic-only","sensitive" or "folded","512" or "4096",
+    "linked" or "pending" or "replacement"] && Console.IsOutputRedirected)
+    return Suite.ExistingExit(args[2]=="folded",args[4]=="linked"?null:args[4],args[3]=="512"?512:4096);
 if(args is ["existing-pressure"]){Suite.ExistingPressureTests();return 0;}
 if(args is ["existing-tags"]){Suite.ExistingTagTests();return 0;}
 if(args is ["existing-hints"]){Suite.ExistingHintTests();return 0;}

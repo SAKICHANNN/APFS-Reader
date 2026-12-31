@@ -248,7 +248,13 @@ def fixture_inodes(raw, xid, primary=0):
     return output
 
 
-def interrupted(reader, helpers, draft=None):
+def interrupted(reader, helpers, draft=None, sector=None):
+    if sector is not None:
+        check(sector in (512, 4096), "Unexpected test sector size")
+        gpt = runpy.run_path(str(Path(__file__).with_name("check-gpt-interop.py")))
+    pad = gpt["PAD"] if sector else 0
+    extent = SIZE + 2 * pad
+    extension = ".img" if sector else ".apfs"
     root, scratch, ordinary = helpers["ROOT"], helpers["SCRATCH"], helpers["ordinary"]
     tool = root / "src/Cli/bin/Release/net10.0-windows/apfs.exe"
     for path in (scratch, tool, tool.with_suffix(".dll")):
@@ -257,12 +263,16 @@ def interrupted(reader, helpers, draft=None):
     env = os.environ.copy()
     env.update(APFS_BUILD_OFFLINE="1", APFS_LAB_CHECKOUT=str(root))
     for profile, (label, digest) in CASES.items():
-        args = [helpers["TESTS"], "existing-exit", "--synthetic-only", profile]
-        if draft:
+        mode = "existing-disk-exit" if sector else "existing-exit"
+        args = [helpers["TESTS"], mode, "--synthetic-only", profile]
+        if sector:
+            args.extend([str(sector), draft or "linked"])
+        elif draft:
             args.append(draft)
         run = subprocess.run(args,
                              cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=240)
-        match = re.fullmatch(rb"EXISTING-EXIT  (existing-exit-[0-9a-f]{32}) (\.apfs-[0-9a-f]{32}\.partial) "
+        prefix = b"disk-exit-" if sector else b"existing-exit-"
+        match = re.fullmatch(rb"EXISTING-EXIT  (" + prefix + rb"[0-9a-f]{32}) (\.apfs-[0-9a-f]{32}\.partial) "
                              rb"26 ([1-9][0-9]{0,3}) ([1-9][0-9]{0,3}) ([0-9A-F]{64})\r?\n", run.stdout)
         check(run.returncode == 73 and match is not None, "Missing deliberate exit or stage identity")
         name, partial, flushed, latest, log_sha = (part.decode("ascii") for part in match.groups())
@@ -270,11 +280,11 @@ def interrupted(reader, helpers, draft=None):
               "The last edits did not reach the journal")
         folder = scratch / name
         ordinary(folder)
-        source, journal, stage = folder / "source.apfs", folder / "edits.apfswork", folder / partial
+        source, journal, stage = folder / ("source" + extension), folder / "edits.apfswork", folder / partial
         original_files = {source, journal, stage}
         check(set(folder.iterdir()) == original_files, "Unexpected publication before drain")
 
-        def checked(path, limit=SIZE):
+        def checked(path, limit=extent):
             ordinary(path)
             info = path.stat()
             check(path.is_file() and info.st_nlink == 1 and 0 < info.st_size <= limit, "Invalid test file")
@@ -283,7 +293,29 @@ def interrupted(reader, helpers, draft=None):
             check(len(data) == info.st_size, "Test file changed")
             return data
 
-        before, raw, log = checked(source), checked(stage), checked(journal, 16 << 20)
+        ids = set()
+
+        def partition(contents, receipt=None):
+            check(len(contents) == extent, "Unexpected file size")
+            if not sector:
+                return contents
+            pair = gpt["frame"](contents[:pad], contents[-pad:], sector, SIZE)
+            check(not ids.intersection(pair), "GPT IDs reused after interruption")
+            ids.update(pair)
+            inner = contents[pad:-pad]
+            if receipt is not None:
+                layout = receipt["layout"]
+                check(receipt["partitionSha256"] == hashlib.sha256(inner).hexdigest().upper() and
+                      receipt["sourcePartitionSha256"].lower() == digest and
+                      (layout["diskId"], layout["partitionId"]) == tuple(map(str, pair)) and
+                      layout["sectorBytes"] == sector and layout["partitionBytes"] == SIZE and
+                      layout["partitionStart"] == pad and layout["diskBytes"] == extent,
+                      "Wrong GPT recovery receipt")
+            return inner
+
+        original, unfinished, log = checked(source), checked(stage), checked(journal, 16 << 20)
+        before, raw = partition(original), partition(unfinished)
+        source_sha = hashlib.sha256(original).hexdigest().upper()
         check(hashlib.sha256(before).hexdigest() == digest and hashlib.sha256(log).hexdigest().upper() == log_sha,
               "Changed source or journal")
         check(len(raw) == SIZE and raw[:4096] == before[:4096], "Opening primary changed")
@@ -349,15 +381,21 @@ def interrupted(reader, helpers, draft=None):
               preview["preserveVolume"] and preview["mayContainDeletedData"] and "result" not in preview,
               "Preview must disclose unknown freshness and retained data")
         check(review["originalCheckpoint"] == 4 and review["plannedCheckpoint"] == 5 and
-              review["generation"] == int(latest) and review["imageBytes"] == SIZE and
-              review["workspaceBytes"] == len(log) and review["sourceSha256"].lower() == digest and
+              review["generation"] == int(latest) and review["imageBytes"] == extent and
+              review["workspaceBytes"] == len(log) and review["sourceSha256"] == source_sha and
               review["workspaceSha256"] == log_sha, "Incorrect review inputs")
-        pin = f"APFS Reader recovery v1\n{digest.upper()}\n{log_sha}\n{review['plannedSha256']}\n"
+        if sector:
+            check(preview["diskImage"] and review["sectorBytes"] == sector and review["partitionBytes"] == SIZE and
+                  review["sourcePartitionSha256"].lower() == digest and "plannedSha256" not in review,
+                  "Incorrect disk preview")
+        planned = review["plannedPartitionSha256" if sector else "plannedSha256"]
+        domain = "disk recovery" if sector else "recovery"
+        pin = f"APFS Reader {domain} v1\n{source_sha}\n{log_sha}\n{planned}\n"
         review_id = hashlib.sha256(pin.encode("ascii")).hexdigest()
         check(review["reviewId"] == review_id.upper(), "Review is not bound to all three files")
         check(set(folder.iterdir()) == original_files, "Review must create no output")
 
-        reviewed = folder / "reviewed.apfs"
+        reviewed = folder / ("reviewed" + extension)
         if not draft and profile == "sensitive":
             to, check_log, confirm = ["--to", reviewed], ["--expected-workspace", log_sha], ["--review-id", review_id]
             for args in (to, confirm, ["--preview", *to], ["--preview", *confirm], ["--preview", *check_log],
@@ -374,23 +412,29 @@ def interrupted(reader, helpers, draft=None):
         accepted = command("--review-id", review_id, "--to", reviewed)
         check(accepted["recovery"] and accepted["freshnessUnknown"] and accepted["reviewId"] == review_id.upper() and
               accepted["preserveVolume"] and accepted["mayContainDeletedData"] and
-              accepted["result"]["sha256"] == review["plannedSha256"], "Missing recovery disclosure")
-        recovered = folder / "recovered.apfs"
+              accepted["result"]["partitionSha256" if sector else "sha256"] == planned, "Missing recovery disclosure")
+        recovered = folder / ("recovered" + extension)
         result = command("--expected-workspace", log_sha, "--to", recovered)
         check("recovery" not in result and "reviewId" not in result, "Checked save changed provenance")
-        receipt = result["result"]
         check(set(folder.iterdir()) == original_files | {recovered, reviewed}, "Unexpected recovery file set")
-        image = checked(recovered)
-        check(image == checked(reviewed), "Reviewed and independently checked copies differ")
-        check(int.from_bytes(image[16:24], "little") == 5, "Recovery must start with the original")
-        check(receipt["generation"] == int(latest) and receipt["bytes"] == len(image) == SIZE and
-              receipt["sha256"].lower() == hashlib.sha256(image).hexdigest() and
-              receipt["sourceSha256"].lower() == digest and receipt["workspaceSha256"].upper() == log_sha,
-              "Unbound recovery receipt")
+        images = []
+        for path, item in ((recovered, result), (reviewed, accepted)):
+            saved = checked(path)
+            receipt = item["result"]
+            image = partition(saved, receipt)
+            check(int.from_bytes(image[16:24], "little") == 5, "Recovery must start with the original")
+            check(receipt["generation"] == int(latest) and receipt["bytes"] == len(saved) == extent and
+                  receipt["sha256"].lower() == hashlib.sha256(saved).hexdigest() and
+                  receipt["sourceSha256"] == source_sha and receipt["workspaceSha256"].upper() == log_sha and
+                  hashlib.sha256(image).hexdigest().upper() == planned and bool(item.get("diskImage")) == bool(sector),
+                  "Unbound recovery receipt")
+            images.append(image)
+        image = images[0]
+        check(image == images[1] and len(ids) == (8 if sector else 0), "Recovery copies differ or share a GPT ID")
         offset = 65534 if draft else 4094
         data[offset:offset + 4] = bytes((7, 61, 122, 250))
         compare(image, recovered=True)
-        check(checked(source) == before and checked(stage) == raw and checked(journal, 16 << 20) == log,
+        check(checked(source) == original and checked(stage) == unfinished and checked(journal, 16 << 20) == log,
               "Recovery changed an input")
         print(f"PASS  {profile} {draft or 'linked'} process exit, checkpoint 26 with opening primary, "
               f"journal {flushed} to {latest}, both copies checked under artifacts/scratch/{name}")
@@ -447,10 +491,11 @@ def windows_result(reader, helpers):
 
 
 def main():
-    options = ([], ["--stored"], ["--interrupted"], ["--draft-exit"], ["--windows-result"])
+    options = ([], ["--stored"], ["--interrupted"], ["--draft-exit"], ["--windows-result"],
+               ["--disk-exit", "512"], ["--disk-exit", "4096"])
     if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in options:
         raise SystemExit("Run python -I -B -X utf8 tools/check-existing-interop.py "
-                         "[--stored | --interrupted | --draft-exit | --windows-result]")
+                         "[--stored | --interrupted | --draft-exit | --disk-exit 512|4096 | --windows-result]")
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
     helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
@@ -459,6 +504,10 @@ def main():
     root, tests = helpers["ROOT"], helpers["TESTS"]
     for path in (tests, tests.with_suffix(".dll"), root / "artifacts/fixtures"):
         helpers["ordinary"](path)
+    if sys.argv[1:2] == ["--disk-exit"]:
+        for draft in (None, "pending", "replacement"):
+            interrupted(pyfsapfs, helpers, draft, int(sys.argv[2]))
+        return
     if sys.argv[1:] == ["--draft-exit"]:
         interrupted(pyfsapfs, helpers, "pending")
         return interrupted(pyfsapfs, helpers, "replacement")

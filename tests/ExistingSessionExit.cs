@@ -1,35 +1,37 @@
 using Apfs.Core;
 using Apfs.Mount;
+using Apfs.Reader;
 using Durable=Apfs.Reader.Transactions.ExistingVolume.Editor.Durable;
 
 namespace Apfs.Tests;
 
 internal static partial class Suite
 {
-    public static int ExistingExit(bool fold,string? draft=null)
+    public static int ExistingExit(bool fold,string? draft=null,int sector=0)
     {
         try
         {
             MountRuntime.Prepare();
-            return CycleCases.ExistingChild(fold,draft);
+            return CycleCases.ExistingChild(fold,draft,sector);
         }
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
     }
 
     static partial class CycleCases
     {
-        internal static int ExistingChild(bool fold,string? draft)
+        internal static int ExistingChild(bool fold,string? draft,int sector)
         {
             LocalRunner();
             string project=Environment.CurrentDirectory;
             Require(new DriveInfo(project[..3]).AvailableFreeSpace>256L<<20,"existing image test headroom");
             using var art=new InputPath(Path.Combine(project,"artifacts"));
             using var scratch=new InputPath(Path.Combine(art.Folder,"scratch"));
-            string name="existing-exit-"+Guid.NewGuid().ToString("N");
+            Require(sector is 0 or 512 or 4096,"supported interruption layout");
+            string name=(sector==0?"existing-exit-":"disk-exit-")+Guid.NewGuid().ToString("N");
             string folder=Path.Combine(scratch.Folder,name);
             if(!CreateCycleDirectory(folder,0))throw new IOException("New test folder required.");
             using var pin=new InputPath(folder);
-            WorkspaceCalls.ExitOpen(folder,fold,draft);
+            WorkspaceCalls.ExitOpen(folder,fold,draft,sector);
             return InterruptedExit;
         }
     }
@@ -41,11 +43,13 @@ internal static partial class Suite
         static (Durable Writer,Lab Lab,FileContext Item)? openExisting;
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        internal static void ExitOpen(string folder,bool fold,string? draft)
+        internal static void ExitOpen(string folder,bool fold,string? draft,int sector)
         {
             Require(openExisting==null,"single-use interruption");
-            string input=Path.Combine(folder,"source.apfs"),output=Path.Combine(folder,"never.apfs");
-            WriteSeed(input,ExistingFixture(fold));
+            string ext=sector==0?".apfs":".img";
+            string input=Path.Combine(folder,"source"+ext),output=Path.Combine(folder,"never"+ext);
+            byte[] seed=ExistingFixture(fold);
+            WriteSeed(input,sector==0?seed:DiskBytes(NativeDiskLayout.New(sector,seed.Length),seed));
             var writer=new Durable(input,output);
             Lab? lab=null;
             try
