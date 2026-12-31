@@ -133,8 +133,22 @@ internal static partial class Suite
             }
             int before=store.Writes.Count;
             target.Inspect(model);
-            target.Finish(model);
-            target.VerifyFinished(model);
+            long seen=0;
+            using var measured=System.Security.Cryptography.IncrementalHash.CreateHash(
+                System.Security.Cryptography.HashAlgorithmName.SHA256);
+            void Observe(long at,ReadOnlySpan<byte> bytes)
+            {
+                Require(at==seen && bytes.Length==Target.Window,"contiguous expected stream");
+                measured.AppendData(bytes);
+                seen+=bytes.Length;
+            }
+            target.Finish(model,measure:Observe);
+            Require(seen==model.Length && Convert.ToHexString(measured.GetHashAndReset())==model.Digest,
+                "clean comparison covers exactly the planned bytes");
+            seen=0;
+            target.VerifyFinished(model,measure:Observe);
+            Require(seen==model.Length && Convert.ToHexString(measured.GetHashAndReset())==model.Digest,
+                "release checks a second independent stream");
             Require(store.Writes.Count==before+1 && store.Writes[^1]==(Stage.Clean,0) &&
                 store.Flushes[^1]==Stage.Clean && new ExistingVolume(store.Bytes).Digest==model.Digest,
                 "one clean primary on drain");
@@ -154,6 +168,32 @@ internal static partial class Suite
         unmodified.Bytes[^1]^=42;
         Reject<InvalidDataException>(()=>same.VerifyFinished(first),"post-drain drift");
         Reject<InvalidDataException>(()=>unmodified.Start(first),"damaged opening copy");
+
+        foreach(bool release in new[]{false,true})
+        {
+            var damaged=new ExistingStore(source);
+            var bound=damaged.Start(first);
+            if(release)bound.Finish(first);
+            long seen=0;
+            void Damage(long at,ReadOnlySpan<byte> data)
+            {
+                Require(at==seen && data.SequenceEqual(source.AsSpan((int)at,data.Length)),"expected source bytes");
+                seen+=data.Length;
+                if(seen==source.Length)damaged.Bytes[^1]^=1;
+            }
+            if(release)Reject<InvalidDataException>(()=>bound.VerifyFinished(first,measure:Damage),"release tail drift");
+            else Reject<InvalidDataException>(()=>bound.Finish(first,measure:Damage),"drain tail drift");
+            Require(seen==first.Length,"damage after measuring the last planned byte");
+            damaged.Bytes[^1]^=1;
+            Reject<InvalidDataException>(()=>bound.VerifyFinished(first),"no retry after failed comparison");
+        }
+        var interrupted=new ExistingStore(source).Start(first);
+        using(var stop=new CancellationTokenSource())
+        {
+            Reject<OperationCanceledException>(()=>interrupted.Finish(first,stop.Token,
+                (at,bytes)=>{if(at+bytes.Length==first.Length)stop.Cancel();}),"cancel during last measurement");
+            Reject<InvalidDataException>(()=>interrupted.Finish(first),"measurement cancellation is final");
+        }
 
         void Fail<T>(Action<ExistingStore,Target,CancellationTokenSource> inject,
             bool clean=false,bool inspect=false) where T:Exception

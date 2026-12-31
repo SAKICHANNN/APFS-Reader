@@ -93,7 +93,7 @@ internal sealed partial class ExistingVolume
                     var receipt=WorkspaceReceipt.Capture(active.log,journal!,Binding.Identity,active.seal,cancel);
                     Need(receipt.Generation==active.Generation && !active.live.Failed &&
                         !active.live.Catalog.Faulted,"unconfirmed final workspace");
-                    final=new(active.live,journal!,receipt,stage.Measure(active.current,cancel));
+                    final=new(active.live,journal!,receipt,stage.Drained(active.current,cancel));
                 });
 
             internal ImageResult Commit(CancellationToken cancel=default)

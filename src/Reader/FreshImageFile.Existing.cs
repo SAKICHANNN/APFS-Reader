@@ -198,23 +198,52 @@ internal sealed partial class FreshImageFile
             =>Run(()=>
             {
                 phase=Phase.Drain;
-                target.Finish(expected,cancel);
+                drained=(expected,CompareAndMeasure(expected,true,cancel));
                 CheckRevision(transferred==0 || wrotePrimary && barrier==PublicationStage.Clean);
                 phase=Phase.Ready;
             },cancel);
 
         internal sealed record Digests(string Partition,string? Disk);
 
-        internal Digests Measure(ExistingVolume expected,CancellationToken cancel)
+        (ExistingVolume Source,Digests Output)? drained;
+
+        internal Digests Drained(ExistingVolume expected,CancellationToken cancel)
         {
             lock(file.gate)
             {
                 file.Require(Stage.Revising);
-                CheckRevision(phase==Phase.Ready && expected.Length==file.length);
-                if(file.envelope==null)return new(expected.DigestWithCancellation(cancel),null);
-                var (disk,partition,_)=expected.DiskDigests(file.envelope,cancel,null);
-                return new(partition,disk);
+                cancel.ThrowIfCancellationRequested();
+                if(phase!=Phase.Ready || drained is not {} pair || !ReferenceEquals(pair.Source,expected))
+                    throw new InvalidDataException("No verified result for this APFS revision.");
+                return pair.Output;
             }
+        }
+
+        // The planned bytes already pass through the full comparison at
+        // drain and again at release. Hash those bytes before the readback.
+        // Keep the two results independent and still hash the sealed file.
+        Digests CompareAndMeasure(ExistingVolume expected,bool drain,CancellationToken cancel)
+        {
+            CheckRevision(expected.Length==file.length && phase==(drain?Phase.Drain:Phase.Ready));
+            using var partition=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var frame=file.envelope;
+            using var disk=frame==null?null:IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            if(frame!=null)disk!.AppendData(frame.Leading);
+            long next=0;
+            void Measure(long at,ReadOnlySpan<byte> part)
+            {
+                CheckRevision(at==next && !part.IsEmpty && part.Length<=file.length-next);
+                partition.AppendData(part);
+                disk?.AppendData(part);
+                next+=part.Length;
+            }
+            if(drain)target.Finish(expected,cancel,Measure);
+            else target.VerifyFinished(expected,cancel,Measure);
+            cancel.ThrowIfCancellationRequested();
+            CheckRevision(next==file.length);
+            if(frame!=null)disk!.AppendData(frame.Trailing);
+            return new(Convert.ToHexString(partition.GetHashAndReset()),
+                disk==null?null:Convert.ToHexString(disk.GetHashAndReset()));
         }
 
         internal sealed record Journal(WorkspaceTree Tree,FileStream Stream,WorkspaceReceipt Receipt,Digests Output)
@@ -245,9 +274,8 @@ internal sealed partial class FreshImageFile
                     file.CheckStage();
                     CheckInput();
                     journal?.Verify(Binding,cancel);
-                    target.VerifyFinished(expected,cancel);
-                    var planned=Measure(expected,cancel);
-                    CheckRevision(journal==null || journal.Output==planned);
+                    var planned=CompareAndMeasure(expected,false,cancel);
+                    CheckRevision(Drained(expected,cancel)==planned && (journal==null || journal.Output==planned));
                     string digest=planned.Partition;
                     file.stage=Stage.Sealed;
                     file.hash=digest;

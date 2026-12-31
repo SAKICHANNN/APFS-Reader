@@ -136,7 +136,8 @@ internal sealed partial class ExistingVolume
                 internal void Inspect(ExistingVolume expected,CancellationToken cancel=default)
                     =>Run(expected,false,cancel,()=>InspectBytes(expected,false,cancel,ActiveWindows(null,cancel)));
 
-                internal void Finish(ExistingVolume expected,CancellationToken cancel=default)
+                internal void Finish(ExistingVolume expected,CancellationToken cancel=default,
+                    Action<long,ReadOnlySpan<byte>>? measure=null)
                     =>Run(expected,false,cancel,()=>
                     {
                         InspectBytes(expected,false,cancel);
@@ -147,12 +148,13 @@ internal sealed partial class ExistingVolume
                             Sync(PublicationStage.Clean,cancel);
                             Compare(PublicationStage.Clean,0,expected.Page(0),scratch,cancel);
                         }
-                        InspectBytes(expected,true,cancel);
+                        InspectBytes(expected,true,cancel,measure:measure);
                         finished=true;
                     });
 
-                internal void VerifyFinished(ExistingVolume expected,CancellationToken cancel=default)
-                    =>Run(expected,true,cancel,()=>InspectBytes(expected,true,cancel));
+                internal void VerifyFinished(ExistingVolume expected,CancellationToken cancel=default,
+                    Action<long,ReadOnlySpan<byte>>? measure=null)
+                    =>Run(expected,true,cancel,()=>InspectBytes(expected,true,cancel,measure:measure));
 
                 // Only the active session can skip wholly free windows. Check
                 // all current, historical, deferred, reserved and proposed pages
@@ -200,8 +202,9 @@ internal sealed partial class ExistingVolume
                 // the opening primary. The parser also checks every requested
                 // range, independently of which windows were selected.
                 void InspectBytes(ExistingVolume expected,bool clean,CancellationToken cancel,bool[]? windows=null,
-                    Action<long,long>? progress=null)
+                    Action<long,long>? progress=null,Action<long,ReadOnlySpan<byte>>? measure=null)
                 {
+                    Need(measure==null || clean && windows==null,"partial digest pass");
                     using var file=new Readback(this,expected,clean,cancel);
                     var bytes=new byte[Window];
                     try
@@ -210,7 +213,7 @@ internal sealed partial class ExistingVolume
                         {
                             if(at%(16L<<20)==0)progress?.Invoke(at,file.Length);
                             if(windows==null || windows[at/Window])
-                                file.Read(at,bytes.AsSpan(0,(int)Math.Min(Window,file.Length-at)));
+                                file.ReadWindow(at,bytes.AsSpan(0,(int)Math.Min(Window,file.Length-at)),measure);
                         }
                     }
                     finally{Array.Clear(bytes);}
@@ -235,7 +238,11 @@ internal sealed partial class ExistingVolume
                 {
                     readonly byte[] buffer=new byte[Window];
                     public long Length=>expected.Length;
-                    public void Read(long at,Span<byte> dest)
+                    public void Read(long at,Span<byte> dest)=>ReadWindow(at,dest,null);
+
+                    // Only the ordered, complete clean pass measures bytes.
+                    // Random metadata and file reads never contribute twice.
+                    internal void ReadWindow(long at,Span<byte> dest,Action<long,ReadOnlySpan<byte>>? measure)
                     {
                         Bounds.Require(Length,at,dest.Length);
                         var stage=clean?PublicationStage.Clean:PublicationStage.Blank;
@@ -246,6 +253,7 @@ internal sealed partial class ExistingVolume
                             expected.CopyTo(at,part);
                             if(!clean && at<B)
                                 owner.opening.AsSpan((int)at,Math.Min(B-(int)at,part.Length)).CopyTo(part);
+                            measure?.Invoke(at,part);
                             owner.Compare(stage,at,part,dest[..part.Length],cancel);
                             dest=dest[part.Length..];
                             at+=part.Length;

@@ -137,7 +137,15 @@ internal static partial class Suite
             using(var stage=new Stage(input,unused))
             {
                 var next=stage.Binding.Source;
+                Reject<InvalidDataException>(()=>stage.Drained(next,default),"no digest before clean comparison");
                 stage.Finish(next);
+                Reject<InvalidDataException>(()=>stage.Drained(new ExistingVolume(inner),default),
+                    "an identical but different view cannot claim the measured digest");
+                Reject<OperationCanceledException>(()=>stage.Drained(next,new(true)),"cancel at receipt");
+                var proof=stage.Drained(next,default);
+                Require(proof.Partition==Convert.ToHexString(SHA256.HashData(inner)) &&
+                    proof.Disk==Convert.ToHexString(SHA256.HashData(DiskBytes(stage.Disk!,inner))),
+                    "whole planned GPT digest and unchanged partition measured before release");
                 Reject<OperationCanceledException>(()=>stage.Commit(next,new(true)),"canceled after drain");
             }
             Require(!File.Exists(unused),"failed stages stay private");

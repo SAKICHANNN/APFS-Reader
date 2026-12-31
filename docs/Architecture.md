@@ -522,6 +522,16 @@ also rechecks the original digest and refuses to replace an existing
 name. Leaving the session without publishing keeps the partial file
 private. These tests do not emulate loss of power to a drive cache.
 
+At drain, the owner computes the planned SHA-256 as it compares the
+complete clean view, in order, with the staging file. It includes each
+window once, before reading the corresponding staged bytes. File and
+metadata lookups during inspection cannot add bytes to the digest. For
+a GPT file a second hash covers both partition tables, the alignment
+gaps and the same planned APFS bytes. A failed comparison discards the
+result. At release the owner repeats the full comparison with new hash
+state. Both measurements must match the same revision. The independent
+sealed-file readback and original and journal checks still follow.
+
 The `existing-session` test attaches that owner to the managed Windows
 file and volume flush callbacks. Each flush first checks the committed
 journal against the live tree. A changed transaction reaches the private
