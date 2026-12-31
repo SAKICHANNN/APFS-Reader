@@ -20,6 +20,8 @@ internal sealed partial class ExistingVolume
     internal readonly Apfs.Core.Catalog View;
     internal readonly CatalogNames Names;
     internal int BlockCount=>image.Length/B;
+    internal int Length=>image.Length;
+    internal void CopyTo(int offset,Span<byte> buffer)=>image.AsSpan(offset,buffer.Length).CopyTo(buffer);
     internal int CatalogPages=>nodes.Count;
     internal int[] Metadata=>[..objects];
     internal int ContainerPages=>containerPages;

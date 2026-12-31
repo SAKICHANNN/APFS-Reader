@@ -408,7 +408,30 @@ copy of the file would not. It still needs room for changed pages, trees
 and checkpoint metadata. The adapter currently reads the entire changed
 file from the journal view.
 
-These operations have no physical output path. The [independent reader
+### Saving a private revision of a flat image
+
+`NativeImages.SaveRevision` writes a new, full-size file. It requires an
+unmounted, unencrypted single-volume image, its closed workspace, and
+the SHA-256 saved when the workspace was closed. Current limits include
+4 to 128 MiB, one allocation chunk and no snapshots, clones or unsupported
+volume features. Size alone does not establish eligibility.
+
+Both inputs stay read-only. The workspace must match the digest of all
+source bytes and the exact original Windows name mapping. Saving rebuilds
+the committed changes on that base in one transaction. It never adopts
+another copy as the base or guesses the current revision from a filename.
+After flushing a new private file, the program checks its entire digest,
+opens the APFS catalog again and verifies space accounting. It rechecks
+both inputs before assigning the requested name without replacement.
+An interrupted save can leave a private `.partial` file. Keep the original
+pair and retry with a new name.
+
+**Treat the result as a private disk copy.** It retains the original
+container and volume IDs, old file contents in retained checkpoints and
+bytes in free space. Keep the two images separate and do not distribute
+the copy as a clean export. Physical disks have no write path here.
+
+The [independent reader
 test](../CONTRIBUTING.md#rewriting-files-on-existing-apfs-samples) checks
 both directory rules before and after the checkpoint becomes visible.
 The [cut tests](../CONTRIBUTING.md#power-cuts-during-native-checkpoint-writes)

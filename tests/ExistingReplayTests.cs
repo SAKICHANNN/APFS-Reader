@@ -29,7 +29,7 @@ internal static partial class Suite
                 Require(session.ImageCheck!.StoredSha256.Equals(source.Digest,StringComparison.OrdinalIgnoreCase),
                     "same raw bytes in both views");
             }
-            string expected;
+            string expected,planned;
             var payload=ExistingBody(12,135009);
             using(var lab=new Lab(source.View,journal,identity:id,imageAttributes:true))
             {
@@ -67,6 +67,7 @@ internal static partial class Suite
                 Reject<InvalidDataException>(()=>ExistingVolume.Editor.Rebuild(different,log,receipt),
                     "changed byte in unused space rejects the binding");
                 var first=Rebuild(receipt);
+                planned=first.Digest;
                 var second=Rebuild(receipt);
                 Require(first.Checkpoint.Xid==5 && first.PreviousXid==4 && first.Digest==second.Digest &&
                     first.Volume.Uuid==source.Volume.Uuid && first.View.Find("empty")==null &&
@@ -78,6 +79,7 @@ internal static partial class Suite
                     Contents(first.View,"dir/file").SequenceEqual(linked),"restored linked data");
                 Require(receipt==WorkspaceReceipt.Capture(log,input,id,expected),"journal intact");
             }
+            SaveExistingCopy(source,prefix,flat,journal,expected,planned,payload);
             Require(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(flat)))==source.Digest &&
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(journal)))==expected,"both inputs intact");
         }
