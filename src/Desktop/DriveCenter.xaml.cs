@@ -28,7 +28,11 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     public string Volume=>DriveCenter.Label(Status.VolumeName);
     bool Native=>Status.NativeTargetName!=null;
     public string DetailsTitle=>home?DriveText.Details:DriveText.ReadStatistics;
-    public string Mode=>home?(Status.ReadOnly?DriveText.ReadOnly:Native?DriveText.Editable:DriveText.LocalMode):Status.ReadOnly?DriveText.ReadOnly:Status.NativeHistoryStartXid!=null?DriveText.ContinueVolume:Status.NativePreviousSha256!=null?DriveText.Continue:Native?DriveText.NewVolume:Status.DeviceWorkspace!=null?DriveText.LocalReadOnly:DriveText.LocalChanges;
+    public string Mode=>Status.NativeExistingSha256!=null?DriveText.CopyMode:
+        home?(Status.ReadOnly?DriveText.ReadOnly:Native?DriveText.Editable:DriveText.LocalMode):
+        Status.ReadOnly?DriveText.ReadOnly:Status.NativeHistoryStartXid!=null?DriveText.ContinueVolume:
+        Status.NativePreviousSha256!=null?DriveText.Continue:Native?DriveText.NewVolume:
+        Status.DeviceWorkspace!=null?DriveText.LocalReadOnly:DriveText.LocalChanges;
     int? LocalCount=>Status is {LocalDrive:true,LocalItemCount:>=0 and <=LocalDrives.MaxEntries}?
         Status.LocalItemCount:null;
     public TextWrapping DetailWrap=>LocalCount.HasValue?TextWrapping.Wrap:TextWrapping.NoWrap;
@@ -87,7 +91,7 @@ internal sealed class DriveCard(DriveStatus status,bool home=false,string? hardw
     }
     public Visibility ShowWarning=>string.IsNullOrWhiteSpace(Warning)?Visibility.Collapsed:Visibility.Visible;
     public string Technical=>string.Join('\n',
-        Native?DriveText.ImageSummary((Status.NativeHistoryStartXid!=null?DriveText.RetainedId:DriveText.NewId),Status.NativeVolumeId,Display.Size(Status.Capacity)):
+        Native?DriveText.ImageSummary((Status.NativeExistingSha256!=null || Status.NativeHistoryStartXid!=null?DriveText.RetainedId:DriveText.NewId),Status.NativeVolumeId,Display.Size(Status.Capacity)):
             DriveText.VolumeId(Status.VolumeId),
         Native?DriveText.BaseWorkspace(DriveCenter.Label(DriveText.Source(Status)),DriveCenter.Label(Status.WorkspaceName!))+
             DriveText.WorkspaceProgress(Status.WorkspaceGeneration,Status.NativeGeneration):
@@ -338,6 +342,7 @@ public partial class DriveCenter:Window
         LetterHint.Visibility=unavailableLetter==null?Visibility.Collapsed:Visibility.Visible;
         CreateNative.IsEnabled=running==null && MountRuntime.Version!=null && SelectedLetter()!=null;
         ContinueNative.IsEnabled=CreateNative.IsEnabled && pendingRecovery==null;
+        HomeCopy.IsEnabled=EditCopy.IsEnabled=running==null && pendingRecovery==null;
         Connect.IsEnabled=pendingRecovery==null && SelectedLetter()!=null && Sources.SelectedItem is DriveChoice selected &&
             (!selected.Review || AllowRisk.IsChecked==true) && MountRuntime.Version!=null &&
             (LocalChanges.IsChecked!=true || logPath!=null);
@@ -588,16 +593,18 @@ public partial class DriveCenter:Window
     {
         var (captured,stored)=await EndImageSession(ended);
         bool measured=NativeImages.HasImageWorkspaceReceipt(ended);
-        if(measured)RememberImageLog(ended);
+        if(measured && ended.NativeExistingSha256==null)RememberImageLog(ended);
         if(ended.NativeTargetName!=null)
         {
             RememberPublication(ended);
             RememberNative(ended);
+            if(measured && ended.NativeExistingSha256!=null)RememberImageLog(ended);
         }
         string message=DriveText.Disconnected(drive.Letter)+(drive.SourceKind=="device"?DriveText.EjectHint:"");
         if(ended.NativeTargetName is {} target)
             message+=DriveText.SavedCheckpoint(Label(target),ended.NativeXid)+
-                (ended.NativeHistoryStartXid!=null?DriveText.NeverMountBoth:DriveText.KeepBaseAndLog)+
+                (ended.NativeExistingSha256!=null?DriveText.CopyKeep:
+                    ended.NativeHistoryStartXid!=null?DriveText.NeverMountBoth:DriveText.KeepBaseAndLog)+
                 (ended.NativeHistoryKey!=null?DriveText.SaveKey:"")+
                 (ended.NativeDiskSha256 is {} whole?DriveText.ImageHash(whole):$"\nSHA-256  {ended.NativeSha256}");
         else if(ended.DeviceWorkspace!=null)
@@ -613,8 +620,9 @@ public partial class DriveCenter:Window
             if(ended.NativeTargetName is {} saved && ended.NativeSha256!=null)
             {
                 message=DriveText.ImageSaved(drive.Letter,Label(saved))+
-                    (ended.NativeHistoryStartXid!=null?DriveText.OpenOneVersion:"")+
-                    (ended.NativeXid>=2?DriveText.SaveBeforeEditing:DriveText.OpenImageNote);
+                    (ended.NativeExistingSha256!=null?DriveText.OpenOneVersion:
+                        (ended.NativeHistoryStartXid!=null?DriveText.OpenOneVersion:"")+
+                        (ended.NativeXid>=2?DriveText.SaveBeforeEditing:DriveText.OpenImageNote));
             }
             else if(ended.DeviceWorkspace!=null)
                 message=DriveText.DeviceEditsSaved(drive.Letter);

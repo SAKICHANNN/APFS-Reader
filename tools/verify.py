@@ -273,6 +273,8 @@ def main():
                     "existing-request-[a-f0-9]{32}",generated[0]):
                 raise RuntimeError("Missing editable copy test folder")
             python("check-edit-preview",generated[0])
+            for language in ("en","zh"):
+                check("copy-dialog-"+language,"--copy-dialog",language,generated[0].removeprefix("existing-request-"))
             test("existing-admission")
             test("existing-pressure")
             test("existing-stream")

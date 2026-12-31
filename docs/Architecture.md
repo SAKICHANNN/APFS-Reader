@@ -502,6 +502,15 @@ CLI exposes these steps as `edit-drive --preview` and `edit-drive --drive`.
 Supply the original digest to `--expected` to require a match across
 separate CLI invocations.
 
+The **Edit a copy** dialog takes a snapshot of the drive manager's
+available letters. It excludes known open volumes, invalidates the
+plan on an input change and checks a copy saved by the same window
+against its recorded digest. This local view cannot rule out another
+mount elsewhere. The user must still keep both versions separate.
+The image digest and the exportable journal check occupy separate
+history rows. A journal check applies to the original and matching
+`.apfswork`, even if the new image has since been moved.
+
 The `existing-request` test passes requests and replies through the
 actual message encoder in memory. It runs the worker's preparation
 step and dispatches file operations directly, without assigning a

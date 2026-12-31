@@ -61,6 +61,9 @@
                   <Button Style="{DynamicResource DriveButton}" x:Name="HomeImage" Content="{x:Static word:DriveText.OpenImage}" Click="HomeImageClick" Tag="&#xE8E5;"
                           AutomationProperties.AutomationId="HomeImage" Padding="12,6" Margin="0,0,6,4" MinHeight="38"
                           ToolTip="{x:Static word:DriveText.OpenImageHint}"/>
+                  <Button Style="{DynamicResource DriveButton}" x:Name="HomeCopy" Content="{x:Static word:DriveText.EditCopy}"
+                          Click="EditCopyClick" Tag="&#xE8C8;" AutomationProperties.AutomationId="HomeEditCopy" Padding="12,6"
+                          Margin="0,0,6,4" MinHeight="38" ToolTip="{x:Static word:DriveText.CopyIntro}"/>
                   <StackPanel Orientation="Horizontal">
                     <Button x:Name="PreviewSample" Content="{x:Static word:DriveText.PreviewSample}" Click="PreviewSampleClick"
                             Style="{DynamicResource DriveFlat}" Foreground="{DynamicResource DriveAccent}" MinHeight="38"
@@ -105,7 +108,7 @@
         <Border x:Name="ToolsPanel" Style="{StaticResource Section}" Padding="19,15,19,16">
           <StackPanel>
             <DockPanel>
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
+              <WrapPanel DockPanel.Dock="Right" Margin="6,0,0,0">
                 <Button x:Name="Detect" Click="DetectClick" Style="{StaticResource Flat}" Foreground="{StaticResource Accent}"
                         Content="{x:Static word:DriveText.Detect}" Tag="&#xE721;" Padding="9,3" MinHeight="30" ToolTip="{x:Static word:DriveText.DetectHint}"/>
                 <Button x:Name="BlankImage" AutomationProperties.AutomationId="BlankImage" Click="ImageClick"
@@ -113,7 +116,10 @@
                         Padding="9,3" MinHeight="30" ToolTip="{x:Static word:DriveText.NewImageHint}"/>
                 <Button x:Name="Pick" Click="PickClick" Style="{StaticResource Flat}" Foreground="{StaticResource Accent}"
                         Content="{x:Static word:DriveText.PickImage}" Tag="&#xE8E5;" Padding="9,3" MinHeight="30" ToolTip="{x:Static word:DriveText.PickImageHint}"/>
-              </StackPanel>
+                <Button x:Name="EditCopy" Click="EditCopyClick" Style="{StaticResource Flat}" Foreground="{StaticResource Accent}"
+                        Content="{x:Static word:DriveText.EditCopy}" Tag="&#xE8C8;" AutomationProperties.AutomationId="EditCopy"
+                        Padding="9,3" MinHeight="30" ToolTip="{x:Static word:DriveText.CopyIntro}"/>
+              </WrapPanel>
               <TextBlock Style="{StaticResource H2}" Text="{x:Static word:DriveText.ConnectTitle}" VerticalAlignment="Center"/>
             </DockPanel>
             <Grid Margin="0,11,0,0">

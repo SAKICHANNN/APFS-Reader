@@ -1,0 +1,194 @@
+using Apfs.Desktop;
+using Apfs.Reader;
+using System.IO;
+using System.Security.Cryptography;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace Apfs.DesktopTests;
+
+internal static partial class Program
+{
+    // No drive lookup, file picker or mount. The manager stays unloaded
+    // and receives only injected letters and a synthetic status.
+    static async Task CopyDialogChecks(string[] args)
+    {
+        Need(args.Length==3 && args[1] is "en" or "zh" && Guid.TryParseExact(args[2],"N",out _),
+            "bounded copy dialog arguments");
+        bool en=args[1]=="en";
+        string root=Path.Combine(Root,"scratch","existing-request-"+args[2]);
+        foreach(string d in new[]{Root,Screens,Path.GetDirectoryName(root)!,root})
+            Need((File.GetAttributes(d)&FileAttributes.ReparsePoint)==0,"ordinary test directory");
+        string image=Path.Combine(root,(en?"sensitive":"folded")+"-source.apfs");
+        string target=Path.Combine(root,en?"Family photos - edited.apfs":"旅行相册 - 副本.apfs");
+        string hash=en?"8E7AE7CB2B6D27C48F465635D000AA4A5004CBC21CF5777B681F7369C414CCC2":
+            "2E4275103DA21CD40777C16679CE66D55ECC7D7EBCE3A3A5EDD873415860BB34";
+        void Check()
+        {
+            Need((File.GetAttributes(image)&FileAttributes.ReparsePoint)==0 && new FileInfo(image).Length==4<<20,
+                "bounded input");
+            using var file=File.OpenRead(image);
+            Need(Convert.ToHexString(SHA256.HashData(file))==hash && !File.Exists(target) &&
+                !File.Exists(NativeVolumes.WorkspacePath(target)),"pinned original and no outputs");
+        }
+        Check();
+        string? remembered=hash;
+        var dialog=new CopyDriveDialog(null,['Q','T'],'T',[],_=>remembered,true);
+        static void ShowHidden(CopyDriveDialog win)
+        {
+            win.ShowInTaskbar=false;win.ShowActivated=false;win.Opacity=0;
+            win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-32000;win.Top=-32000;
+            win.Show();
+        }
+        try
+        {
+            ShowHidden(dialog);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            Need(!dialog.Apply.IsEnabled && !dialog.PickTarget.IsEnabled && dialog.Plan==null &&
+                dialog.SelectedLetter=='T' && dialog.Title==(en?"Edit an APFS copy":"编辑 APFS 副本") &&
+                AutomationProperties.GetHelpText(dialog.PickSource).Contains("512 MiB"),"no default source");
+            string longFolder=Path.Combine(root,new string('x',48),"🗂️ Family photos");
+            dialog.SetSource(Path.Combine(longFolder,"selected.apfs"));
+            Need(dialog.SourceFolder.Text.EndsWith("🗂️ Family photos") &&
+                AutomationProperties.GetHelpText(dialog.SourceFolder)==longFolder,"keep the final folder visible");
+            dialog.SetSource(image);
+            Need(dialog.PickTarget.IsEnabled && !dialog.Apply.IsEnabled,"source alone is insufficient");
+            await dialog.CheckDestination(target);
+            var plan=dialog.Plan??throw new IOException(dialog.StatusLine.Text);
+            Need(dialog.Apply.IsEnabled && dialog.Ready.IsVisible && plan.SourceSha256==hash &&
+                dialog.Needed.Text==DriveSpace.Format(plan.MinimumFreeBytes,true) &&
+                dialog.Available.Text==DriveSpace.Format(plan.EditBytes) &&
+                dialog.Reminder.Text.Contains(DriveText.DisconnectSave) &&
+                AutomationProperties.GetHelpText(dialog.SourceName)==image &&
+                AutomationProperties.GetHelpText(dialog.TargetName)==target &&
+                AutomationProperties.GetHelpText(dialog.Apply).Contains(en?"deleted":"已删除"),
+                "disclosures and separate local and APFS budgets");
+            dialog.Letter.SelectedIndex=-1;
+            Need(!dialog.Apply.IsEnabled && dialog.StatusLine.IsVisible,"explicit letter");
+            dialog.Letter.SelectedIndex=0;
+            Need(dialog.SelectedLetter=='Q' && dialog.Apply.IsEnabled && !dialog.StatusLine.IsVisible,"new choice");
+            foreach(bool narrow in new[]{true,false})
+            {
+                dialog.Width=narrow?464:592;dialog.Height=narrow?398:666;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var view=(FrameworkElement)dialog.Content;
+                Need(dialog.Viewport.ScrollableWidth==0 && dialog.Apply.IsVisible && dialog.Back.IsVisible &&
+                    dialog.Letter.IsVisible && dialog.Apply.TranslatePoint(new(dialog.Apply.ActualWidth,
+                        dialog.Apply.ActualHeight),view).Y<=view.ActualHeight &&
+                    dialog.Letter.TranslatePoint(new(dialog.Letter.ActualWidth,0),view).X<
+                        dialog.Back.TranslatePoint(new(0,0),view).X,"visible controls without overlap");
+                if(narrow)continue;
+                Need(dialog.Viewport.ScrollableHeight==0,"default size shows the complete safety note");
+                var bitmap=new RenderTargetBitmap((int)view.ActualWidth,(int)view.ActualHeight,96,96,PixelFormats.Pbgra32);
+                bitmap.Render(view);
+                var png=new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(bitmap));
+                string file=$"copy-{args[1]}-{Guid.NewGuid():N}.png";
+                using var shot=new FileStream(Path.Combine(Screens,file),FileMode.CreateNew,FileAccess.Write,FileShare.None);
+                png.Save(shot);
+                Console.WriteLine($"DIALOG  {file} scroll {dialog.Viewport.ScrollableHeight}");
+            }
+            await dialog.CheckDestination(image);
+            Need(!dialog.Apply.IsEnabled && dialog.Plan==null && dialog.StatusLine.IsVisible &&
+                !dialog.Ready.IsVisible,"bad destination clears prior plan");
+            remembered=new string('B',64);
+            await dialog.CheckDestination(target);
+            Need(!dialog.Apply.IsEnabled && dialog.Plan==null && dialog.StatusLine.Text==DriveText.CopyChanged,
+                "refuse a changed version from this window");
+            remembered=null;
+            await dialog.CheckDestination(target);
+            Need(dialog.Apply.IsEnabled,"an original can be checked without a previous receipt");
+            dialog.SetSource(null);
+            Need(!dialog.Apply.IsEnabled && !dialog.PickTarget.IsEnabled && dialog.Plan==null &&
+                !dialog.Folder.IsVisible,"changing source clears both names");
+
+            foreach(string mode in new[]{"busy","letter","runtime","cancel"})
+            {
+                var blocked=new CopyDriveDialog(image,['Q'],mode=="letter"?'T':'Q',
+                    mode=="busy"?[plan.VolumeId]:[],_=>null,mode!="runtime");
+                try
+                {
+                    ShowHidden(blocked);
+                    var task=blocked.CheckDestination(target);
+                    if(mode=="cancel")blocked.Close();
+                    await task;
+                    Need(!blocked.Apply.IsEnabled && mode switch
+                    {
+                        "busy"=>blocked.Plan==null && blocked.StatusLine.Text==DriveText.CopyBusy,
+                        "letter"=>blocked.SelectedLetter==null && blocked.StatusLine.Text==DriveText.SelectLetter,
+                        "runtime"=>blocked.StatusLine.Text==DriveText.WinFspMissing,
+                        _=>blocked.Plan==null && !blocked.IsVisible
+                    },"no stale opening on "+mode);
+                }
+                finally{if(blocked.IsVisible)blocked.Close();}
+            }
+
+            var sample=new DriveStatus
+            {
+                SessionId=Guid.NewGuid(),HostPid=123,StartedUtc=DateTimeOffset.UtcNow,Letter='Q',SourceKind="image",
+                VolumeName=plan.VolumeName,VolumeId=plan.VolumeId,ContainerId=plan.ContainerId,VolumeSerialNumber=11,
+                VolumeXid=plan.Checkpoint,Checkpoint=plan.Checkpoint,Capacity=plan.ImageBytes,Partition=1,ReadOnly=false,
+                SourceName=Path.GetFileName(image),WorkspaceName=Path.GetFileName(plan.Workspace),
+                NativeExistingSha256=hash,NativeTargetName=Path.GetFileName(target),NativeCapacityBytes=plan.ImageBytes,
+                NativeXid=(int)plan.Checkpoint,NativeGeneration=0,NativeFreeBytes=plan.EditBytes,
+                NativeContainerId=plan.ContainerId,NativeVolumeId=plan.VolumeId
+            };
+            foreach(bool home in new[]{true,false})
+            {
+                var card=new DriveCard(sample,home);
+                Need(card.Mode==DriveText.CopyMode && card.Technical.Contains(DriveText.RetainedId) &&
+                    card.StopLabel==DriveText.DisconnectSave && card.LocalState.Contains(Path.GetFileName(target)) &&
+                    card.ShowSave==Visibility.Collapsed,"drive card distinguishes a retained volume");
+            }
+            // Construct the manager without showing it. Even an unexpected
+            // request for a drive list must not leave the test process.
+            var choice=new DriveChoice("Example",image,new DriveRequest{Images=[image]});
+            var manager=new DriveCenter(choice,'T',list:_=>throw new InvalidOperationException("offline only"),
+                letters:()=>['Q','T']);
+            try
+            {
+                manager.ShowInventory([sample],[]);
+                var advanced=manager.CopyDialog();
+                try
+                {
+                    Need(advanced.PickTarget.IsEnabled && advanced.SelectedLetter=='T' &&
+                        advanced.Letter.Items.Count==1 && advanced.SourceName.Text==Path.GetFileName(image),
+                        "preselect the current file without offering an occupied letter");
+                    await advanced.CheckDestination(target);
+                    Need(!advanced.Apply.IsEnabled && advanced.StatusLine.Text==DriveText.CopyBusy,
+                        "open volume withheld by the manager");
+                }
+                finally{advanced.Close();}
+                manager.ShowHome(true);
+                var simple=manager.CopyDialog();
+                Need(!simple.PickTarget.IsEnabled && simple.SelectedLetter=='T',
+                    "do not carry an advanced selection to Home");
+                simple.Close();
+                var idle=sample with{WorkspaceGeneration=0,WorkspaceBytes=4096,WorkspaceFreeBytes=plan.ImageBytes,
+                    WorkspaceSha256=new string('A',64),NativeSha256=hash};
+                manager.RememberPublication(idle);
+                Need(manager.SelectedReceipt==null && manager.SavedDigest.Text==hash,
+                    "image digest is not a generated-volume receipt");
+                manager.RememberImageLog(idle);
+                Need(manager.HistoryRows.Items.Count==2 && manager.SelectedReceipt==null &&
+                    manager.SelectedImageCheck?.WorkspaceSha256==idle.WorkspaceSha256 &&
+                    manager.SavedDigest.Text==idle.WorkspaceSha256 && manager.HomeSaved.Visibility==Visibility.Visible,
+                    "journal proof available separately");
+                manager.HistoryRows.SelectedIndex=1;
+                Need(manager.SelectedImageCheck==null && manager.SavedDigest.Text==hash &&
+                    manager.HomeSaved.Visibility==Visibility.Collapsed,"switching proof type clears the export action");
+            }
+            finally
+            {
+                manager.HistoryRows.Items.Clear();
+                manager.Close();
+            }
+        }
+        finally{dialog.Close();}
+        Check();
+        Console.WriteLine("PASS  isolated copy dialog "+args[1]);
+    }
+}

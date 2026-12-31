@@ -19,7 +19,8 @@ public partial class DriveCenter
     {
         if(!NativeImages.HasImageWorkspaceReceipt(status))
             throw new IOException(DriveText.JournalHashMissing);
-        ImageWorkspaceReceipt? check=status is {NativeTargetName:null,Errors:0,NeedsAttention:false}?
+        ImageWorkspaceReceipt? check=status is {Errors:0,NeedsAttention:false} &&
+            (status.NativeTargetName==null || status.NativeExistingSha256!=null)?
             ImageWorkspaceReceipt.Capture(status):null;
         DisplayReceipt(new ImageLog(status.SourceName,status.WorkspaceName!,status.VolumeId,
             status.WorkspaceGeneration,status.WorkspaceSha256!,check));

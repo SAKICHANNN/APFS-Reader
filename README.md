@@ -105,8 +105,15 @@ Encrypted volumes, encrypted DMGs, Fusion containers and sealed system volumes a
 
 ### Edit a private APFS copy in Explorer
 
-Use a **test image** and choose a new filename on fixed local NTFS.
-Start with this check. It creates no files and takes no drive letter.
+In the desktop app, choose **Edit a copy**. Select a **test image**
+and a new filename on fixed local NTFS. Check the folders, volume
+name and space estimates. Select a free letter and choose **Open copy**.
+When finished, close your files and choose **Disconnect and save**.
+Keep the original image and the changes file together. Save the
+workspace check separately if you need to replay the edits later.
+
+From the command line, start with this check. It creates no files
+and takes no drive letter.
 
 ```powershell
 apfs edit-drive --image X:\Lab\original.apfs --to X:\Lab\edited.apfs --preview

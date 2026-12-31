@@ -10,7 +10,8 @@ public partial class DriveCenter
 {
     // Full paths stay in the initiating window. Another window can detach a
     // verified session but does not infer the directory from a display name.
-    readonly Dictionary<Guid,(Guid Output,string Path,string Backing)> nativeTargets=[];
+    readonly Dictionary<Guid,(DriveStatus Start,string Path,string Backing)> nativeTargets=[];
+    readonly Dictionary<string,string> editedCopies=new(StringComparer.OrdinalIgnoreCase);
 
     readonly Dictionary<string,(string Digest,string? HistoryKey)> previousImages=new(StringComparer.OrdinalIgnoreCase);
     string? displayedDigest;
@@ -212,18 +213,21 @@ public partial class DriveCenter
                 prior==null?await NativeVolumes.StartAsync(path,size,label,letter,cancel,progress):
                 continueHistory?await NativeVolumes.ContinueAsync(prior,path,letter,cancel,progress,historyKey):
                 await NativeVolumes.ResumeAsync(prior,path,letter,cancel,progress);
-        },async (drive,cancel)=>
+        },(drive,cancel)=>ConfirmNative(drive,letter,path,continueHistory?prior!.Image:NativeVolumes.BasePath(path),
+            prior?.Sha256,continueHistory?prior!.Xid:null,null,cancel));
+
+    async Task ConfirmNative(DriveStatus drive,char letter,string path,string backing,string? prior,
+        int? historyStart,string? existing,CancellationToken cancel)
     {
-        nativeTargets.Add(drive.SessionId,(drive.NativeVolumeId!.Value,path,
-            continueHistory?prior!.Image:NativeVolumes.BasePath(path)));
+        nativeTargets.Add(drive.SessionId,(drive,path,backing));
         try
         {
             await Populate(CancellationToken.None);
             var card=Cards.Items.OfType<DriveCard>().SingleOrDefault(x=>x.Status.SessionId==drive.SessionId);
             if(card==null || !DriveController.SameConnection(drive,card.Status) || card.Status.NativeVolumeId!=drive.NativeVolumeId ||
                 card.Status.VolumeSerialNumber!=drive.VolumeSerialNumber || card.Status.Letter!=letter ||
-                card.Status.NativePreviousSha256!=prior?.Sha256 || card.Status.NativeDisk!=drive.NativeDisk ||
-                card.Status.NativeHistoryStartXid!=(continueHistory?prior!.Xid:null))
+                card.Status.NativePreviousSha256!=prior || card.Status.NativeDisk!=drive.NativeDisk ||
+                card.Status.NativeHistoryStartXid!=historyStart || card.Status.NativeExistingSha256!=existing)
                 throw new IOException(DriveText.WritableChanged);
             Cards.UpdateLayout();
             (Cards.ItemContainerGenerator.ContainerFromItem(card) as FrameworkElement)?.BringIntoView();
@@ -247,13 +251,14 @@ public partial class DriveCenter
             Say(DriveText.RefreshCreated(letter)+
                 (e is OperationCanceledException?"":Display.Error(e)),true);
         }
-    });
+    }
 
     void RememberNative(DriveStatus ended)
     {
         if(ended.NativeSha256 is not {Length:64} || !nativeTargets.Remove(ended.SessionId,out var known) ||
-            ended.NativeVolumeId!=known.Output || Path.GetFileName(known.Path)!=ended.NativeTargetName)return;
-        if(ended.NativeXid>=2)previousImages[known.Path]=(ended.NativeDiskSha256??ended.NativeSha256,ended.NativeHistoryKey);
+            !DriveController.SameConnection(known.Start,ended) || Path.GetFileName(known.Path)!=ended.NativeTargetName)return;
+        if(ended.NativeExistingSha256!=null)editedCopies[known.Path]=ended.NativeSha256;
+        else if(ended.NativeXid>=2)previousImages[known.Path]=(ended.NativeDiskSha256??ended.NativeSha256,ended.NativeHistoryKey);
         if(ended.NativeDisk!=null)return;
         string log=NativeVolumes.WorkspacePath(known.Path);
         if(NativeImages.HasImageWorkspaceReceipt(ended) && Path.GetFileName(log)==ended.WorkspaceName &&
