@@ -29,6 +29,10 @@ TRANSACTION = Fixture(
     "interop-wide-stream", b"APFS64v1", "APFS Video", "Footage.bin", 11_318_484_975,
     "13a41541ac69ff58d18d9be2227f0c4c81d262d978e4d7c825aeff6867a33a43",
 )
+PATCH = Fixture(
+    "interop-patch-stream", b"APFSPT64", "APFS Video", "Footage.bin", TRANSACTION.length,
+    "dfc549d41e2a42adbd5e3a66904fe8d50672b6c2b4735b091ef0c7095fb7dbb5",
+)
 IMPORT = Fixture(
     "interop-import-stream", b"APFSIM64", "Windows 交换卷", "full.bin", 11_318_484_975,
     "ecc89560d816c6d39f784f102e46a57d06195d6b9d46ede5d8ed0be946177c59",
@@ -84,7 +88,7 @@ class Image(io.RawIOBase):
         return size
 
 
-def expected(pattern, offset, count):
+def expected(spec, pattern, offset, count):
     size = len(pattern)
     first = offset // size
     end = (offset + count + size - 1) // size
@@ -92,7 +96,14 @@ def expected(pattern, offset, count):
     for block in range(first, end):
         struct.pack_into("<Q", data, (block - first) * size, block * size)
     start = offset % size
-    return data[start:start + count]
+    result = data[start:start + count]
+    if spec == PATCH:
+        for at, length, key in ((4294967291, 8198, 33), (8589934585, 131087, 34), (spec.length - 37, 37, 35)):
+            lo = max(at, offset)
+            hi = min(at + length, offset + count)
+            if lo < hi:
+                result[lo - offset:hi - offset] = bytes((i * 73 + key * 41) & 255 for i in range(lo - at, hi - at))
+    return result
 
 
 def payload(entry, spec):
@@ -113,18 +124,20 @@ def payload(entry, spec):
         pattern = bytes(((i * 37 + 17) ^ (i >> 7)) & 255 for i in range(page))
         if spec == IMPORT:
             probes += [65536 - 5, (8 << 30) + 65536 - 4, length - 65537]
+    if spec == PATCH:
+        probes += [(4 << 30) - 11, (8 << 30) + 131070, length - 41]
     for start in probes:
         data = entry.read_buffer_at_offset(16385, start)
-        require(data == expected(pattern, start, min(16385, length - start)), f"Random read mismatch at {start}")
+        require(data == expected(spec, pattern, start, min(16385, length - start)), f"Random read mismatch at {start}")
     entry.seek(-1, os.SEEK_END)
-    require(entry.get_offset() == length - 1 and entry.read(2) == expected(pattern, length - 1, 1) and
+    require(entry.get_offset() == length - 1 and entry.read(2) == expected(spec, pattern, length - 1, 1) and
             entry.get_offset() == length and not entry.read(1), "Wrong file end")
     print(f"PASS  {len(probes)} random windows and EOF", flush=True)
     entry.seek(0, os.SEEK_SET)
     digest = hashlib.sha256()
     for start in range(0, length, WINDOW):
         data = entry.read(WINDOW)
-        require(data == expected(pattern, start, min(WINDOW, length - start)), f"Sequential read mismatch at {start}")
+        require(data == expected(spec, pattern, start, min(WINDOW, length - start)), f"Sequential read mismatch at {start}")
         digest.update(data)
         if (start + len(data)) % (8 << 30) == 0:
             print(f"CHECKED {start + len(data):,} bytes", flush=True)
@@ -157,7 +170,7 @@ def run(reader, spec):
     env = dict(os.environ, APFS_BUILD_OFFLINE="1", APFS_LAB_CHECKOUT=str(ROOT))
     with subprocess.Popen([TESTS, spec.mode], cwd=ROOT, stdin=subprocess.PIPE, env=env,
                           stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW) as child:
-        timer = threading.Timer(360 if spec == TRANSACTION else 1500, child.kill)
+        timer = threading.Timer(360 if spec in (TRANSACTION, PATCH) else 1500, child.kill)
         timer.start()
         try:
             raw = Image(child, spec)
@@ -176,9 +189,9 @@ def run(reader, spec):
 
 
 if __name__ == "__main__":
-    modes = {(): TRANSACTION, ("--local",): LOCAL, ("--imported",): IMPORT}
+    modes = {(): TRANSACTION, ("--local",): LOCAL, ("--imported",): IMPORT, ("--patched",): PATCH}
     if os.name != "nt" or not sys.flags.isolated or tuple(sys.argv[1:]) not in modes:
-        raise SystemExit("Run on x64 Windows with python -I -B -X utf8 tools/check-wide-interop.py [--local | --imported]")
+        raise SystemExit("Run on x64 Windows with python -I -B -X utf8 tools/check-wide-interop.py [--local | --imported | --patched]")
     import pyfsapfs
     require(pyfsapfs.get_version() == "20261030", "Use the pinned optional reader in tools/interop-requirements.txt")
     print("Independent APFS reader", pyfsapfs.get_version(), flush=True)

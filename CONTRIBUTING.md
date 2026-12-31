@@ -406,6 +406,12 @@ all 11,318,484,975 bytes in order and checks a fixed SHA-256. Allow several
 minutes for the two readers. This exercises the offline transaction writer.
 It does not mount a volume, test physical writes or verify macOS support.
 
+Add `--patched` to check three successive in-file edits. The image writer
+changes bytes across 4 GiB, across 8 GiB and at the end of the file.
+The second reader compares all bytes with a separately generated pattern
+and checks a fixed digest for the edited file. The tests also verify the
+number of new and retired pages at each checkpoint.
+
 To check the actual CLI parser, run `native-cli-options` after building
 the solution in Release. Only the options constructor runs. The command
 is never dispatched. In the offline environment above, `native-plan`

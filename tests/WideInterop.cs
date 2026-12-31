@@ -29,7 +29,7 @@ internal static partial class Suite
             LocalDense("artifacts",image=>ServeImage(image,"APFSLD32"u8,35L<<30,524288));
             return;
         }
-        Require(mode=="interop-wide-stream","unknown image fixture");
+        Require(mode is "interop-wide-stream" or "interop-patch-stream","unknown image fixture");
         const int page=4096;
         const long size=64L<<30;
         var layout=ChunkLayout.For(65536);
@@ -69,6 +69,27 @@ internal static partial class Suite
             report.ComparedBytes==length && report.Mode==ChunkReadMode.Full &&
             latest.View.Length==size,"wide checkpoint readback");
 
+        if(mode=="interop-patch-stream")
+        {
+            var current=ExistingVolume.InspectGenerated(latest.View);
+            ExistingVolume.Revision.Publication Patch(long offset,int count,int key)
+            {
+                var edit=ExistingVolume.Revision.Patch(current,16,offset,ExistingBody(key,count),t+(ulong)key*1000);
+                int pages=(int)((offset%page+count+page-1)/page);
+                Require(edit.RetiredBlocks==pages && edit.PayloadPages.Length==pages,"edited page count");
+                var change=new ExistingVolume.Revision.Publication(edit);
+                current=change.Verified;
+                Require(current.Checkpoint.Xid==(ulong)key-30 && current.DataPages==(length+page-1)/page,
+                    "edited file geometry");
+                return change;
+            }
+            Patch((4L<<30)-5,8198,33);
+            Patch((8L<<30)-7,131087,34);
+            var final=Patch(length-37,37,35);
+            using var image=final.ViewAt(PublicationStage.Clean);
+            ServeImage(image,"APFSPT64"u8,13L<<30,262144);
+            return;
+        }
         ServeImage(latest.View,"APFS64v1"u8,13L<<30,262144);
     }
 
