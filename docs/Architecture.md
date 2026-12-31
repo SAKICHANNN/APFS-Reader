@@ -458,13 +458,20 @@ or already reserved in this change set. A full band, an all-zero page
 or a newly extended stream uses the ordinary free-page search.
 
 The internal staging target accepts only a publication made from its
-current model. For every changed page it checks the old bytes, writes
-the new bytes, flushes the group and reads the group back. During an
-open session the original primary still locates the ring. At each
+current model. Adjacent data pages share a transfer within an aligned
+1 MiB window. A gap, a window boundary or a change of stage ends the
+transfer. Metadata, retired descriptors and block zero keep individual
+4 KiB transfers. The target checks the full old range before a write,
+flushes at the end of the stage, then reloads the expected bytes for a
+separate readback. Sparse storage still checks each planned page.
+
+During an open session the original primary still locates the ring. At each
 checkpoint the reader uses that primary to rediscover the new version
 and check the allocation totals. Only the final drain replaces block
 zero. A failed barrier, partial transfer, cancellation or reentrant call
 retires that target. Run `existing-target` for the in-memory fault tests.
+These include incomplete reads on each pass, a false byte count, a short
+write, cancellation and a damaged final byte in a full transfer window.
 
 During an active session larger than 16 MiB, every edit compares the
 same set of 1 MiB windows before and after the transfer. The set includes
@@ -510,7 +517,8 @@ caches a single decoded 64 KiB block per view. Each planned journal
 page carries a SHA-256 of the original padded page instead of another
 full data buffer. The writer checks these hashes against the reconstructed
 view before moving any data. Transfer and readback use separate 64 KiB
-windows. The staging file never supplies its own expected bytes. A closed
+journal buffers. Old, proposed and reread ranges each use at most 1 MiB.
+The staging file never supplies its own expected bytes. A closed
 workspace save can also borrow records while both inputs stay pinned.
 A closed or failed journal invalidates even a cached record. The
 separate in-memory rebuild still makes an independent copy of changed

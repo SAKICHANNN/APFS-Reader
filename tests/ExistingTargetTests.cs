@@ -12,6 +12,7 @@ internal static partial class Suite
         internal readonly byte[] Bytes=seed.ToArray();
         internal readonly List<(Stage Stage,int Block)> Writes=[];
         internal readonly List<Stage> Flushes=[];
+        internal readonly List<(long At,int Bytes)> PayloadRuns=[],PayloadReads=[];
         internal Action<Stage>? OnFlush;
         internal Func<Stage,int,int>? OnRead,OnWrite;
 
@@ -19,16 +20,18 @@ internal static partial class Suite
             new(initial,Bytes.Length,Write,Flush,Read);
         int Read(Stage stage,long at,Span<byte> data)
         {
+            if(stage==Stage.Payload)PayloadReads.Add((at,data.Length));
             int n=OnRead?.Invoke(stage,data.Length)??data.Length;
             if(n>=0)Bytes.AsSpan((int)at,n).CopyTo(data);
             return Math.Abs(n);
         }
         int Write(Stage stage,long at,ReadOnlySpan<byte> data)
         {
-            Require(at%4096==0 && data.Length==4096 && (at==0)==(stage==Stage.Clean),
-                "exact aligned transfer");
+            Require(at%4096==0 && data.Length>0 && data.Length%4096==0 && (at==0)==(stage==Stage.Clean) &&
+                (stage==Stage.Payload?at%(1<<20)+data.Length<=1<<20:data.Length==4096),"exact aligned transfer");
+            if(stage==Stage.Payload)PayloadRuns.Add((at,data.Length));
             int n=OnWrite?.Invoke(stage,data.Length)??data.Length;
-            Writes.Add((stage,(int)(at/4096)));
+            for(int i=0;i<data.Length;i+=4096)Writes.Add((stage,(int)((at+i)/4096)));
             data[..n].CopyTo(Bytes.AsSpan((int)at));
             return n;
         }
@@ -37,6 +40,66 @@ internal static partial class Suite
             Flushes.Add(stage);
             OnFlush?.Invoke(stage);
         }
+    }
+
+    static void PayloadRuns(byte[] seed,ExistingVolume first)
+    {
+        var edit=new Publication(new(first,20,ExistingBody(93,2*MiB+337),ExistingStamp));
+        var pages=edit.Pages(Stage.Payload);
+        var expected=new List<(long At,int Bytes)>();
+        foreach(int page in pages)
+        {
+            long at=page*4096L;
+            if(expected.Count>0 && expected[^1].At+expected[^1].Bytes==at && at%MiB!=0)
+                expected[^1]=(expected[^1].At,expected[^1].Bytes+4096);
+            else expected.Add((at,4096));
+        }
+        Require(expected.Count>=3 && expected.Count*10<pages.Length && expected.Any(p=>p.Bytes==MiB),
+            "more than one aligned transfer window");
+        var ok=new ExistingStore(seed);
+        var good=ok.Start(first);
+        good.Advance(edit);
+        good.Finish(edit.Verified);
+        good.VerifyFinished(edit.Verified);
+        Require(ok.PayloadRuns.SequenceEqual(expected) && ok.PayloadReads.SequenceEqual(expected.Concat(expected)) &&
+            ok.Bytes.SequenceEqual(edit.Snapshot(Stage.Clean)),"old bytes and fresh post-barrier reads cover each run");
+
+        int middle=expected.FindIndex(run=>run.Bytes==MiB);
+        var chosen=expected[middle];
+        void Fault<T>(int writes,bool flushed,Action<ExistingStore,CancellationTokenSource> inject) where T:Exception
+        {
+            var store=new ExistingStore(seed);
+            using var cancel=new CancellationTokenSource();
+            var target=store.Start(first);
+            inject(store,cancel);
+            Reject<T>(()=>target.Advance(edit,cancel.Token),"grouped transfer fault");
+            Require(store.PayloadRuns.SequenceEqual(expected.Take(writes)) &&
+                store.Flushes.Contains(Stage.Payload)==flushed && store.Flushes.All(s=>s<=Stage.Payload) &&
+                !store.Writes.Any(w=>w.Stage>Stage.Payload) && store.Bytes.AsSpan(0,4096).SequenceEqual(seed.AsSpan(0,4096)),
+                "no later run, metadata or primary after failure");
+            Reject<InvalidDataException>(()=>target.Advance(edit),"failed transfer cannot restart");
+        }
+
+        Fault<EndOfStreamException>(middle,false,(s,_)=>s.OnRead=(stage,n)=>
+            stage==Stage.Payload && s.PayloadReads.Count==middle+1?n-1:n);
+        Fault<InvalidDataException>(middle,false,(s,_)=>s.OnRead=(stage,n)=>
+            stage==Stage.Payload && s.PayloadReads.Count==middle+1?-n:n);
+        Fault<IOException>(middle+1,false,(s,_)=>s.OnWrite=(stage,n)=>
+            stage==Stage.Payload && s.PayloadRuns.Count==middle+1?n-1:n);
+        Fault<OperationCanceledException>(middle+1,false,(s,stop)=>s.OnWrite=(stage,n)=>
+        {
+            if(stage==Stage.Payload && s.PayloadRuns.Count==middle+1)stop.Cancel();
+            return n;
+        });
+        Fault<InvalidDataException>(expected.Count,true,(s,_)=>s.OnFlush=stage=>
+        {
+            if(stage==Stage.Payload)s.Bytes[chosen.At+chosen.Bytes-1]^=1;
+        });
+        Fault<EndOfStreamException>(expected.Count,true,(s,_)=>s.OnRead=(stage,n)=>
+            stage==Stage.Payload && s.PayloadReads.Count==expected.Count+middle+1?n-1:n);
+        Fault<InvalidDataException>(expected.Count,true,(s,_)=>s.OnRead=(stage,n)=>
+            stage==Stage.Payload && s.PayloadReads.Count==expected.Count+middle+1?-n:n);
+        Console.WriteLine($"RUNS  {pages.Length} payload pages in {expected.Count} transfers and two read passes");
     }
 
     public static void ExistingTargetTests()
@@ -81,6 +144,7 @@ internal static partial class Suite
 
         var source=ExistingFixture(true);
         var first=new ExistingVolume(source);
+        PayloadRuns(source,first);
         var next=new Publication(new(first,20,ExistingBody(5,8193),ExistingStamp));
         var unmodified=new ExistingStore(source);
         var same=unmodified.Start(first);

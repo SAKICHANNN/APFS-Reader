@@ -11,9 +11,9 @@ internal sealed partial class ExistingVolume
             // One private, already seeded copy. A failed operation permanently
             // retires the target, even if a callback swallowed a nested failure.
             // Block zero continues to locate the ring until the final drain.
-            internal sealed class Target
+            internal sealed partial class Target
             {
-                const int Window=1<<20;
+                internal const int Window=1<<20;
                 readonly byte[] opening;
                 readonly ChunkWrite write;
                 readonly Action<PublicationStage> flush;
@@ -71,13 +71,15 @@ internal sealed partial class ExistingVolume
                 }
 
                 void Put(PublicationStage stage,int block,ReadOnlySpan<byte> previous,
-                    ReadOnlySpan<byte> bytes,byte[] scratch,CancellationToken cancel)
+                    ReadOnlySpan<byte> bytes,Span<byte> scratch,CancellationToken cancel)
                 {
                     long offset=(long)block*B;
                     Need((stage==PublicationStage.Clean)==(block==0) && block>=0 &&
-                        block<current.BlockCount && previous.Length==B && bytes.Length==B,"write bounds");
+                        bytes.Length>0 && bytes.Length%B==0 && previous.Length==bytes.Length &&
+                        block<=current.BlockCount-bytes.Length/B && (stage==PublicationStage.Payload?
+                            offset%Window+bytes.Length<=Window:bytes.Length==B),"write bounds");
                     Compare(stage,offset,previous,scratch,cancel);
-                    if(write(stage,offset,bytes)!=B)
+                    if(write(stage,offset,bytes)!=bytes.Length)
                         throw new IOException($"Short {stage} write at {offset}.");
                     Ready(cancel);
                 }
@@ -102,23 +104,26 @@ internal sealed partial class ExistingVolume
                         int index=0;
                         var scratch=new byte[B];
                         var zero=new byte[B];
-                        using var writing=new JournalWindow();
-                        using var verifying=new JournalWindow();
                         for(var stage=PublicationStage.Retired;stage<=PublicationStage.Checkpoint;stage++)
                         {
+                            if(stage==PublicationStage.Payload)
+                            {
+                                index=TransferPayload(plan,index,work);
+                                continue;
+                            }
                             int start=index;
                             while(index<plan.writes.Count && plan.writes[index].Stage==stage)
                             {
                                 var (_,at,data)=plan.writes[index++];
                                 // The same slot can first be retired, then reused.
                                 bool cleared=stage!=PublicationStage.Retired && current.retired.Contains(at);
-                                Put(stage,at,cleared?zero:current.Page(at),writing.Read(data),scratch,work);
+                                Put(stage,at,cleared?zero:current.Page(at),data.Bytes,scratch,work);
                             }
                             Sync(stage,work);
                             for(int i=start;i<index;i++)
                             {
                                 var (_,at,data)=plan.writes[i];
-                                Compare(stage,(long)at*B,verifying.Read(data),scratch,work);
+                                Compare(stage,(long)at*B,data.Bytes,scratch,work);
                             }
                         }
                         Need(index==plan.writes.Count-1 && plan.writes[index].At==0 &&

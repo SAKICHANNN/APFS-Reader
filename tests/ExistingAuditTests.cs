@@ -40,7 +40,7 @@ internal static partial class Suite
         int Write(Stage stage,long offset,ReadOnlySpan<byte> bytes)
         {
             int page=checked((int)(offset/4096));
-            Updated[page]=bytes.ToArray();
+            for(int at=0;at<bytes.Length;at+=4096)Updated[page+at/4096]=bytes.Slice(at,4096).ToArray();
             if(DamagePayload && stage==Stage.Payload)Updated[page][17]^=1;
             Written+=bytes.Length;
             return bytes.Length;

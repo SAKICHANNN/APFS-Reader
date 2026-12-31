@@ -121,12 +121,19 @@ internal sealed partial class FreshImageFile
         int Write(PublicationStage part,long at,ReadOnlySpan<byte> bytes)
         {
             Expect(part);
-            CheckRevision(bytes.Length==PageBytes && at%PageBytes==0 &&
+            const int window=Publication.Target.Window;
+            CheckRevision(at>=0 && at%PageBytes==0 && bytes.Length>0 && bytes.Length%PageBytes==0 &&
+                (part==PublicationStage.Payload?at%window+bytes.Length<=window:bytes.Length==PageBytes) &&
                 (part==PublicationStage.Clean)==(at==0) && !wrotePrimary);
-            // The target compared the previous page and will independently
-            // read back this offset after the barrier even if it stays sparse.
-            if(part!=PublicationStage.Clean && growth!=null && !growth.Accept(part,at,bytes))
-                return bytes.Length;
+            // A group fits within one allocation band. Check each planned
+            // address before issuing I/O or leaving a verified hole intact.
+            if(part!=PublicationStage.Clean && growth!=null)
+            {
+                bool store=growth.Accept(part,at,bytes[..PageBytes]);
+                for(int i=PageBytes;i<bytes.Length;i+=PageBytes)
+                    CheckRevision(growth.Accept(part,at+i,bytes.Slice(i,PageBytes))==store);
+                if(!store)return bytes.Length;
+            }
             var stream=file.guard.Stream;
             stream.Position=file.Position(at,bytes.Length);
             stream.Write(bytes);
