@@ -534,6 +534,26 @@ results and checks for distinct GPT IDs. The eight window captures stay
 with the generated files. This test needs an interactive Windows session.
 It never opens Drive Center or starts a filesystem host.
 
+### Edit a private GPT copy
+
+With the same fixtures and Python environment, allow 300 MiB of free
+space. Run the managed callbacks with no driver or drive letter changes.
+
+```powershell
+$report = & .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-disk-session
+if ($LASTEXITCODE -ne 0) { throw "Disk editing failed" }
+$report | & $python -I -B -X utf8 tools/check-existing-disk-session.py
+```
+
+The session writes through a hard link, renames a file, adds another,
+flushes and edits four bytes across a 64 KiB boundary. The independent
+reader verifies transactions 4, 5 and 6 in the saved partition, both GPT
+regions, complete file digests and the change from one transaction to the
+next. In this writer, sealing the clean primary increments the APFS object
+checksum counter once. The check requires that precise change and valid
+checksums on both headers. See [Apple File System Reference, pages 33
+and 40](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf).
+
 ### Save an existing multi-chunk image
 
 Run `existing-flat` with the Release tests for an optional stored-file

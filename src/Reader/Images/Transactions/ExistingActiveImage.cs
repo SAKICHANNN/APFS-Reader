@@ -17,7 +17,9 @@ internal sealed class ExistingActiveImage:WritableImage
     internal override Guid ContainerId {get;}
     internal override string Name {get;}
     internal override string? HistoryForPublication()=>null;
-    internal string SourceSha256=>writer.Binding.Sha256;
+    internal string SourceSha256=>writer.Binding.StoredSha256;
+    internal override NativeDiskLayout? Disk=>writer.Disk;
+    internal override string? DiskSha256=>State.WholeDigest==null?null:writer.FinalDiskDigest;
 
     static void Need(bool ok)
     {
@@ -60,7 +62,7 @@ internal sealed class ExistingActiveImage:WritableImage
                 var next=new Snapshot(checked((int)writer.Xid),writer.Generation,writer.FinalDigest);
                 Need(!failed && !closed && next.Generation==tree.Generation && next.Generation>=state.Generation &&
                     next.Xid>=state.Xid && (long)next.Xid-state.Xid<=next.Generation-state.Generation &&
-                    final==(next.WholeDigest!=null));
+                    final==(next.WholeDigest!=null) && (final && Disk!=null)==(writer.FinalDiskDigest!=null));
                 Volatile.Write(ref state,next);
             }
             catch{failed=true;throw;}
@@ -75,7 +77,8 @@ internal sealed class ExistingActiveImage:WritableImage
             try
             {
                 Need(!busy && !failed && !closed && !committed && state.WholeDigest!=null &&
-                    state.Sha256==writer.FinalDigest && state.Generation==writer.Generation &&
+                    state.Sha256==writer.FinalDigest && (Disk==null)==(DiskSha256==null) &&
+                    state.Generation==writer.Generation &&
                     (ulong)state.Xid==writer.Xid && tree.PublicationDrained(state.Generation));
                 busy=true;
                 _=writer.Commit();

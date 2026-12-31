@@ -936,6 +936,17 @@ handle add the partition start to each gap. This is specific to copying
 a verified existing image. A new blank GPT editing session still budgets
 for arbitrary future writes across the entire partition.
 
+The durable editor can also stage consecutive checkpoints in a private
+GPT copy. Its journal and dispatcher bind the original file digest and
+partition geometry. The APFS transaction sees a bounded slice starting
+at zero. The staging file checks every range before adding the partition
+offset and compares both GPT regions after each durable flush. The
+clean primary stays at the start of the partition. Drain derives separate
+partition and disk digests from the planned bytes. Release checks the
+journal, original and saved bytes and verifies both digests again before
+naming the file. [The session test](../CONTRIBUTING.md#edit-a-private-gpt-copy)
+runs these steps without a mount.
+
 The [managed edit test](../CONTRIBUTING.md#rewriting-a-large-recording)
 rewrites data across 4 GiB and 8 GiB and reads both versions back. The
 offline import, sparse history and independent reader tests exercise

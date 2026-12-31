@@ -14,14 +14,23 @@ internal sealed partial class FreshImageFile
         readonly Session? owner;
         ImageSource? held;
         internal ExistingVolume.SourceBinding Binding {get;}
-        internal long SeedBytes=>Binding.Layout?.RequiredBytes??Binding.Source.Length;
+        internal long SeedBytes=>Binding.SeedBytes;
 
         internal CopySource(string image,string destination,CancellationToken cancel=default,Session? session=null,
             NativeVolumes.PreparationMeter? meter=null)
         {
             cancel.ThrowIfCancellationRequested();
-            WorkspaceFileGuard.CheckImagePath(image);
-            WorkspaceFileGuard.CheckImagePath(destination);
+            bool disk=image.EndsWith(".img",StringComparison.OrdinalIgnoreCase);
+            if(disk)
+            {
+                WorkspaceFileGuard.CheckDiskPath(image);
+                WorkspaceFileGuard.CheckDiskPath(destination);
+            }
+            else
+            {
+                WorkspaceFileGuard.CheckImagePath(image);
+                WorkspaceFileGuard.CheckImagePath(destination);
+            }
             if(image.Equals(destination,StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Choose a new file for the edited copy.");
             input=image;
@@ -30,11 +39,15 @@ internal sealed partial class FreshImageFile
             var file=new ImageSource(image,cancel);
             try
             {
-                var source=ExistingVolume.BorrowFlat(file,cancel);
-                NativeImages.RequireLabel(source.Volume.Name);
                 var check=meter?.Track(NativePreparationStep.CheckingWorkspace);
-                Binding=session==null?new(source,cancel,check,planCopy:true):
-                    new(source,session,file.PathName,cancel,check);
+                if(disk)Binding=new(file,session,cancel,check);
+                else
+                {
+                    var source=ExistingVolume.BorrowFlat(file,cancel);
+                    Binding=session==null?new(source,cancel,check,planCopy:true):
+                        new(source,session,file.PathName,cancel,check);
+                }
+                NativeImages.RequireLabel(Binding.Source.Volume.Name);
                 Binding.Confirm();
                 cancel.ThrowIfCancellationRequested();
                 if(!file.SameFile)throw new IOException("The original image changed.");

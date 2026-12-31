@@ -13,7 +13,7 @@ internal sealed partial class FreshImageFile
         stage==Stage.Revising && inspected && hash==plan.Digest && written==plan.Length;
 
     // Only a new, exclusive staging file can receive a publication. The
-    // original flat image stays pinned read-only for the entire session.
+    // original image stays pinned read-only for the entire session.
     // Neither file nor an arbitrary writer escapes this owner.
     internal sealed class ExistingStage:IDisposable
     {
@@ -24,6 +24,7 @@ internal sealed partial class FreshImageFile
         ExistingVolume.CopyLayout.Growth? growth;
         internal long ReservedGrowth=>growth?.Reserved??0;
         internal ExistingVolume.SourceBinding Binding {get;}
+        internal NativeDiskLayout? Disk=>file.layout;
         internal string PartialPath=>file.PartialPath;
         enum Phase { Open,Transfer,Drain,Ready }
         Phase phase;
@@ -44,7 +45,12 @@ internal sealed partial class FreshImageFile
                 Binding=seed.Binding;
                 var source=Binding.Source;
                 CheckInput();
-                file=Binding.Layout is {} plan?CreateCopy(destination,plan):Create(destination,source.Length);
+                if(Binding.SourceDisk is {} originalDisk)
+                {
+                    var disk=NativeImages.NewDiskLayout(originalDisk,source);
+                    file=Binding.Layout is {} copy?CreateDiskCopy(destination,disk,copy):CreatePartition(destination,disk);
+                }
+                else file=Binding.Layout is {} plan?CreateCopy(destination,plan):Create(destination,source.Length);
                 try
                 {
                     Seed(source,cancel,meter);
@@ -100,7 +106,7 @@ internal sealed partial class FreshImageFile
         {
             file.Require(Stage.Revising);
             var stream=file.guard.Stream;
-            CheckRevision(stream.Length==file.length && bytes.Length>0);
+            CheckRevision(stream.Length==file.StoredBytes && bytes.Length>0);
             stream.Position=file.Position(at,bytes.Length);
             stream.ReadExactly(bytes);
             return bytes.Length;
@@ -109,7 +115,7 @@ internal sealed partial class FreshImageFile
         void Expect(PublicationStage part)
         {
             file.Require(Stage.Revising);
-            CheckRevision(file.guard.Stream.Length==file.length && (phase switch
+            CheckRevision(file.guard.Stream.Length==file.StoredBytes && (phase switch
             {
                 Phase.Transfer=>part is >=PublicationStage.Retired and <=PublicationStage.Checkpoint &&
                     (int)part==(int)barrier+1,
@@ -135,9 +141,10 @@ internal sealed partial class FreshImageFile
                 if(!store)return bytes.Length;
             }
             var stream=file.guard.Stream;
-            stream.Position=file.Position(at,bytes.Length);
+            long position=file.Position(at,bytes.Length);
+            stream.Position=position;
             stream.Write(bytes);
-            CheckRevision(stream.Position==at+bytes.Length && stream.Length==file.length);
+            CheckRevision(stream.Position==position+bytes.Length && stream.Length==file.StoredBytes);
             wrotePrimary=at==0;
             transferred=checked(transferred+bytes.Length);
             return bytes.Length;
@@ -197,7 +204,21 @@ internal sealed partial class FreshImageFile
                 phase=Phase.Ready;
             },cancel);
 
-        internal sealed record Journal(WorkspaceTree Tree,FileStream Stream,WorkspaceReceipt Receipt,string OutputSha256)
+        internal sealed record Digests(string Partition,string? Disk);
+
+        internal Digests Measure(ExistingVolume expected,CancellationToken cancel)
+        {
+            lock(file.gate)
+            {
+                file.Require(Stage.Revising);
+                CheckRevision(phase==Phase.Ready && expected.Length==file.length);
+                if(file.envelope==null)return new(expected.DigestWithCancellation(cancel),null);
+                var (disk,partition,_)=expected.DiskDigests(file.envelope,cancel,null);
+                return new(partition,disk);
+            }
+        }
+
+        internal sealed record Journal(WorkspaceTree Tree,FileStream Stream,WorkspaceReceipt Receipt,Digests Output)
         {
             internal void Verify(ExistingVolume.SourceBinding binding,CancellationToken cancel)
             {
@@ -226,19 +247,27 @@ internal sealed partial class FreshImageFile
                     CheckInput();
                     journal?.Verify(Binding,cancel);
                     target.VerifyFinished(expected,cancel);
-                    string digest=expected.DigestWithCancellation(cancel);
-                    CheckRevision(journal==null || journal.OutputSha256==digest);
+                    var planned=Measure(expected,cancel);
+                    CheckRevision(journal==null || journal.Output==planned);
+                    string digest=planned.Partition;
                     file.stage=Stage.Sealed;
                     file.hash=digest;
                     ImageResult result;
                     using(var saved=file.current=new Reader(file))
                     {
-                        CheckDigest(saved,digest,cancel);
+                        // FinalDiskDigest verifies both ranges together for a GPT output.
+                        if(planned.Disk==null)CheckDigest(saved,digest,cancel);
                         result=NativeImages.InspectRevision(saved,expected,destination,digest,
                             Binding.Sha256,journal?.Receipt,cancel);
                     }
+                    if(planned.Disk is {} whole)
+                    {
+                        CheckRevision(file.FinalDiskDigest(cancel)==whole);
+                        result=result with {Bytes=file.StoredBytes,Sha256=whole,SourceSha256=Binding.StoredSha256};
+                    }
                     var source=ImageVerification.Run(original,cancel,null);
-                    CheckRevision(source.StoredSha256.Equals(Binding.Sha256,StringComparison.OrdinalIgnoreCase));
+                    CheckRevision(source.StoredBytes==Binding.StoredBytes &&
+                        source.StoredSha256.Equals(Binding.StoredSha256,StringComparison.OrdinalIgnoreCase));
                     journal?.Verify(Binding,cancel);
                     file.Require(Stage.Sealed);
                     CheckInput();

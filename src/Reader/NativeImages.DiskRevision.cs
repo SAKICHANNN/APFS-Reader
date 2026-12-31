@@ -84,7 +84,7 @@ public static partial class NativeImages
         });
     }
 
-    static NativeDiskLayout NewDiskLayout(NativeDiskLayout original,ExistingVolume volume)
+    internal static NativeDiskLayout NewDiskLayout(NativeDiskLayout original,ExistingVolume volume)
     {
         var plan=NativeDiskLayout.New(original.SectorBytes,original.PartitionBytes);
         Guid[] ids=[original.DiskId,original.PartitionId,volume.ContainerId,volume.Volume.Uuid,plan.DiskId,plan.PartitionId];

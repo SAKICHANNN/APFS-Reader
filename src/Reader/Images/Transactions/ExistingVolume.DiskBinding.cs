@@ -15,8 +15,10 @@ internal sealed partial class ExistingVolume
         internal string DiskSha256 {get;}
         internal string PartitionSha256 {get;}
         internal string Identity {get;}
+        internal CopyLayout? Copy {get;}
 
-        internal DiskBinding(ImageSource input,CancellationToken cancel,Action<long,long>? progress=null)
+        internal DiskBinding(ImageSource input,CancellationToken cancel,Action<long,long>? progress=null,
+            bool planCopy=false)
         {
             cancel.ThrowIfCancellationRequested();
             WorkspaceFileGuard.CheckDiskPath(input.PathName);
@@ -35,7 +37,7 @@ internal sealed partial class ExistingVolume
 
             // Header, table and alignment bytes match the canonical layout.
             // Recheck them after hashing the entire APFS partition.
-            (DiskSha256,PartitionSha256,_)=Source.DiskDigests(envelope,cancel,progress);
+            (DiskSha256,PartitionSha256,Copy)=Source.DiskDigests(envelope,cancel,progress,planCopy);
             envelope.Verify(input);
             Identity=Session.DiskWorkspaceIdentity(layout,part,box,Source.View,DiskSha256,cancel);
             Need(input.SameFile,"disk image changed during inspection");

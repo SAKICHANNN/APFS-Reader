@@ -18,7 +18,13 @@ internal sealed partial class ExistingVolume
     internal sealed class SourceBinding
     {
         internal ExistingVolume Source {get;}
+        // Sha256, Layout and all update offsets belong to the bounded APFS
+        // partition. The session and the journal bind the entire stored file.
         internal string Sha256 {get;}
+        internal NativeDiskLayout? SourceDisk {get;}
+        internal string StoredSha256 {get;}
+        internal long StoredBytes=>SourceDisk?.DiskBytes??Source.Length;
+        internal long SeedBytes=>checked((Layout?.RequiredBytes??Source.Length)+(StoredBytes-Source.Length));
         internal string Identity {get;}
         internal CopyLayout? Layout {get;}
         internal Apfs.Core.Catalog Dispatch {get;}
@@ -36,6 +42,7 @@ internal sealed partial class ExistingVolume
                 "workspace checkpoint");
             if(planCopy && !FlatSize(source.Length))Layout=new(source,cancel,progress);
             Sha256=Layout?.Digest??source.DigestWithCancellation(cancel,progress);
+            StoredSha256=Sha256;
             Identity=Session.FlatWorkspaceIdentity(part,box,source.View,Sha256,cancel);
         }
 
@@ -46,7 +53,21 @@ internal sealed partial class ExistingVolume
             Dispatch=owner.BindExisting(path,this,cancel);
         }
 
-        internal void Confirm()=>owner?.ConfirmExisting(Dispatch,Sha256);
+        internal SourceBinding(ImageSource file,Session? session,CancellationToken cancel,
+            Action<long,long>? progress)
+        {
+            var disk=new DiskBinding(file,cancel,progress,planCopy:true);
+            Source=disk.Source;
+            SourceDisk=disk.Layout;
+            Layout=disk.Copy;
+            Identity=disk.Identity;
+            Sha256=disk.PartitionSha256;
+            StoredSha256=disk.DiskSha256;
+            owner=session;
+            Dispatch=owner?.BindExisting(file.PathName,this,cancel)??Source.View;
+        }
+
+        internal void Confirm()=>owner?.ConfirmExisting(Dispatch,StoredSha256);
     }
 
     // Keep the APFS identity independent of the workspace name key.
