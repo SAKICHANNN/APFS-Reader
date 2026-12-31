@@ -51,6 +51,12 @@ def check(exe):
             if command == "save-image" and not all(item in topic for item in (
                     "--preserve-volume --expected-workspace SHA256", "deleted files" if language == "en" else "已删除")):
                 raise RuntimeError("Missing workspace check or private-copy warning")
+            if ("--review-id" in topic) != (command == "save-image"):
+                raise RuntimeError(f"Unexpected recovery option in {command}")
+            if command == "save-image" and not all(item in topic for item in (
+                    "--preserve-volume --preview", "--preserve-volume --review-id ID",
+                    "older than your last edits" if language == "en" else "无法确认是否为最新版本")):
+                raise RuntimeError("Missing recovery confirmation or freshness warning")
             if ("--fit" in topic) != (command == "save-image"):
                 raise RuntimeError(f"Unexpected automatic image sizing in {command}")
             if ("--sparse" in topic) != (command in ("create-image", "save-image")):

@@ -168,6 +168,14 @@ across the entire session.
 Above 512 MiB, choose an uncompressed, unencrypted NTFS folder. Empty
 ranges can save space here. Copying the result elsewhere may use its full size.
 
+### Interrupted before you saved the check?
+
+Keep the original image, the `.apfswork` file and any unfinished copy.
+If you have a check from disconnect, use it. If none was saved, you can
+[preview a recovery copy](docs/Architecture.md#recovery-without-a-disconnect-check)
+without writing a file. **The edits may be out of date.** Always inspect
+the recovered copy separately before relying on it.
+
 ## What does a match prove?
 
 A matching SHA-256 shows that the bytes compared in that operation agreed. It cannot prove the source was complete before you started. Check the report for skipped paths, naming conflicts and missing streams. Compare against an independent original or a trusted digest when you have one. Keep both versions when they differ.

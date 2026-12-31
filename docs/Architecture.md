@@ -765,6 +765,28 @@ just reviewed. Keep the copy separate until you check its contents.
 When a disconnect check exists, use it with the normal save operation.
 Do not switch to recovery to ignore a mismatch.
 
+Run the preview first. It reports the journal version, file count,
+space needed on this computer and a review ID. It creates no image.
+
+```powershell
+$source = (Resolve-Path -LiteralPath .\Source.apfs).Path
+$edits = (Resolve-Path -LiteralPath .\Edits.apfswork).Path
+apfs save-image --preserve-volume --image $source --workspace $edits --preview
+```
+
+If the details look right, use the ID from that preview and a fresh name.
+
+```powershell
+$id = Read-Host "Review ID"
+apfs save-image --preserve-volume --image $source --workspace $edits `
+  --review-id $id --to (Join-Path $PWD "Review copy.apfs")
+```
+
+With `--json`, the preview returns `review.reviewId` and the planned
+digest. The second step returns `result` and `recovery: true`. Both
+responses set `freshnessUnknown` to true. A disconnect digest and a
+review ID are different inputs and cannot be combined.
+
 **Treat the result as a private disk copy.** It retains the original
 container and volume IDs, old file contents in retained checkpoints and
 bytes in free space. Keep the two images separate and do not distribute

@@ -332,14 +332,56 @@ def interrupted(reader, helpers, draft=None):
                     check(new == old, f"Unexpected change to {key}")
 
         compare(raw)
+        def command(*args, code=0, preserve=True):
+            flags = ["--preserve-volume"] if preserve else []
+            result = subprocess.run([tool, "save-image", *flags, "--image", source, "--workspace", journal,
+                                     "--json", "--quiet", *args], cwd=root, env=env, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+            check(result.returncode == code, f"Unexpected exit for {args[0]}: {result.returncode}")
+            if code:
+                check(not result.stdout and result.stderr, "A failed review must not emit a receipt")
+                return
+            return json.loads(result.stdout)
+
+        preview = command("--preview")
+        review = preview["review"]
+        check(preview["preview"] and preview["freshnessUnknown"] and review["freshnessUnknown"] and
+              preview["preserveVolume"] and preview["mayContainDeletedData"] and "result" not in preview,
+              "Preview must disclose unknown freshness and retained data")
+        check(review["originalCheckpoint"] == 4 and review["plannedCheckpoint"] == 5 and
+              review["generation"] == int(latest) and review["imageBytes"] == SIZE and
+              review["workspaceBytes"] == len(log) and review["sourceSha256"].lower() == digest and
+              review["workspaceSha256"] == log_sha, "Incorrect review inputs")
+        pin = f"APFS Reader recovery v1\n{digest.upper()}\n{log_sha}\n{review['plannedSha256']}\n"
+        review_id = hashlib.sha256(pin.encode("ascii")).hexdigest()
+        check(review["reviewId"] == review_id.upper(), "Review is not bound to all three files")
+        check(set(folder.iterdir()) == original_files, "Review must create no output")
+
+        reviewed = folder / "reviewed.apfs"
+        if not draft and profile == "sensitive":
+            to, check_log, confirm = ["--to", reviewed], ["--expected-workspace", log_sha], ["--review-id", review_id]
+            for args in (to, confirm, ["--preview", *to], ["--preview", *confirm], ["--preview", *check_log],
+                         ["--preview", "--fit"], ["--preview", "--sparse"], ["--preview", "--size-mib", "4"],
+                         [*to, *confirm, *check_log], [*to, *confirm, "--sparse"], [*to, *confirm, *confirm],
+                         [*to, "--review-id", "0" * 64], [*to, "--review-id", "x" * 64], [*to, "--review-id", "a"]):
+                command(*args, code=2)
+            command("--preview", code=2, preserve=False)
+            command(*to, *confirm, code=2, preserve=False)
+            command(*to, "--review-id", log_sha, code=1)
+            command(*to, "--expected-workspace", review_id, code=1)
+            check(set(folder.iterdir()) == original_files, "Refusals must not start a copy")
+
+        accepted = command("--review-id", review_id, "--to", reviewed)
+        check(accepted["recovery"] and accepted["freshnessUnknown"] and accepted["reviewId"] == review_id.upper() and
+              accepted["preserveVolume"] and accepted["mayContainDeletedData"] and
+              accepted["result"]["sha256"] == review["plannedSha256"], "Missing recovery disclosure")
         recovered = folder / "recovered.apfs"
-        result = subprocess.run([tool, "save-image", "--preserve-volume", "--image", source,
-                                 "--workspace", journal, "--expected-workspace", log_sha,
-                                 "--to", recovered, "--json", "--quiet"], cwd=root, env=env,
-                                check=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=180)
-        receipt = json.loads(result.stdout)["result"]
-        check(set(folder.iterdir()) == original_files | {recovered}, "Unexpected recovery file set")
+        result = command("--expected-workspace", log_sha, "--to", recovered)
+        check("recovery" not in result and "reviewId" not in result, "Checked save changed provenance")
+        receipt = result["result"]
+        check(set(folder.iterdir()) == original_files | {recovered, reviewed}, "Unexpected recovery file set")
         image = checked(recovered)
+        check(image == checked(reviewed), "Reviewed and independently checked copies differ")
         check(int.from_bytes(image[16:24], "little") == 5, "Recovery must start with the original")
         check(receipt["generation"] == int(latest) and receipt["bytes"] == len(image) == SIZE and
               receipt["sha256"].lower() == hashlib.sha256(image).hexdigest() and
@@ -351,7 +393,7 @@ def interrupted(reader, helpers, draft=None):
         check(checked(source) == before and checked(stage) == raw and checked(journal, 16 << 20) == log,
               "Recovery changed an input")
         print(f"PASS  {profile} {draft or 'linked'} process exit, checkpoint 26 with opening primary, "
-              f"journal {flushed} to {latest}, checked paths under artifacts/scratch/{name}")
+              f"journal {flushed} to {latest}, both copies checked under artifacts/scratch/{name}")
 
 
 def windows_result(reader, helpers):

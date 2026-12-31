@@ -36,7 +36,7 @@ internal sealed class Options
             "edit-drive"=>"image expected to preview drive",
             "resume-drive"=>"image expected to drive disk-image",
             "continue-drive"=>"image expected to drive history-key",
-            "save-image"=>"image workspace to size-mib expected-workspace sparse fit preserve-volume",
+            "save-image"=>"image workspace to size-mib expected-workspace sparse fit preserve-volume preview review-id",
             "space"=>"within-budget",
             "inspect"=>"snapshots",
             "image-check"=>"image demo expected logical",
@@ -348,6 +348,21 @@ internal sealed class Options
             return path;
         }
 
+        if(Command=="save-image" && (Has("preview") || Has("review-id")))
+        {
+            if(!Has("preserve-volume") || Has("expected-workspace") || Has("size-mib") || Has("fit") || Has("sparse"))
+                throw new ArgumentException("Recovery needs --preserve-volume without a saved check or sizing options.");
+            if(Has("preview"))
+            {
+                if(Has("to") || Has("review-id"))
+                    throw new ArgumentException("Leave out --to and --review-id for a read-only review.");
+                FilePath("image",".apfs");
+                FilePath("workspace",".apfswork");
+                return;
+            }
+            if(Get("review-id") is not {Length:64} id || !id.All(char.IsAsciiHexDigit) || id.All(c=>c=='0'))
+                throw new ArgumentException("Use the complete --review-id from the recovery preview.");
+        }
         string target=FilePath(Command=="detach"?"save-image":"to",Has("disk-image")?".img":".apfs");
         if(Command=="edit-drive")
         {
@@ -392,7 +407,7 @@ internal sealed class Options
         {
             if(Has("size-mib") || Has("fit") || Has("sparse"))
                 throw new ArgumentException("--preserve-volume 需要保留完整容量，不能同时调整容量或使用稀疏输出。");
-            if(Get("expected-workspace") is not {Length:64} check || check.All(c=>c=='0'))
+            if(!Has("review-id") && (Get("expected-workspace") is not {Length:64} check || check.All(c=>c=='0')))
                 throw new ArgumentException("--preserve-volume 需要用 --expected-workspace 指定上次卸载时保存的校验值。");
         }
         if(Has("fit") && Has("size-mib"))throw new ArgumentException("自动选容量 --fit 不能与指定容量 --size-mib 同用。");

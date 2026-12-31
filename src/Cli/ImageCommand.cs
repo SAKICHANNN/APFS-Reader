@@ -33,6 +33,7 @@ internal static partial class Program
 
     static int ImageCommand()
     {
+        if(opt.Has("preview") || opt.Has("review-id"))return RecoveryCommand();
         string destination=opt.Get("to")!;
         int? size=(int?)opt.Number("size-mib");
         var progress=ImageProgress();
@@ -61,6 +62,47 @@ internal static partial class Program
         ImageSummary(result,preserve);
         if(sparse && !opt.Json)
             Console.WriteLine("已采用 NTFS 稀疏存储。复制到其他位置时可能需要整个镜像的容量。");
+        return 0;
+    }
+
+    static int RecoveryCommand()
+    {
+        bool en=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName!="zh";
+        string image=opt.Get("image")!,workspace=opt.Get("workspace")!;
+        string caution=en?
+            "The journal may be older than your last edits. Keep both originals. The copy can contain deleted files.":
+            "无法确认工作区是否包含最后一次编辑。请保留两份原件，副本可能包含已删除的文件。";
+        if(opt.Has("preview"))
+        {
+            var review=NativeImages.ReviewRevision(image,workspace,Token,ImageProgress());
+            Emit(new {type=opt.Command,preview=true,preserveVolume=true,freshnessUnknown=true,
+                    mayContainDeletedData=true,review},
+                en?$"Recovery preview of {review.Label}. No file was created.":
+                    $"恢复预览  {review.Label}。没有创建文件。");
+            if(!opt.Json)
+            {
+                Console.WriteLine(en?
+                    $"Journal version {review.Generation}, {review.Files:N0} files, {review.Folders:N0} folders.":
+                    $"工作区版本 {review.Generation}，{review.Files:N0} 个文件，{review.Folders:N0} 个文件夹。");
+                Console.WriteLine(en?$"Allow {review.MinimumFreeBytes:N0} bytes of free space.":
+                    $"本机需要预留 {review.MinimumFreeBytes:N0} 字节可用空间。");
+                Console.WriteLine(caution);
+                Console.WriteLine(en?"After review, replace --preview with --to, a new absolute .apfs path and this option.":
+                    "核对后去掉 --preview，用 --to 指定新 .apfs 文件的绝对路径，并加上下面的选项。");
+                Console.WriteLine("--review-id "+review.ReviewId);
+            }
+            return 0;
+        }
+        string reviewId=opt.Get("review-id")!.ToUpperInvariant();
+        var result=NativeImages.RecoverRevision(image,workspace,opt.Get("to")!,reviewId,Token,ImageProgress());
+        Emit(new {type=opt.Command,recovery=true,reviewId,preserveVolume=true,freshnessUnknown=true,
+                mayContainDeletedData=true,result},
+            en?$"Saved a recovery copy at {result.Path}.":$"恢复副本已保存到 {result.Path}。");
+        if(!opt.Json)
+        {
+            Console.WriteLine(caution);
+            Console.WriteLine("SHA-256  "+result.Sha256);
+        }
         return 0;
     }
 

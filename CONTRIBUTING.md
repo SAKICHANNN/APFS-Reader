@@ -405,9 +405,12 @@ Each child flushes through transaction 26, commits one further journal
 edit and exits with code 73 without a drain or release. The test reads
 the abandoned file with the independent parser. It then asks the CLI to
 replay the journal onto another copy of the original and checks the last
-edit there. It leaves both attempts in the checkout and verifies that
-neither recovery changed any input. This tests process teardown. It
-cannot establish power-loss durability.
+edit there. It compares a checked export with an interrupted-session
+review and recovery. It verifies the review ID independently, checks
+that the CLI discloses unknown freshness and rejects ambiguous or stale
+confirmations without staging a file. The original image, journal,
+unfinished output and both copies remain in the checkout. This tests
+process teardown. It cannot establish power-loss durability.
 
 With the same prerequisites, run
 `& $python -I -B -X utf8 tools/check-existing-interop.py --draft-exit`
@@ -418,7 +421,7 @@ replaces an existing file and protects the result before the next native
 flush. Both tests check the last committed cross-page write and all
 unrelated paths in the recovered copy. A separate walk of both object
 maps checks visibility, file modes and removal of the correct inode.
-The four children need about 64 MiB of scratch space. They use managed
+Allow 96 MiB of scratch space for all four children. They use managed
 callbacks without attaching a drive.
 
 ### Check Finder tags on an edited file
