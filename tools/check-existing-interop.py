@@ -15,7 +15,9 @@ CASES = {
 }
 # (block-zero XID, visible XID). The ring advances before the clean primary.
 VIEWS = ((4, 4), (4, 4), (4, 5), (5, 5), (7, 7), (8, 8), (15, 15),
-         (20, 20), (20, 21), (21, 21), (26, 26), (27, 27))
+         (20, 20), (20, 21), (21, 21), (26, 26), (27, 27),
+         (28, 28), (29, 29), (29, 29), (29, 30), (30, 30), (31, 31), (32, 32),
+         (33, 33), (34, 34), (35, 35))
 LINKS = {"hardlink", "dir/file"}
 LZFSE = "dir/compressed-lzfse-fork"
 STAMP = 1_900_000_000_000_000_000
@@ -49,7 +51,39 @@ def content(entry, path):
     return value
 
 
-def inventory(reader, data, label):
+def namespace(version):
+    """Expected new records, independent of the writer's tree and space plans."""
+    extra = {}
+
+    def stamp(xid):
+        return STAMP + 100_000 + xid * 1000
+
+    def add(path, number, parent, data=None, created=28, modified=None, changed=None):
+        mode = 0o40755 if data is None else 0o100644
+        contents = data or b""
+        extra[path] = (number, parent, mode, {}, stamp(created), stamp(created),
+                       stamp(modified or created), stamp(changed or modified or created),
+                       len(contents), contents)
+
+    if 28 <= version <= 34:
+        add("相册", 66, 2, modified=min(30, version))
+    if 28 <= version <= 33:
+        folder = "相册/Re\u0301sume\u0301" if version == 28 else "Final"
+        add(folder, 67, 66 if version == 28 else 2, modified=28 if version == 29 else version,
+            changed=version)
+        report = folder + "/result.raw"
+        saved = bytes((73 * i + 41 * 29) & 255 for i in range(9017))
+        if version < 30:
+            add(report, 68, 67, bytes((73 * i + 41 * 28) & 255 for i in range(513)))
+            add("相册/temp", 69, 66, saved)
+        elif version == 30:
+            add(report, 69, 67, saved, changed=30)
+        elif version == 32:
+            add(report, 70, 67, b"*", created=32)
+    return extra
+
+
+def inventory(reader, data, label, count):
     image = reader.container()
     records = {}
     with io.BytesIO(data) as stream:
@@ -63,7 +97,7 @@ def inventory(reader, data, label):
                 prefix, parent = pending.pop()
                 for entry in parent.sub_file_entries:
                     path = prefix + entry.name
-                    check(path not in records and len(records) < 44 and entry.size < SIZE, "Unexpected entry")
+                    check(path not in records and len(records) < count and entry.size < SIZE, "Unexpected entry")
                     attrs = {}
                     for attr in entry.extended_attributes:
                         check(attr.name not in attrs and attr.size < SIZE, "Unexpected attribute")
@@ -77,13 +111,13 @@ def inventory(reader, data, label):
                         entry.size, content(entry, path))
                     if stat.S_ISDIR(entry.file_mode):
                         pending.append((path + "/", entry))
-                    if path in LINKS or path == "empty":
+                    if path in LINKS or path == "empty" or entry.identifier >= 66:
                         found = parent.get_sub_file_entry_by_name(entry.name)
                         check(found is not None and found.identifier == entry.identifier and
                               content(found, path) == records[path][-1], f"Lookup failed for {path}")
         finally:
             image.close()
-    check(len(records) == 44, "Missing paths")
+    check(len(records) == count, "Missing paths")
     return records
 
 
@@ -94,7 +128,8 @@ def verify(reader, profile, frames):
     for i, (primary, visible) in enumerate(VIEWS):
         data = frames[i * SIZE:(i + 1) * SIZE]
         check(int.from_bytes(data[16:24], "little") == primary, "Unexpected primary version")
-        observed = inventory(reader, data, label)
+        extra = namespace(visible)
+        observed = inventory(reader, data, label, 44 + len(extra))
         if not i:
             baseline = observed
             check(all(baseline[path][0] == 20 and baseline[path][-1] == body(4) for path in LINKS)
@@ -109,15 +144,16 @@ def verify(reader, profile, frames):
             value = body(visible)
             for path in LINKS:
                 expected[path] = baseline[path][:6] + (stamp, stamp, len(value), value)
-        if visible == 27:
+        if visible >= 27:
             stamp = STAMP + 50_000
             expected["empty"] = baseline["empty"][:6] + (stamp, stamp, 3, bytes((2, 4, 6)))
-        check(expected.keys() == observed.keys(), "Paths changed")
+        expected.update(extra)
+        check(expected.keys() == observed.keys(), f"Paths changed in frame {i} at XID {visible}")
         for path, want in expected.items():
             check(observed[path] == want, f"Frame {i} at XID {visible} differs for {path}")
     if baseline[LZFSE][-1] is None:
         print("LIMIT  libfmos cannot decode the original LZFSE fork. Stored bytes and project decode checked.")
-    print(f"PASS  {label}, {len(VIEWS)} views, {len(baseline)} paths, both aliases, all stored attributes")
+    print(f"PASS  {label}, {len(VIEWS)} views, {len(baseline)} base paths, namespace edits and all attributes")
 
 
 def main():

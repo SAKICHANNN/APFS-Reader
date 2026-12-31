@@ -380,6 +380,31 @@ one owned stream. The inventory alone grants no write access and contains
 no disk handle. The `existing-volume` fixture check includes both public
 catalogs and a generated multi-page extent tree.
 
+### Editing a detached existing volume
+
+The internal writer handles a single allocation chunk. All pages come
+from a private byte copy. It opens the current and prior checkpoints
+separately, checks both free queues and accounts for every allocation
+bit. Newly allocated file and tree pages must be free in both views.
+The retired data and metadata remain available to the retained history.
+The writer rotates the pool bitmap and checkpoint map before publishing
+the new superblock. A clean copy of block zero comes last.
+
+An edit can create files and directories, replace file contents, move
+a directory, rename or delete an ordinary file, and remove an empty
+directory. A replacement save identifies both the temporary file and
+its destination by number, parent and original name. No overwritten
+destination is released unless the replacement checkpoint can be built.
+The stream writer can update both names of a supported hard link.
+Namespace operations reject linked files and special metadata. File
+numbers keep increasing across removals and identical-name recreations.
+
+These operations have no physical output path. The [independent reader
+test](../CONTRIBUTING.md#rewriting-files-on-existing-apfs-samples) checks
+both directory rules before and after the checkpoint becomes visible.
+The [cut tests](../CONTRIBUTING.md#power-cuts-during-native-checkpoint-writes)
+require the identical input and transaction to reconstruct a result.
+
 ### Filename rules for existing catalogs
 
 The existing-catalog experiments use the [Unicode 9.0 repertoire described

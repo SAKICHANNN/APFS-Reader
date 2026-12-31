@@ -329,11 +329,14 @@ and independent Python reader against detached copies.
 & $python -I -B -X utf8 tools/check-existing-interop.py
 ```
 
-The writer advances each 4 MiB sample from transaction 4 through 27.
+The writer advances each 4 MiB sample from transaction 4 through 35.
 It updates a hard-linked file, truncates and regrows its data, then fills
-an empty file. No path parameter, device handle or mounted volume is
-involved. The Python test reads 12 views per sample from a binary pipe.
-It checks all 44 paths, stored attributes and both names for the changed
+an empty file. Further revisions create a directory tree, move it, save
+through a temporary file, delete and recreate the destination, and remove
+the test tree. No path parameter, device handle or mounted volume is
+involved. The Python test reads 22 views per sample from a binary pipe.
+It checks all 44 original paths, every added path and its parent, stored
+attributes and both names for the changed
 inode, including checkpoints published before block zero changes.
 
 The pinned libfmos decoder cannot expand one LZFSE resource fork even in
