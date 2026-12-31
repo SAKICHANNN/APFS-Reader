@@ -15,13 +15,17 @@ NAME = "holes.bin"
 
 
 def transcript():
-    check(sys.argv[1:] == [] and sys.flags.isolated and not sys.stdin.isatty(),
-          "Pipe an existing-holes result to python -I -B -X utf8 tools/check-existing-holes.py")
+    check(sys.argv[1:] in ([], ["--session"]) and sys.flags.isolated and not sys.stdin.isatty(),
+          "Pipe a hole test result to python -I -B -X utf8 tools/check-existing-holes.py [--session]")
+    active = bool(sys.argv[1:])
     data = sys.stdin.buffer.read(1025)
     lines = data.removeprefix(b"\xef\xbb\xbf").splitlines()
+    ending = b"sparse callback checks" if active else b"native hole checks"
     check(len(data) <= 1024 and len(lines) == 2 and
-          re.fullmatch(rb"PASS  [1-9][0-9]* native hole checks", lines[1]), "Incomplete test")
-    match = re.fullmatch(rb"HOLES  (holes-[0-9a-f]{32})((?: [0-9A-F]{64}){9})", lines[0])
+          re.fullmatch(rb"PASS  [1-9][0-9]* " + ending, lines[1]), "Incomplete test")
+    pattern = (rb"HOLESESSION  (hole-session-[0-9a-f]{32})((?: [0-9A-F]{64}){7})" if active else
+               rb"HOLES  (holes-[0-9a-f]{32})((?: [0-9A-F]{64}){9})")
+    match = re.fullmatch(pattern, lines[0])
     check(match, "Unexpected sparse file report")
     return base["SCRATCH"] / match[1].decode("ascii"), match[2].split()
 
@@ -40,7 +44,16 @@ def expected(tag):
         backed.update((16, 18))
     elif tag == "dense":
         return pattern(51, len(body)), set(range(37))
-    elif tag == "trim":
+    elif tag in ("crossed", "grown"):
+        body[65535:65538] = b"GHI"
+        backed.update((15, 16))
+        if tag == "grown":
+            cut = 17 * PAGE + 5
+            body[cut:] = bytes(len(body) - cut)
+            body[131071:131073] = b"QR"
+            body[-1] = 68
+            backed.update((31, 32, 36))
+    elif tag in ("trim", "all-hole"):
         return bytes(2 * PAGE + 31), set()
     elif tag == "empty":
         return b"", set()
@@ -50,8 +63,8 @@ def expected(tag):
 def inspect(reader, data, tag, xid, prior):
     check(len(data) == SIZE and data[32:36] == b"NXSB" and struct.unpack_from("<Q", data, 16)[0] == xid,
           "Unexpected sparse image header")
-    name = "a.bin" if tag == "moved" else NAME
-    missing = tag == "deleted"
+    name = "a.bin" if tag in ("moved", "grown", "all-hole") else NAME
+    missing = tag in ("deleted", "blank")
     entries = helpers["inventory"](reader, data, "Windows 交换卷", int(not missing))
     if missing:
         return {}
@@ -80,11 +93,44 @@ def inspect(reader, data, tag, xid, prior):
           len(set(physical.values())) == len(physical), "Unexpected data or hole allocation")
     if prior:
         for page, offset in physical.items():
-            if page == 17 and tag not in ("dense", "span"):
+            if page == 17 and tag not in ("dense", "span", "grown"):
                 check(offset == prior[17], "Unchanged page moved")
             else:
                 check(offset != prior[17], "Original page reused too early")
     return physical
+
+
+def session(reader, folder, digests):
+    names = ("source.apfs", "first.apfswork", "saved.apfs", "replay.apfs",
+             "second.apfswork", "removed.apfs", "dropped.apfs")
+    source, _, saved, replay, _, removed, dropped = (
+        load(folder, name, digest) for name, digest in zip(names, digests, strict=True))
+    original = inspect(reader, source, "source", 2, {})
+    stored = {}
+    for data, last, tags in (
+        (saved, 4, ("source", "crossed", "grown")),
+        (replay, 3, ("blank", "source", "grown")),
+        (removed, 6, ("grown", "all-hole", "deleted")),
+        (dropped, 5, ("crossed", "grown", "deleted")),
+    ):
+        with io.BytesIO(data) as stream:
+            pairs = history["descriptor_pairs"](stream, SIZE, last)
+            for xid, tag in zip(range(last - 2, last + 1), tags, strict=True):
+                if xid == last:
+                    mapping = inspect(reader, data, tag, xid, original)
+                else:
+                    hide = [n for t, (slot, _) in pairs.items() if t > xid for n in (slot - 1, slot)]
+                    with history["Earlier"](stream, pairs[xid][1], hide) as view:
+                        mapping = inspect(reader, view.read(SIZE), tag, xid, original)
+                if tag == "source":
+                    check(mapping == original, "Retained original mapping changed")
+                if data is saved:
+                    stored[tag] = mapping
+                if data is removed or data is dropped:
+                    check(tag not in stored or mapping == stored[tag], "Changed retained session pages")
+    check(all(stored["grown"][n] == stored["crossed"][n] for n in (15, 16)),
+          "Second flush moved unchanged pages")
+    print("PASS  7 session hashes, 13 sparse file views, extent maps and contents")
 
 
 def main():
@@ -92,6 +138,8 @@ def main():
     base["ordinary"](folder)
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
+    if sys.argv[1:]:
+        return session(pyfsapfs, folder, digests)
     original = {}
     for tag, digest in zip(TAGS, digests, strict=True):
         data = load(folder, tag + ".apfs", digest)

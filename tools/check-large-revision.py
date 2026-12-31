@@ -106,7 +106,9 @@ def descriptor_pairs(stream, size, last):
     # here implements a general APFS recovery or checkpoint selection policy.
     stream.seek(0)
     primary = stream.read(4096)
-    limit = LIMITS[size >> 20]
+    # The small sparse-file lab reuses this descriptor layout. Keep
+    # the large disk command's allowed report sizes unchanged.
+    limit = 8 if size == 4 << 20 else LIMITS[size >> 20]
     check(len(primary) == 4096 and checksum(primary) == int.from_bytes(primary[:8], "little") and
           primary[32:36] == b"NXSB" and int.from_bytes(primary[16:24], "little") == last and
           struct.unpack_from("<I4xQ", primary, 104) == (limit, 1), "Unexpected primary or descriptor area")

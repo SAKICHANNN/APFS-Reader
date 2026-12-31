@@ -492,6 +492,13 @@ page maps across edits, truncation, rename and removal. It also checks
 each retained input view. The native test reopens a snapshot of each
 publication phase and rejects inconsistent sparse metadata.
 
+For a full save and reopen, run `existing-hole-session --synthetic-only`
+and add `--session` to the Python command. This uses Windows callbacks
+in process, with no mount. It writes across two 64 KiB boundaries, cuts
+a data page down to five bytes and grows the file again. The reader
+checks the zeros after the cut, the renamed file, both journal replays
+and the retained versions after the last real page is removed.
+
 ### Independent readback after an interrupted session
 
 Use the same optional Python environment on a checkout with at least
