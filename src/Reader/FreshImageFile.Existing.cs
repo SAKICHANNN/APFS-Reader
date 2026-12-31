@@ -1,0 +1,236 @@
+using System.Security.Cryptography;
+using Apfs.Core;
+using Apfs.Reader.Transactions;
+using Publication=Apfs.Reader.Transactions.ExistingVolume.Revision.Publication;
+
+namespace Apfs.Reader;
+
+internal sealed partial class FreshImageFile
+{
+    // Only a new, exclusive staging file can receive a publication. The
+    // original flat image stays pinned read-only for the entire session.
+    // Neither file nor an arbitrary writer escapes this owner.
+    internal sealed class ExistingStage:IDisposable
+    {
+        readonly ImageSource original;
+        readonly FreshImageFile file;
+        readonly Publication.Target target;
+        readonly string destination;
+        internal ExistingVolume.SourceBinding Binding {get;}
+        internal string PartialPath=>file.PartialPath;
+        enum Phase { Open,Transfer,Drain,Ready }
+        Phase phase;
+        PublicationStage barrier;
+        bool wrotePrimary;
+        long transferred;
+        internal long Transferred{get{lock(file.gate)return transferred;}}
+
+        internal ExistingStage(string image,string destination,CancellationToken cancel=default)
+        {
+            cancel.ThrowIfCancellationRequested();
+            WorkspaceFileGuard.CheckImagePath(image);
+            WorkspaceFileGuard.CheckImagePath(destination);
+            if(image.Equals(destination,StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a new file for the edited copy.");
+            this.destination=destination;
+            original=new ImageSource(image,cancel);
+            try
+            {
+                var source=ExistingVolume.BorrowFlat(original,cancel);
+                NativeImages.RequireLabel(source.Volume.Name);
+                Binding=new(source,cancel);
+                CheckInput();
+                file=Create(destination,source.Length);
+                try
+                {
+                    Seed(source,cancel);
+                    target=new(source,file.length,Write,Flush,Read,cancel);
+                    CheckInput();
+                }
+                catch{file.Dispose();throw;}
+            }
+            catch{original.Dispose();throw;}
+        }
+
+        void CheckInput()
+        {
+            if(!original.SameFile)throw new IOException("The original image changed.");
+        }
+
+        void Seed(ExistingVolume source,CancellationToken cancel)
+        {
+            var buffer=new byte[MiB];
+            try
+            {
+                for(long at=0;at<source.Length;at+=MiB)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var data=buffer.AsSpan(0,(int)Math.Min(MiB,source.Length-at));
+                    source.CopyTo(at,data);
+                    file.Append(data);
+                }
+            }
+            finally{Array.Clear(buffer);}
+            using(var view=file.Seal(cancel))
+            {
+                CheckRevision(file.Sha256==Binding.Sha256);
+                _=NativeImages.InspectRevision(view,source,destination,file.Sha256,Binding.Sha256,null,cancel);
+            }
+            file.Require(Stage.Sealed);
+            CheckRevision(file.inspected);
+            file.stage=Stage.Revising;
+            file.inspected=false;
+            file.hash=null;
+            file.current=null;
+        }
+
+        int Read(PublicationStage part,long at,Span<byte> bytes)
+        {
+            file.Require(Stage.Revising);
+            var stream=file.guard.Stream;
+            CheckRevision(stream.Length==file.length && bytes.Length>0);
+            stream.Position=file.Position(at,bytes.Length);
+            stream.ReadExactly(bytes);
+            return bytes.Length;
+        }
+
+        void Expect(PublicationStage part)
+        {
+            file.Require(Stage.Revising);
+            CheckRevision(file.guard.Stream.Length==file.length && (phase switch
+            {
+                Phase.Transfer=>part is >=PublicationStage.Retired and <=PublicationStage.Checkpoint &&
+                    (int)part==(int)barrier+1,
+                Phase.Drain=>part==PublicationStage.Clean && barrier==PublicationStage.Checkpoint,
+                _=>false
+            }));
+        }
+
+        int Write(PublicationStage part,long at,ReadOnlySpan<byte> bytes)
+        {
+            Expect(part);
+            CheckRevision(bytes.Length==PageBytes && at%PageBytes==0 &&
+                (part==PublicationStage.Clean)==(at==0) && !wrotePrimary);
+            var stream=file.guard.Stream;
+            stream.Position=file.Position(at,bytes.Length);
+            stream.Write(bytes);
+            CheckRevision(stream.Position==at+bytes.Length && stream.Length==file.length);
+            wrotePrimary=at==0;
+            transferred=checked(transferred+bytes.Length);
+            return bytes.Length;
+        }
+
+        void Flush(PublicationStage part)
+        {
+            Expect(part);
+            CheckRevision(part!=PublicationStage.Clean || wrotePrimary);
+            file.guard.Stream.Flush(true);
+            file.CheckStage();
+            CheckInput();
+            barrier=part;
+        }
+
+        void Run(Action work,CancellationToken cancel)
+        {
+            lock(file.gate)
+            {
+                try
+                {
+                    file.Require(Stage.Revising);
+                    cancel.ThrowIfCancellationRequested();
+                    CheckRevision(phase==Phase.Open);
+                    CheckInput();
+                    file.CheckStage();
+                    work();
+                    CheckInput();
+                    file.CheckStage();
+                    cancel.ThrowIfCancellationRequested();
+                }
+                catch{file.Fail();throw;}
+            }
+        }
+
+        internal void Advance(Publication change,CancellationToken cancel=default)
+            =>Run(()=>
+            {
+                phase=Phase.Transfer;
+                barrier=PublicationStage.Blank;
+                target.Advance(change,cancel);
+                CheckRevision(barrier==PublicationStage.Checkpoint);
+                phase=Phase.Open;
+            },cancel);
+
+        internal void Inspect(ExistingVolume expected,CancellationToken cancel=default)
+            =>Run(()=>target.Inspect(expected,cancel),cancel);
+
+        internal void Finish(ExistingVolume expected,CancellationToken cancel=default)
+            =>Run(()=>
+            {
+                phase=Phase.Drain;
+                target.Finish(expected,cancel);
+                CheckRevision(transferred==0 || wrotePrimary && barrier==PublicationStage.Clean);
+                phase=Phase.Ready;
+            },cancel);
+
+        // Drain and release are separate. A later workspace or dispatcher
+        // failure may still discard this attempt without assigning a name.
+        internal ImageResult Commit(ExistingVolume expected,CancellationToken cancel=default)
+        {
+            lock(file.gate)
+            {
+                try
+                {
+                    file.Require(Stage.Revising);
+                    cancel.ThrowIfCancellationRequested();
+                    CheckRevision(phase==Phase.Ready);
+                    file.CheckStage();
+                    CheckInput();
+                    target.VerifyFinished(expected,cancel);
+                    string digest=expected.DigestWithCancellation(cancel);
+                    file.stage=Stage.Sealed;
+                    file.hash=digest;
+                    ImageResult result;
+                    using(var saved=file.current=new Reader(file))
+                    {
+                        CheckDigest(saved,digest,cancel);
+                        result=NativeImages.InspectRevision(saved,expected,destination,digest,
+                            Binding.Sha256,null,cancel);
+                    }
+                    var source=ImageVerification.Run(original,cancel,null);
+                    CheckRevision(source.StoredSha256.Equals(Binding.Sha256,StringComparison.OrdinalIgnoreCase));
+                    CheckInput();
+                    file.Commit(cancel);
+                    return result;
+                }
+                catch{file.Fail();throw;}
+            }
+        }
+
+        static void CheckDigest(ISource saved,string digest,CancellationToken cancel)
+        {
+            using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer=new byte[MiB];
+            try
+            {
+                for(long at=0;at<saved.Length;at+=MiB)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var bytes=buffer.AsSpan(0,(int)Math.Min(MiB,saved.Length-at));
+                    saved.Read(at,bytes);
+                    hash.AppendData(bytes);
+                }
+                CheckRevision(Matches(digest,hash.GetHashAndReset()));
+            }
+            finally{Array.Clear(buffer);}
+        }
+
+        public void Dispose()
+        {
+            lock(file.gate)
+            {
+                try{file.Dispose();}
+                finally{original.Dispose();}
+            }
+        }
+    }
+}

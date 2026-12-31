@@ -86,8 +86,8 @@ public static partial class NativeImages
         finally{Array.Clear(buffer);}
     }
 
-    static ImageResult InspectRevision(ISource file,ExistingVolume next,string path,string hash,string sourceHash,
-        WorkspaceReceipt receipt,CancellationToken cancel)
+    internal static ImageResult InspectRevision(ISource file,ExistingVolume next,string path,string hash,string sourceHash,
+        WorkspaceReceipt? receipt,CancellationToken cancel)
     {
         var box=new Container(file,cancel);
         var view=box.OpenBest(cancel);
@@ -110,6 +110,6 @@ public static partial class NativeImages
         }
         catalog.Verify(true,cancel);
         return new(path,catalog.Volume.Name,file.Length,hash,box.Uuid,catalog.Volume.Uuid,files,folders,bytes,
-            review.ReportedFreeBytes,sourceHash,receipt.Sha256,receipt.Generation);
+            review.ReportedFreeBytes,sourceHash,receipt?.Sha256,receipt?.Generation);
     }
 }

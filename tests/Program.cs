@@ -153,6 +153,7 @@ if(args is ["existing-cuts"]){Suite.ExistingCutTests();return 0;}
 if(args is ["existing-publish"]){Suite.ExistingPublishTests();return 0;}
 if(args is ["existing-stream"]){Suite.ExistingStreamTests();return 0;}
 if(args is ["existing-space"]){Suite.ExistingSpaceTests();return 0;}
+if(args is ["existing-stage"]){Suite.ExistingStageTests();return 0;}
 if(args is ["existing-target"]){Suite.ExistingTargetTests();return 0;}
 if(args is ["existing-chunks"]){Suite.ExistingChunkTests();return 0;}
 if(args is ["existing-queue"]){Suite.ExistingQueueTests();return 0;}

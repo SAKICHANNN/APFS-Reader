@@ -3,6 +3,7 @@ import hashlib
 import io
 import os
 from pathlib import Path
+import re
 import runpy
 import stat
 import subprocess
@@ -132,11 +133,11 @@ def inventory(reader, data, label, count):
     return records
 
 
-def verify(reader, profile, frames):
+def verify(reader, profile, frames, views=VIEWS):
     label, digest = CASES[profile]
-    check(len(frames) == len(VIEWS) * SIZE, "Unexpected binary output size")
+    check(len(frames) == len(views) * SIZE, "Unexpected binary output size")
     check(hashlib.sha256(frames[:SIZE]).hexdigest() == digest, "Unexpected baseline")
-    for i, (primary, visible) in enumerate(VIEWS):
+    for i, (primary, visible) in enumerate(views):
         data = frames[i * SIZE:(i + 1) * SIZE]
         check(int.from_bytes(data[16:24], "little") == primary, "Unexpected primary version")
         extra = namespace(visible)
@@ -164,18 +165,55 @@ def verify(reader, profile, frames):
             check(observed[path] == want, f"Frame {i} at XID {visible} differs for {path}")
     if baseline[LZFSE][-1] is None:
         print("LIMIT  libfmos cannot decode the original LZFSE fork. Stored bytes and project decode checked.")
-    print(f"PASS  {label}, {len(VIEWS)} views, {len(baseline)} base paths, namespace edits and all attributes")
+    print(f"PASS  {label}, {len(views)} views, {len(baseline)} base paths, checked contents and attributes")
+
+
+def stored(reader, helpers):
+    ordinary, scratch = helpers["ordinary"], helpers["SCRATCH"]
+    ordinary(scratch)
+    run = subprocess.run([helpers["TESTS"], "existing-stage"], cwd=helpers["ROOT"], check=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=180)
+    seen, folder = set(), None
+    for row in run.stdout.splitlines():
+        if not row.startswith(b"STAGE"):
+            continue
+        match = re.fullmatch(rb"STAGE  (stage-[0-9a-f]{32}) (sensitive|folded) "
+                             rb"(\.apfs-[0-9a-f]{32}\.partial) ([0-9A-F]{64}) ([0-9A-F]{64})", row)
+        check(match is not None, "Invalid staging report")
+        name, profile, partial, before, after = (v.decode("ascii") for v in match.groups())
+        check(profile not in seen and folder in (None, name), "Mixed or repeated staging results")
+        seen.add(profile)
+        folder = name
+
+        def load(leaf, digest):
+            path = scratch / name / leaf
+            ordinary(path)
+            info = path.stat()
+            check(info.st_nlink == 1 and info.st_size == SIZE and path.is_file(), "Invalid sample")
+            with path.open("rb") as stream:
+                data = stream.read(SIZE + 1)
+            check(len(data) == SIZE and hashlib.sha256(data).hexdigest() == digest.lower(),
+                  "Stored sample changed")
+            return data
+
+        data = (load(profile + "-input.apfs", CASES[profile][1]) + load(partial, before) +
+                load(profile + "-saved.apfs", after))
+        verify(reader, profile, data, ((4, 4), (4, 9), (15, 15)))
+    check(seen == CASES.keys(), "Missing stored results")
+    print(f"PASS  stored sample copies under artifacts/scratch/{folder}")
 
 
 def main():
-    if os.name != "nt" or not sys.flags.isolated or len(sys.argv) != 1:
-        raise SystemExit("Run python -I -B -X utf8 tools/check-existing-interop.py")
+    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--stored"]):
+        raise SystemExit("Run python -I -B -X utf8 tools/check-existing-interop.py [--stored]")
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
     helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
     root, tests = helpers["ROOT"], helpers["TESTS"]
     for path in (tests, tests.with_suffix(".dll"), root / "artifacts/fixtures"):
         helpers["ordinary"](path)
+    if sys.argv[1:]:
+        return stored(pyfsapfs, helpers)
     for profile in CASES:
         run = subprocess.run([tests, "existing-interop", profile], cwd=root, check=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=180)

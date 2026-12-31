@@ -28,7 +28,7 @@ public static partial class NativeImages
             throw new ArgumentOutOfRangeException(nameof(value),"请选择支持的 APFS 镜像容量，单位为 MiB。");
     }
 
-    static void RequireLabel(string value)
+    internal static void RequireLabel(string value)
     {
         if(string.IsNullOrWhiteSpace(value) || char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]) ||
             WindowsNames.HasDisplayControl(value) || value.AsSpan().ContainsAny('/','\\',':') ||

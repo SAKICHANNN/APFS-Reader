@@ -421,6 +421,15 @@ and check the allocation totals. Only the final drain replaces block
 zero. A failed barrier, partial transfer, cancellation or reentrant call
 retires that target. Run `existing-target` for the in-memory fault tests.
 
+The `existing-stage` test uses private regular files. The staging owner
+pins the input for reading, seals a byte-for-byte copy and gives the
+target access only to that new file. It flushes the handle to storage
+after each group. The final name is a separate step after drain, another
+full byte comparison, SHA-256 readback and APFS inspection. The owner
+also rechecks the original digest and refuses to replace an existing
+name. Leaving the session without publishing keeps the partial file
+private. These tests do not emulate loss of power to a drive cache.
+
 ### Saving a private revision of a flat image
 
 `NativeImages.SaveRevision` writes a new, full-size file. It requires an

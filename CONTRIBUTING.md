@@ -350,6 +350,15 @@ compressed bytes and metadata with libfsapfs, and checks the decoded
 SHA-256 separately with the project reader. This exercises a bounded
 single-chunk layout. Physical write-back remains disabled.
 
+To check actual files from the existing-volume staging path, run
+`& $python -I -B -X utf8 tools/check-existing-interop.py --stored`.
+It creates about 40 MiB under `artifacts/scratch`. For each case the
+reader checks the original, a copy closed after the ninth checkpoint
+with the original primary, and a separate copy drained and published
+at transaction 15. The suite also checks cancellations, competing
+names, exclusive access and an unchanged copy. Keep the failed and
+unpublished test attempts separate from finished images.
+
 ### Independent readback after an interrupted session
 
 Use the same optional Python environment on a checkout with at least
