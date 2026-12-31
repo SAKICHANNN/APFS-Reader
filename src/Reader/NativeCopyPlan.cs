@@ -3,7 +3,7 @@ using Apfs.Reader.Transactions;
 namespace Apfs.Reader;
 
 /// <summary>
-/// One inspected flat image and its proposed destination. The worker
+/// One inspected image and its proposed destination. The worker
 /// rechecks the source and destination before accepting any edits.
 /// </summary>
 public sealed class NativeCopyPlan
@@ -11,8 +11,13 @@ public sealed class NativeCopyPlan
     public string Image {get;}
     public string Destination {get;}
     public string Workspace=>NativeVolumes.WorkspacePath(Destination);
+    /// <summary>All original bytes, including the partition table of a disk image.</summary>
     public string SourceSha256 {get;}
     public long ImageBytes {get;}
+    internal ReopenDisk? DiskReference {get;}
+    public NativeDiskLayout? SourceDisk=>DiskReference?.Layout;
+    public string? SourcePartitionSha256=>DiskReference?.PartitionSha256;
+    public long PartitionBytes=>SourceDisk?.PartitionBytes??ImageBytes;
     /// <summary>Space budget for the initial copy. Charging a partial final
     /// band in full can put this value above the logical image length.</summary>
     public long SeedBytes {get;}
@@ -33,9 +38,10 @@ public sealed class NativeCopyPlan
         var source=binding.Source;
         Image=image;
         Destination=destination;
-        SourceSha256=binding.Sha256;
-        ImageBytes=source.Length;
-        SeedBytes=binding.Layout?.RequiredBytes??ImageBytes;
+        SourceSha256=binding.StoredSha256;
+        ImageBytes=binding.StoredBytes;
+        DiskReference=binding.DiskReference;
+        SeedBytes=binding.SeedBytes;
         UsesSparseStorage=binding.Layout!=null;
         VolumeName=source.Volume.Name;
         ContainerId=source.ContainerId;
@@ -47,7 +53,9 @@ public sealed class NativeCopyPlan
 
     internal DriveRequest Request(char letter)=>new DriveRequest
     {
-        Images=[Image],NativeBaseSha256=SourceSha256,NativeExistingBytes=ImageBytes,
+        Images=[Image],NativeBaseSha256=SourceSha256,NativeExistingBytes=PartitionBytes,
+        NativeExistingDisk=DiskReference,
+        NativeDisk=SourceDisk is {} disk?NativeDiskLayout.New(disk.SectorBytes,disk.PartitionBytes):null,
         Volume=VolumeId,ExpectedContainer=ContainerId,Partition=1,Letter=letter,
         Checkpoint=Checkpoint,ExpectedVolumeXid=Checkpoint,
         Workspace=Workspace,NativeTarget=Destination,CreateWorkspace=true,CheckSpace=true

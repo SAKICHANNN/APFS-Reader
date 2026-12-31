@@ -18,6 +18,7 @@ internal sealed class ExistingActiveImage:WritableImage
     internal override string Name {get;}
     internal override string? HistoryForPublication()=>null;
     internal string SourceSha256=>writer.Binding.StoredSha256;
+    internal Transactions.ReopenDisk? SourceDisk=>writer.Binding.DiskReference;
     internal override NativeDiskLayout? Disk=>writer.Disk;
     internal override string? DiskSha256=>State.WholeDigest==null?null:writer.FinalDiskDigest;
 

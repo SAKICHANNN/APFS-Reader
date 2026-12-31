@@ -279,11 +279,11 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
             sparseDisk:FreshImageFile.DiskAllocation(layout)==ImageAllocation.SparseStage);
     }
 
-    internal static void PreviewCopyPair(string path,long bytes,bool sparse)
+    internal static void PreviewCopyPair(string path,long bytes,bool sparse,bool disk=false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytes);
         var journal=CheckPath(NativeVolumes.WorkspacePath(path));
-        _=InspectLocation(path,CheckImagePath(path),bytes,journal[^1],sparseDisk:sparse);
+        _=InspectLocation(path,disk?CheckDiskPath(path):CheckImagePath(path),bytes,journal[^1],sparseDisk:sparse);
     }
 
     internal static void PreviewImage(string path,long bytes)=>PreviewFile(path,CheckImagePath(path),bytes);

@@ -171,6 +171,7 @@ if(args is ["existing-large-disk","--synthetic-only","192" or "512" or "1024" or
     }
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
+if(args is ["existing-disk-request"]){try{Suite.ExistingDiskRequestTests();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
 if(args is ["existing-disk-session"]){try{Suite.ExistingDiskSessionTests();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
 if(args is ["existing-disk"]){try{Suite.ExistingDiskTests();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
 if(args is ["existing-flat"]){Suite.ExistingFlat();return 0;}

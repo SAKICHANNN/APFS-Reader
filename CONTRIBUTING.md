@@ -554,6 +554,14 @@ checksum counter once. The check requires that precise change and valid
 checksums on both headers. See [Apple File System Reference, pages 33
 and 40](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf).
 
+For the request and receipt path, run `existing-disk-request` in place
+of `existing-disk-session` and pass `--worker` to the Python check. This
+uses the real message serializer in memory. Both sector sizes have
+one unchanged copy and one edited copy. Verify that the unchanged
+APFS partition matches exactly even though each GPT identifier changes.
+The edited case extends a zero-length file to 4097 bytes and checks the
+older version as well. The worker tests never start a service or mount.
+
 ### Save an existing multi-chunk image
 
 Run `existing-flat` with the Release tests for an optional stored-file

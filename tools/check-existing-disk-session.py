@@ -14,14 +14,17 @@ apfs, files, gpt = disk["APFS"], disk["FILES"], disk["GPT"]
 SIZE, PAD, DISK = disk["SIZE"], disk["PAD"], disk["DISK"]
 
 
-def transcript(report):
+def transcript(report, worker=False):
     rows = report.decode("utf-8-sig").splitlines()
+    kind = "request" if worker else "session"
+    end = "GPT requests and receipts" if worker else "durable GPT session checks"
     check(len(report) <= 4096 and len(rows) == 5 and
-          re.fullmatch(r"PASS  [1-9][0-9]* durable GPT session checks without a mount", rows[-1]),
-          "Pipe the complete existing-disk-session report")
+          re.fullmatch(r"PASS  [1-9][0-9]* " + end + " without a mount", rows[-1]),
+          "Pipe the complete existing-disk-" + kind + " report")
     pairs = ("exact-512", "fold-512", "exact-4096", "fold-4096")
     for row, pair in zip(rows[:4], pairs, strict=True):
-        match = re.fullmatch(r"DISK-SESSION  (disk-session-[0-9a-f]{32}) " + pair + disk["DIGEST"] * 5, row)
+        prefix = "DISK-" + kind.upper() + "  (disk-" + kind + r"-[0-9a-f]{32}) "
+        match = re.fullmatch(prefix + pair + disk["DIGEST"] * 5, row)
         check(match, "Invalid session receipt")
         yield match[1], pair, match.groups()[1:]
 
@@ -55,8 +58,23 @@ def snapshots(reader, label, original, saved):
     return limited
 
 
-def verify(reader, report):
-    rows = list(transcript(report))
+def worker_views(reader, label, idle, log, original, saved):
+    check(log[:8] == b"APFSLOG1" and len(log) == (4096 if idle else 12288), "Unexpected worker journal")
+    before = apfs["inventory"](reader, original, label, 44)
+    after = apfs["inventory"](reader, saved, label, 44)
+    if idle:
+        check(original == saved and before == after, "Idle session changed its APFS partition")
+    else:
+        prior = disk["prior"](saved, original)
+        check(apfs["inventory"](reader, prior, label, 44) == before, "Prior worker view changed")
+        old, new = before.pop("empty"), after.pop("empty")
+        check(before == after and old[:6] == new[:6] and old[8:] == (0, b"") and
+              new[8:] == (4097, bytes(4097)), "Wrong file after extending the empty stream")
+    return before[apfs["LZFSE"]][-1] is None
+
+
+def verify(reader, report, worker=False):
+    rows = list(transcript(report, worker))
     check(len({row[0] for row in rows}) == 1, "Mixed runs")
     root = files["SCRATCH"] / rows[0][0]
     files["ordinary"](root)
@@ -67,23 +85,28 @@ def verify(reader, report):
         sector = int(pair.split("-")[1])
         label, fixture = apfs["CASES"]["folded" if pair.startswith("fold") else "sensitive"]
         check(baseline.lower() == fixture, "Unexpected original partition")
-        read(root / (pair + ".apfswork"), journal, SIZE)
+        suffix = "-copy.img" if worker else "-saved.img"
+        log = read(root / (pair + (suffix if worker else "") + ".apfswork"), journal, SIZE)
         views = []
-        for suffix, whole, part in ((".img", source, baseline), ("-saved.img", output, final)):
-            raw = read(root / (pair + suffix), whole, DISK)
+        for leaf, whole, part in ((".img", source, baseline), (suffix, output, final)):
+            raw = read(root / (pair + leaf), whole, DISK)
             check(len(raw) == DISK and sha256(raw[PAD:-PAD]).hexdigest() == part.lower(), "Wrong APFS bytes")
             ids.update(gpt["frame"](raw[:PAD], raw[-PAD:], sector, SIZE))
             views.append(raw[PAD:-PAD])
-        limited |= snapshots(reader, label, *views)
+        if worker:
+            limited |= worker_views(reader, label, pair.startswith("fold"), log, *views)
+        else:
+            limited |= snapshots(reader, label, *views)
     check(len(ids) == 16, "Unexpected GPT identity reuse")
     if limited:
         print("LIMIT  libfmos cannot decode the original LZFSE fork. Compared both stored attributes.")
-    print("PASS  8 GPT images, 16 distinct GPT IDs, 4 journals, 16 APFS views and 8 native inode maps")
+    detail = "10 APFS views including 2 idle copies" if worker else "16 APFS views and 8 native inode maps"
+    print(f"PASS  8 GPT images, 16 distinct GPT IDs, 4 journals, {detail}")
 
 
 if __name__ == "__main__":
-    if os.name != "nt" or not sys.flags.isolated or len(sys.argv) != 1 or sys.stdin.isatty():
-        raise SystemExit("Pipe existing-disk-session output to python -I -B -X utf8 tools/check-existing-disk-session.py")
+    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--worker"]) or sys.stdin.isatty():
+        raise SystemExit("Pipe a test report to python -I -B -X utf8 tools/check-existing-disk-session.py [--worker]")
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
-    verify(pyfsapfs, sys.stdin.buffer.read(4097))
+    verify(pyfsapfs, sys.stdin.buffer.read(4097), worker=bool(sys.argv[1:]))

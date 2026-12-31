@@ -84,11 +84,11 @@ public static partial class NativeImages
         });
     }
 
-    internal static NativeDiskLayout NewDiskLayout(NativeDiskLayout original,ExistingVolume volume)
+    internal static NativeDiskLayout NewDiskLayout(NativeDiskLayout original,ExistingVolume volume,
+        NativeDiskLayout? requested=null)
     {
-        var plan=NativeDiskLayout.New(original.SectorBytes,original.PartitionBytes);
-        Guid[] ids=[original.DiskId,original.PartitionId,volume.ContainerId,volume.Volume.Uuid,plan.DiskId,plan.PartitionId];
-        if(ids.Distinct().Count()!=ids.Length || volume.Length!=plan.PartitionBytes)
+        var plan=requested??NativeDiskLayout.New(original.SectorBytes,original.PartitionBytes);
+        if(!NativeVolumes.FreshDiskPair(original,plan,volume.Length,volume.ContainerId,volume.Volume.Uuid))
             throw new InvalidDataException("The new disk must have two distinct new GPT identifiers.");
         return plan;
     }

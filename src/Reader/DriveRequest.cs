@@ -2,6 +2,7 @@ using Apfs.Core;
 using System.Text.Json.Serialization;
 using Apfs.Device;
 using Apfs.Mount;
+using Apfs.Reader.Transactions;
 
 namespace Apfs.Reader;
 
@@ -49,10 +50,13 @@ public sealed record DriveRequest
     // worker also checks both against the actual pinned file before staging.
     [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     internal long? HistoryBytes {get;init;}
-    // A checked copy of a flat, existing volume has no blank template or
-    // generated-history key. Its complete source digest travels in NativeBaseSha256.
+    // The existing volume size always excludes GPT padding. NativeBaseSha256
+    // covers the complete source file. For disks, bind the original layout
+    // and APFS digest separately from the requested destination layout.
     [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     internal long? NativeExistingBytes {get;init;}
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    internal ReopenDisk? NativeExistingDisk {get;init;}
 
     public Guid? ExpectedContainer {get;init;}
     public ulong? ExpectedVolumeXid {get;init;}
@@ -183,7 +187,7 @@ public sealed record DriveRequest
             paths[i]=full;
         }
         if(NativeTarget!=null || NativeBaseSha256!=null || Previous!=null || HistoryBytes!=null ||
-            NativeDisk!=null || NativeExistingBytes!=null)
+            NativeDisk!=null || NativeExistingBytes!=null || NativeExistingDisk!=null)
             NativeVolumes.ValidateRequest(this,paths);
         if(Workspace!=null && seen.Contains(Workspace))
             throw new ArgumentException("请将本地改动文件与来源镜像分开。");
@@ -259,9 +263,11 @@ public sealed record DriveStatus
     public string? NativeDiskSha256 {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? NativePreviousSha256 {get;init;}
-    /// <summary>All bytes of the original flat image, only for an editable copy.</summary>
+    /// <summary>All bytes of the original image, including GPT, only for an editable copy.</summary>
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? NativeExistingSha256 {get;init;}
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    internal ReopenDisk? NativeExistingDisk {get;init;}
     // Only for a verified continuation that keeps the source UUIDs.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public int? NativeHistoryStartXid {get;init;}

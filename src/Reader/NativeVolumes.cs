@@ -166,7 +166,7 @@ public static partial class NativeVolumes
 
     internal static void ValidateRequest(DriveRequest r,string[] images)
     {
-        if(r.NativeExistingBytes!=null)
+        if(r.NativeExistingBytes!=null || r.NativeExistingDisk!=null)
         {
             ValidateExisting(r,images);
             return;
@@ -192,7 +192,7 @@ public static partial class NativeVolumes
     }
 
     internal static bool Ordinary(DriveStatus s)=>s is
-        {NativeTargetName:null,NativeExistingSha256:null,NativeDisk:null,NativeDiskSha256:null,NativeContainerId:null,NativeVolumeId:null,NativeXid:null,
+        {NativeTargetName:null,NativeExistingSha256:null,NativeExistingDisk:null,NativeDisk:null,NativeDiskSha256:null,NativeContainerId:null,NativeVolumeId:null,NativeXid:null,
          NativeGeneration:null,NativeCapacityBytes:null,NativeFreeBytes:null,NativeSha256:null,NativePreviousSha256:null,NativeHistoryStartXid:null,NativeHistoryKey:null};
 
     internal static bool Ready(DriveRequest r,DriveStatus s)=>r.NativeTarget==null?Ordinary(s):
@@ -204,7 +204,7 @@ public static partial class NativeVolumes
             s.WorkspaceGeneration==0 && s.WorkspaceBytes==4096));
 
     internal static bool Same(DriveStatus a,DriveStatus b)=>Ordinary(a)?Ordinary(b):
-        a.NativeExistingSha256==b.NativeExistingSha256 &&
+        a.NativeExistingSha256==b.NativeExistingSha256 && a.NativeExistingDisk==b.NativeExistingDisk &&
         a.NativeDisk==b.NativeDisk && a.NativePreviousSha256==b.NativePreviousSha256 && a.NativeHistoryStartXid==b.NativeHistoryStartXid &&
         a.NativeTargetName==b.NativeTargetName && a.NativeContainerId==b.NativeContainerId &&
         a.NativeVolumeId==b.NativeVolumeId && a.NativeCapacityBytes==b.NativeCapacityBytes &&
@@ -219,6 +219,7 @@ public static partial class NativeVolumes
             s.Checkpoint!=s.VolumeXid || s.Partition!=1 || !SizesMiB.Any(size=>((long)size<<20)==s.Capacity)))
             return false;
         if(Ordinary(s))return true;
+        if(s.NativeExistingDisk!=null && s.NativeExistingSha256==null)return false;
         if(s is not {SourceKind:"image",ReadOnly:false,ResourceStreams:false,NeedsAttention:false,
             Snapshot:null,Partition:1,DeviceWorkspace:null,RecoveredTailBytes:0,WorkspaceGeneration:>=0,
             WorkspaceBytes:>=4096,WorkspaceFreeBytes:>=0,VolumeSerialNumber:>0,Letter:>='D' and <='Z',HostPid:>0,
@@ -251,6 +252,7 @@ public static partial class NativeVolumes
         var result=status with
         {
             NativeExistingSha256=(image as ExistingActiveImage)?.SourceSha256,
+            NativeExistingDisk=(image as ExistingActiveImage)?.SourceDisk,
             NativeTargetName=image.Name,NativeContainerId=image.ContainerId,NativeVolumeId=image.Volume,
             NativeXid=current.Xid,NativeGeneration=current.Generation,
             NativeCapacityBytes=budget.CapacityBytes,

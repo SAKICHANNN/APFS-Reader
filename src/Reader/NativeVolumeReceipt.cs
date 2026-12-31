@@ -61,7 +61,7 @@ public sealed class NativeVolumeReceipt
     // never be displayed, exported or used as a whole-file reference.
     public static NativeVolumeReceipt CaptureDisk(DriveStatus ended)
     {
-        if(!NativeVolumes.HasDiskPublication(ended) || ended.NativeXid is not >=2)
+        if(ended.NativeExistingSha256!=null || !NativeVolumes.HasDiskPublication(ended) || ended.NativeXid is not >=2)
             throw new InvalidOperationException("请先完成编辑、保存并安全卸载整个磁盘文件。");
         return new(ended.NativeDisk!.DiskBytes,ended.NativeContainerId!.Value,ended.NativeVolumeId!.Value,
             ended.NativeXid.Value,ended.NativeDiskSha256!,null,ended.NativeDisk,ended.NativeSha256!);

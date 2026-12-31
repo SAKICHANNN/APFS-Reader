@@ -15,12 +15,15 @@ internal sealed partial class FreshImageFile
         ImageSource? held;
         internal ExistingVolume.SourceBinding Binding {get;}
         internal long SeedBytes=>Binding.SeedBytes;
+        internal NativeDiskLayout? DestinationDisk {get;}
 
         internal CopySource(string image,string destination,CancellationToken cancel=default,Session? session=null,
-            NativeVolumes.PreparationMeter? meter=null)
+            NativeVolumes.PreparationMeter? meter=null,NativeDiskLayout? destinationDisk=null)
         {
             cancel.ThrowIfCancellationRequested();
             bool disk=image.EndsWith(".img",StringComparison.OrdinalIgnoreCase);
+            if(!disk && destinationDisk!=null)
+                throw new InvalidDataException("A flat source requires a flat copy.");
             if(disk)
             {
                 WorkspaceFileGuard.CheckDiskPath(image);
@@ -48,6 +51,8 @@ internal sealed partial class FreshImageFile
                         new(source,session,file.PathName,cancel,check);
                 }
                 NativeImages.RequireLabel(Binding.Source.Volume.Name);
+                if(Binding.SourceDisk is {} original)
+                    DestinationDisk=NativeImages.NewDiskLayout(original,Binding.Source,destinationDisk);
                 Binding.Confirm();
                 cancel.ThrowIfCancellationRequested();
                 if(!file.SameFile)throw new IOException("The original image changed.");

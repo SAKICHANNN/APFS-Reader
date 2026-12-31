@@ -45,9 +45,8 @@ internal sealed partial class FreshImageFile
                 Binding=seed.Binding;
                 var source=Binding.Source;
                 CheckInput();
-                if(Binding.SourceDisk is {} originalDisk)
+                if(seed.DestinationDisk is {} disk)
                 {
-                    var disk=NativeImages.NewDiskLayout(originalDisk,source);
                     file=Binding.Layout is {} copy?CreateDiskCopy(destination,disk,copy):CreatePartition(destination,disk);
                 }
                 else file=Binding.Layout is {} plan?CreateCopy(destination,plan):Create(destination,source.Length);

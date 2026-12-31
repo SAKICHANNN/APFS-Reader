@@ -947,6 +947,15 @@ journal, original and saved bytes and verifies both digests again before
 naming the file. [The session test](../CONTRIBUTING.md#edit-a-private-gpt-copy)
 runs these steps without a mount.
 
+The copy request carries the original disk layout and partition digest
+in `NativeExistingDisk`. The worker rechecks them before creating a
+journal. `NativeExistingBytes` measures APFS capacity. The preview's
+`ImageBytes` and `SeedBytes` include both GPT regions. `NativeExistingSha256`
+always covers the entire source file. On release, `NativeDiskSha256`
+covers the new file and `NativeSha256` covers its APFS partition. An idle
+edit preserves the partition digest but still changes the disk digest.
+The generated-volume continuation receipt excludes these edited copies.
+
 The [managed edit test](../CONTRIBUTING.md#rewriting-a-large-recording)
 rewrites data across 4 GiB and 8 GiB and reads both versions back. The
 offline import, sparse history and independent reader tests exercise

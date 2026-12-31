@@ -23,6 +23,7 @@ internal sealed partial class ExistingVolume
         internal string Sha256 {get;}
         internal NativeDiskLayout? SourceDisk {get;}
         internal string StoredSha256 {get;}
+        internal ReopenDisk? DiskReference=>SourceDisk is {} disk?new(disk,Sha256):null;
         internal long StoredBytes=>SourceDisk?.DiskBytes??Source.Length;
         internal long SeedBytes=>checked((Layout?.RequiredBytes??Source.Length)+(StoredBytes-Source.Length));
         internal string Identity {get;}
