@@ -6,28 +6,30 @@ internal sealed partial class ImageTree
     // An OMAP resolver must verify mapping XIDs before selecting these bytes.
     // PageCount on the result is the compact rebuild cost, not pages.Count.
     internal static ImageTree Decode(ImageTreeKind kind,ulong rootOid,ulong maxXid,
-        IReadOnlyDictionary<ulong,byte[]> pages,bool standalone=false,CatalogNames names=CatalogNames.Current)
-        =>Load(kind,rootOid,maxXid,pages.GetValueOrDefault,pages.Count,pages.Count,standalone,names);
+        IReadOnlyDictionary<ulong,byte[]> pages,bool standalone=false,CatalogNames names=CatalogNames.Current,
+        bool allowPlainInsert=false)
+        =>Load(kind,rootOid,maxXid,pages.GetValueOrDefault,pages.Count,pages.Count,standalone,names,allowPlainInsert);
 
     // Physical child IDs are page numbers. Resolve a branch only after
     // validating its parent, subject to a hard limit independent of the
     // root's claimed node count. Virtual catalogs still need a verified OMAP.
     internal static ImageTree Physical(ImageTreeKind kind,ulong rootOid,ulong maxXid,
-        Func<ulong,byte[]> read,int limit)
+        Func<ulong,byte[]> read,int limit,bool allowPlainInsert=false)
     {
         Need(kind is ImageTreeKind.ObjectMap or ImageTreeKind.ExtentRef && limit is >0 and <=32768,
             "physical tree type or bound");
-        return Load(kind,rootOid,maxXid,read,limit,null,false,CatalogNames.Current);
+        return Load(kind,rootOid,maxXid,read,limit,null,false,CatalogNames.Current,allowPlainInsert);
     }
 
     static ImageTree Load(ImageTreeKind kind,ulong rootOid,ulong maxXid,Func<ulong,byte[]?> read,
-        int limit,int? supplied,bool standalone,CatalogNames names)
+        int limit,int? supplied,bool standalone,CatalogNames names,bool allowPlainInsert)
     {
         var format=new ImageTree(kind,names);
         var seen=new HashSet<ulong>();
         var rows=new List<ImageTreeRecord>();
         uint longestKey=0,longestValue=0;
         ulong keys=0,nodes=0;
+        bool sequential=true;
 
         void Walk(ulong oid,int? expectedLevel,ulong upper,byte[]? separator)
         {
@@ -48,7 +50,10 @@ internal sealed partial class ImageTree
             {
                 const int end=Size-Footer;
                 uint width=format.Fixed?16u:0;
-                Need(U32(b,end)==format.TreeFlags && U32(b,end+4)==Size &&
+                uint treeFlags=U32(b,end);
+                sequential=(treeFlags&SequentialFlag)!=0;
+                Need((treeFlags==format.TreeFlags || allowPlainInsert &&
+                    treeFlags==(format.TreeFlags&~SequentialFlag)) && U32(b,end+4)==Size &&
                     U32(b,end+8)==width && U32(b,end+12)==width,"tree flags or widths");
                 longestKey=U32(b,end+16);
                 longestValue=U32(b,end+20);
@@ -69,7 +74,8 @@ internal sealed partial class ImageTree
 
         Walk(rootOid,null,maxXid,null);
         Need((ulong)seen.Count==nodes && (ulong)rows.Count==keys,"unreachable pages or leaf count");
-        return new ImageTree(kind,rows.ToArray(),longestKey,longestValue,false,standalone,names);
+        return new ImageTree(kind,rows.ToArray(),longestKey,longestValue,false,standalone,names)
+            {SequentialInsert=sequential};
     }
 
     ImageTreeRecord[] ReadNode(ReadOnlySpan<byte> b,bool leaf,bool root)

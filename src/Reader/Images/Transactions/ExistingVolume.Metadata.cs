@@ -26,9 +26,9 @@ internal sealed partial class ExistingVolume
             return pages;
         }
 
-        int ObjectMap(long old,IEnumerable<ImageTreeRecord> entries)
+        int ObjectMap(long old,IEnumerable<ImageTreeRecord> entries,bool sequential)
         {
-            var tree=ImageTree.Plan(ImageTreeKind.ObjectMap,entries,16,16);
+            var tree=ImageTree.Plan(ImageTreeKind.ObjectMap,entries,16,16,sequentialInsert:sequential);
             int root=WriteTree(tree)[0];
             int at=TakePage();
             var header=Clone((int)old,(ulong)at);
@@ -52,7 +52,7 @@ internal sealed partial class ExistingVolume
             for(int i=1;i<ids.Length;i++)ids[i]=high++;
             int[] pages=WriteTree(plan,ids);
             int refsRoot=WriteTree(PlanReferences())[0];
-            int omap=ObjectMap(volume.ObjectMap,ids.Select((oid,i)=>MapEntry(oid,pages[i])));
+            int omap=ObjectMap(volume.ObjectMap,ids.Select((oid,i)=>MapEntry(oid,pages[i])),source.volumeSequential);
             // Count the volume's data and metadata before adding the
             // container-owned APSB and container OMAP objects.
             ulong added=(ulong)allocated.Count,freed=(ulong)(ReleaseCount-source.containerPages);
@@ -77,7 +77,7 @@ internal sealed partial class ExistingVolume
             if(U(b,992)!=0)W64(b,992,xid);
             Seal(b);
             Stage(PublicationStage.Objects,header,b);
-            int map=ObjectMap(source.Checkpoint.ObjectMap,[MapEntry(volume.Id,header)]);
+            int map=ObjectMap(source.Checkpoint.ObjectMap,[MapEntry(volume.Id,header)],source.containerSequential);
             return (map,high);
         }
     }

@@ -26,7 +26,12 @@ internal sealed partial class ImageTree
     sealed record Page(int Start,ImageTreeRecord[] Rows);
     bool Fixed=>kind==ImageTreeKind.ObjectMap;
     uint Subtype=>kind switch {ImageTreeKind.Catalog=>14,ImageTreeKind.ObjectMap=>11,_=>15};
-    uint TreeFlags=>kind switch {ImageTreeKind.Catalog=>0x42,ImageTreeKind.ObjectMap=>0x12,_=>0x52};
+    // Apple File System Reference, p. 130. Sequential insertion is a
+    // per-tree hint. It does not change key widths, alignment or storage.
+    const uint SequentialFlag=2;
+    internal bool SequentialInsert {get;private init;}=true;
+    uint TreeFlags=>(kind switch {ImageTreeKind.Catalog=>0x40u,ImageTreeKind.ObjectMap=>0x10u,_=>0x50u}) |
+        (SequentialInsert?SequentialFlag:0u);
     uint Storage=>kind==ImageTreeKind.Catalog?0:0x40000000u;
 
     // Detached copies are editable by a caller. Re-plan after editing.
@@ -36,8 +41,10 @@ internal sealed partial class ImageTree
     internal int PageCount=>levels.Sum(level=>level.Length);
 
     internal static ImageTree Plan(ImageTreeKind kind,IEnumerable<ImageTreeRecord> records,
-        uint longestKey=0,uint longestValue=0,bool standalone=false,CatalogNames names=CatalogNames.Current)
-        =>new(kind,records.Select(Copy).ToArray(),longestKey,longestValue,true,standalone,names);
+        uint longestKey=0,uint longestValue=0,bool standalone=false,CatalogNames names=CatalogNames.Current,
+        bool sequentialInsert=true)
+        =>new(kind,records.Select(Copy).ToArray(),longestKey,longestValue,true,standalone,names)
+            {SequentialInsert=sequentialInsert};
 
     ImageTree(ImageTreeKind kind,CatalogNames names)
     {

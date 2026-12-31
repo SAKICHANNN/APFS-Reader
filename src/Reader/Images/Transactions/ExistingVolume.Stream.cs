@@ -64,9 +64,10 @@ internal sealed partial class ExistingVolume
         }
 
         internal ImageTree PlanCatalog()=>ImageTree.Plan(ImageTreeKind.Catalog,rows,
-            source.Catalog.LongestKey,source.Catalog.LongestValue,names:source.Names);
+            source.Catalog.LongestKey,source.Catalog.LongestValue,names:source.Names,
+            sequentialInsert:source.Catalog.SequentialInsert);
         internal ImageTree PlanReferences()=>ImageTree.Plan(ImageTreeKind.ExtentRef,refs.Values,
-            source.References.LongestKey,source.References.LongestValue);
+            source.References.LongestKey,source.References.LongestValue,sequentialInsert:source.References.SequentialInsert);
 
         // Keep small patches near their old data on large copies. A
         // nonempty original page already charges its entire copy band.

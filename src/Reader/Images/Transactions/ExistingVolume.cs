@@ -14,6 +14,7 @@ internal sealed partial class ExistingVolume
     readonly SortedSet<int> objects=[];
     readonly Dictionary<ulong,int> nodes=[];
     readonly int containerPages;
+    readonly bool containerSequential,volumeSequential;
     internal readonly Guid ContainerId;
     internal readonly VolumeHeader Volume;
     internal readonly Checkpoint Checkpoint;
@@ -130,15 +131,15 @@ internal sealed partial class ExistingVolume
 
         // Independently resolve both maps. The container owns the volume
         // header, while its object map and filesystem trees are volume-owned.
-        var container=ReadMap(Checkpoint.ObjectMap,xid,true,cancel);
+        var container=ReadMap(Checkpoint.ObjectMap,xid,true,cancel,out containerSequential);
         Need(container.Count==1 && container.TryGetValue(Volume.Id,out var mapped) &&
             mapped==Volume.Block,"volume object map");
         containerPages=objects.Count;
-        var records=ReadMap(Volume.ObjectMap,xid,false,cancel);
+        var records=ReadMap(Volume.ObjectMap,xid,false,cancel,out volumeSequential);
         foreach(var pair in records)nodes.Add(pair.Key,pair.Value);
         Need(nodes.Count==tree.Stats.TreePages && nodes.Count==tree.Stats.Mappings,"catalog mapping count");
         var pages=nodes.ToDictionary(p=>p.Key,p=>Page(p.Value).ToArray());
-        Catalog=ImageTree.Decode(ImageTreeKind.Catalog,Volume.RootId,xid,pages,names:Names);
+        Catalog=ImageTree.Decode(ImageTreeKind.Catalog,Volume.RootId,xid,pages,names:Names,allowPlainInsert:true);
         References=Physical(ImageTreeKind.ExtentRef,(ulong)Volume.ExtentTree,xid,cancel);
         var snapshot=Page(Claim((ulong)Volume.SnapshotTree));
         Blocks.Verify(snapshot,0x40000002,xid,(ulong)Volume.SnapshotTree);
@@ -190,9 +191,9 @@ internal sealed partial class ExistingVolume
         {
             cancel.ThrowIfCancellationRequested();
             return Page(Claim(oid)).ToArray();
-        },Math.Min(32768,BlockCount-objects.Count));
+        },Math.Min(32768,BlockCount-objects.Count),allowPlainInsert:true);
 
-    Dictionary<ulong,int> ReadMap(long address,ulong upper,bool container,CancellationToken cancel)
+    Dictionary<ulong,int> ReadMap(long address,ulong upper,bool container,CancellationToken cancel,out bool sequential)
     {
         ReadOnlySpan<byte> map=Page(Claim((ulong)address));
         Blocks.Verify(map,0x4000000B,upper,(ulong)address);
@@ -200,6 +201,7 @@ internal sealed partial class ExistingVolume
             map.U32(40)==0x40000002 && !map[56..88].ContainsAnyExcept((byte)0),"object map features");
         ulong xid=map.U64(16);
         var tree=Physical(ImageTreeKind.ObjectMap,map.U64(48),xid,cancel);
+        sequential=tree.SequentialInsert;
         var result=new Dictionary<ulong,int>();
         foreach(var row in tree.Records)
         {

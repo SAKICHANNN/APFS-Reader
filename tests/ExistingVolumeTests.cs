@@ -7,6 +7,56 @@ namespace Apfs.Tests;
 
 internal static partial class Suite
 {
+    static void InsertionHints(byte[] seed,ExistingVolume original)
+    {
+        const int block=4096;
+        const int footer=block-40;
+        static int[] Roots(ExistingVolume model,byte[] data)
+        {
+            int Map(long page)=>checked((int)ReadUInt64LittleEndian(data.AsSpan((int)page*block+48)));
+            int catalog=model.Metadata.Single(i=>ReadUInt32LittleEndian(data.AsSpan(i*block+28))==14 &&
+                ReadUInt64LittleEndian(data.AsSpan(i*block+8))==model.Volume.RootId);
+            return [catalog,(int)model.Volume.ExtentTree,Map(model.Volume.ObjectMap),Map(model.Checkpoint.ObjectMap)];
+        }
+        static uint[] Flags(ExistingVolume model,byte[] data)=>Roots(model,data)
+            .Select(i=>ReadUInt32LittleEndian(data.AsSpan(i*block+footer))).ToArray();
+        var roots=Roots(original,seed);
+        var flags=Flags(original,seed);
+        Require(flags.SequenceEqual(new uint[]{0x42,0x52,0x12,0x12}),"initial insertion hints");
+        foreach(int mask in new[]{1,2,4,8,5,10,15})
+        {
+            var sample=seed.ToArray();
+            var wanted=flags.ToArray();
+            for(int i=0;i<roots.Length;i++)
+            {
+                if((mask&(1<<i))==0)continue;
+                var page=sample.AsSpan(roots[i]*block,block);
+                wanted[i]&=~2u;
+                WriteUInt32LittleEndian(page[footer..],wanted[i]);
+                FixtureChecksum(page);
+            }
+            var edited=new ExistingVolume(sample);
+            for(int n=0;n<2;n++)
+            {
+                var result=new ExistingVolume.Revision.Publication(
+                    new(edited,20,ExistingBody(21+n,8193+n),ExistingStamp+(ulong)n*1000));
+                sample=result.Snapshot(PublicationStage.Clean);
+                edited=new ExistingVolume(sample);
+                Require(Flags(edited,sample).SequenceEqual(wanted),"preserve each tree hint across checkpoints");
+            }
+        }
+        foreach(int root in roots)
+        foreach(int bit in new[]{1,4,8,16,32,64,128,256,512})
+        {
+            var sample=seed.ToArray();
+            var page=sample.AsSpan(root*block,block);
+            uint old=ReadUInt32LittleEndian(page[footer..]);
+            WriteUInt32LittleEndian(page[footer..],(old&~2u)^(uint)bit);
+            FixtureChecksum(page);
+            Reject<InvalidDataException>(()=>new ExistingVolume(sample),"other flag changes stay unsupported");
+        }
+    }
+
     public static void ExistingVolumeTests()
     {
         static string Hash(byte[] data)=>Convert.ToHexString(SHA256.HashData(data));
@@ -17,6 +67,7 @@ internal static partial class Suite
             var bytes=ExistingFixture(fold);
             string hash=Hash(bytes);
             var inventory=new ExistingVolume(bytes);
+            InsertionHints(bytes,inventory);
             Require(inventory.Checkpoint.Xid==4 && inventory.BlockCount==1024 && inventory.CatalogPages==5 &&
                 inventory.Names==(fold?CatalogNames.Unicode9Folded:CatalogNames.Unicode9) &&
                 inventory.ContainerPages==3 && inventory.Metadata.SequenceEqual(

@@ -99,7 +99,7 @@ internal sealed partial class ExistingVolume
         {
             var a=expected.Records;
             var b=actual.Records;
-            Need(a.Length==b.Length && a.Zip(b).All(pair=>
+            Need(expected.SequentialInsert==actual.SequentialInsert && a.Length==b.Length && a.Zip(b).All(pair=>
                 pair.First.Key.AsSpan().SequenceEqual(pair.Second.Key) &&
                 pair.First.Value.AsSpan().SequenceEqual(pair.Second.Value)),"published record changed");
         }
@@ -136,6 +136,8 @@ internal sealed partial class ExistingVolume
                 next.Volume.AllocatedBlocks==source.Volume.AllocatedBlocks+
                     (ulong)(allocated.Count-next.containerPages)-(ulong)(ReleaseCount-source.containerPages),
                 "published volume identity or allocation delta");
+            Need(source.containerSequential==next.containerSequential && source.volumeSequential==next.volumeSequential,
+                "object map insertion hint changed");
             SameTree(PlanCatalog(),next.Catalog);
             VerifyTags(next);
             SameTree(PlanReferences(),next.References);

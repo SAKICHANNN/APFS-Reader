@@ -381,6 +381,14 @@ one owned stream. The inventory alone grants no write access and contains
 no physical disk handle. The `existing-volume` fixture check includes both public
 catalogs and a generated multi-page extent tree.
 
+Existing images can use different settings for the
+[sequential insertion hint](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=130)
+on the catalog, extent references and each of the two object maps.
+The writer preserves and verifies that bit independently for each tree.
+Storage type, key and value widths, alignment and other tree flags still
+have to match the supported layout. The app's own format checks keep
+their stricter defaults.
+
 ### Editing a detached existing volume
 
 The writer opens the current and prior checkpoints separately, checks
