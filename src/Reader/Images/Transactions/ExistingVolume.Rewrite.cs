@@ -12,9 +12,20 @@ internal sealed partial class ExistingVolume
         static void AppendRun(List<Extent> runs,int first,int count)
         {
             Need(first>0 && count>0 && count<=int.MaxValue-first,"invalid data extent");
-            if(runs.Count>0 && runs[^1].First+runs[^1].Count==first)
+            if(runs.Count>0 && runs[^1].First!=0 && runs[^1].First+runs[^1].Count==first)
                 runs[^1]=new(runs[^1].First,runs[^1].Count+count);
             else runs.Add(new(first,count));
+        }
+
+        // Zero is a hole marker only in logical file maps. It must
+        // never reach the physical read, ownership or retirement paths.
+        static void AppendLogical(List<Extent> runs,int first,int count)
+        {
+            if(first!=0){AppendRun(runs,first,count);return;}
+            Need(count>0,"empty hole");
+            if(runs.Count>0 && runs[^1].First==0)
+                runs[^1]=new(0,checked(runs[^1].Count+count));
+            else runs.Add(new(0,count));
         }
 
         // Walk old extents in logical order. Never keep a physical page
@@ -25,7 +36,9 @@ internal sealed partial class ExistingVolume
             readonly List<Extent> result=[];
             int index,used,logical;
             bool More=>index<previous.Count;
-            int First=>previous[index].First+used;
+            int First=>previous[index].First==0?0:previous[index].First+used;
+            internal ulong HoleBytes{get;private set;}
+            ReadOnlySpan<byte> PriorPage()=>!More?default:First==0?EmptyPage:plan.source.Page(First);
             int Remaining=>previous[index].Count-used;
 
             void Consume(int count,bool keep)
@@ -35,8 +48,12 @@ internal sealed partial class ExistingVolume
                     plan.cancel.ThrowIfCancellationRequested();
                     Need(More,"missing old extent");
                     int n=Math.Min(count,Remaining);
-                    AppendRun(keep?result:plan.removed,First,n);
-                    if(keep)logical+=n;
+                    if(keep)
+                    {
+                        AppendLogical(result,First,n);
+                        logical+=n;
+                    }
+                    else if(First!=0)AppendRun(plan.removed,First,n);
                     used+=n;
                     count-=n;
                     if(used==previous[index].Count){index++;used=0;}
@@ -52,7 +69,7 @@ internal sealed partial class ExistingVolume
                     Consume(1,true);
                     return -1;
                 }
-                int previousPage=More?First:-1;
+                int previousPage=More && First!=0?First:-1;
                 if(More)Consume(1,false);
                 // Keep the digest of the exact padded bytes observed through
                 // the saved tree. Check it against the journal-backed overlay
@@ -83,7 +100,7 @@ internal sealed partial class ExistingVolume
                 while(!bytes.IsEmpty)
                 {
                     int n=Math.Min(bytes.Length,B-start);
-                    ReadOnlySpan<byte> prior=More?plan.source.Page(First):default;
+                    ReadOnlySpan<byte> prior=PriorPage();
                     if(patch.HasValue)
                     {
                         Need(More,"missing patch page");
@@ -111,6 +128,12 @@ internal sealed partial class ExistingVolume
                     plan.cancel.ThrowIfCancellationRequested();
                     ulong size=(ulong)extent.Count*B;
                     plan.rows.Add(new(Words((8UL<<60)|id,offset),Words(size,(ulong)extent.First,0)));
+                    if(extent.First==0)
+                    {
+                        HoleBytes+=size;
+                        offset+=size;
+                        continue;
+                    }
                     var owner=new byte[20];
                     W64(owner,0,(1UL<<60)|(uint)extent.Count);W64(owner,8,id);W32(owner,16,1);
                     Need(plan.refs.TryAdd(extent.First,new(Words((2UL<<60)|(uint)extent.First),owner)),

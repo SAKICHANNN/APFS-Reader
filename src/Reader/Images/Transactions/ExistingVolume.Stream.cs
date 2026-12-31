@@ -108,32 +108,53 @@ internal sealed partial class ExistingVolume
             return cursor++;
         }
 
-        // Keep the Mac's original name bytes. Strip or add only the data
-        // stream field on the transition between empty and nonempty.
+        // Keep the Mac's original name bytes and require an exact stream
+        // layout. Only ordinary files can carry the sparse byte count.
+        const ulong SparseFlag=0x200;
+        static ulong SparseBytes(ReadOnlySpan<byte> inode)
+            =>(inode.U64(48)&SparseFlag)==0?0:inode.U64(inode.Length-8);
+
         static (byte[] Name,byte[] Stream) Split(ReadOnlySpan<byte> inode)
         {
-            Need(inode.Length>=100 && inode.U16(92) is 1 or 2 &&
+            Need(inode.Length>=100 && inode.U16(92) is >=1 and <=3 &&
                 inode[96]==4 && inode[97]==2,"unsupported inode fields");
-            bool data=inode.U16(92)==2;
-            int start=data?104:100,n=inode.U16(98),padded=(n+7)&~7,used=padded+(data?40:0);
+            int count=inode.U16(92),start=96+4*count,n=inode.U16(98),padded=(n+7)&~7;
+            bool data=count>=2,sparse=count==3;
+            int used=padded+(data?40:0)+(sparse?8:0);
             Need(n>1 && inode.Length==start+used && inode.U16(94)==used &&
                 inode[start+n-1]==0 && !inode.Slice(start,n-1).Contains((byte)0) &&
                 (!data || inode[100]==8 && inode[101]==32 && inode.U16(102)==40),"inode field sizes");
-            return (inode.Slice(start,n).ToArray(),data?inode[^40..].ToArray():[]);
+            Need(sparse==((inode.U64(48)&SparseFlag)!=0),"sparse field and flag");
+            if(sparse)
+            {
+                ulong holes=SparseBytes(inode);
+                Need(inode.U16(80)>>12==8 && inode[104]==13 && inode[105]==0x28 &&
+                    inode.U16(106)==8 && holes>0 && holes%B==0 && holes<=inode.U64(start+padded+8),
+                    "unsupported sparse field");
+            }
+            return (inode.Slice(start,n).ToArray(),data?inode.Slice(start+padded,40).ToArray():[]);
         }
 
-        static byte[] Pack(ReadOnlySpan<byte> body,ReadOnlySpan<byte> name,ReadOnlySpan<byte> stream)
+        static byte[] Pack(ReadOnlySpan<byte> body,ReadOnlySpan<byte> name,ReadOnlySpan<byte> stream,
+            ulong holes=0)
         {
-            int start=stream.IsEmpty?100:104,padded=(name.Length+7)&~7;
-            var inode=new byte[start+padded+stream.Length];
+            Need(holes==0 || stream.Length==40 && holes%B==0 && holes<=stream.U64(8),"new sparse byte count");
+            int count=stream.IsEmpty?1:holes==0?2:3,start=96+4*count,padded=(name.Length+7)&~7;
+            var inode=new byte[start+padded+stream.Length+(holes==0?0:8)];
             body[..92].CopyTo(inode);
-            W16(inode,92,stream.IsEmpty?1:2);W16(inode,94,padded+stream.Length);
+            W64(inode,48,holes==0?body.U64(48)&~SparseFlag:body.U64(48)|SparseFlag);
+            W16(inode,92,count);W16(inode,94,inode.Length-start);
             inode[96]=4;inode[97]=2;W16(inode,98,name.Length);
             name.CopyTo(inode.AsSpan(start));
             if(!stream.IsEmpty)
             {
                 inode[100]=8;inode[101]=32;W16(inode,102,40);
                 stream.CopyTo(inode.AsSpan(start+padded));
+            }
+            if(holes!=0)
+            {
+                inode[104]=13;inode[105]=0x28;W16(inode,106,8);
+                W64(inode,inode.Length-8,holes);
             }
             return inode;
         }
@@ -199,21 +220,31 @@ internal sealed partial class ExistingVolume
             Need(link is {Value.Length:4} && ReadUInt32LittleEndian(link.Value)==1 &&
                 stream.U64(16)==0 && stream.U64(0)>0 && stream.U64(0)<=(ulong)source.image.Length,
                 "unsupported or shared stream");
-            ulong logical=0;
+            ulong logical=0,holes=0;
             foreach(var extent in extents)
             {
                 cancel.ThrowIfCancellationRequested();
                 ReadOnlySpan<byte> v=extent.Value;
                 Need(v.Length==24 && U(extent.Key,8)==logical && v.U64(16)==0 && v.U64(0)>0 &&
-                    v.U64(0)%B==0 && v.U64(0)<=(ulong)source.image.Length,"sparse or encrypted extent");
-                int first=source.Address(v.U64(8)),count=(int)(v.U64(0)/B);
-                Need(refs.Remove(first,out var match) && U(match.Value)==((1UL<<60)|(ulong)(uint)count) &&
-                    U(match.Value,8)==id && ReadUInt32LittleEndian(match.Value.AsSpan(16))==1,
-                    "extent ownership");
-                AppendRun(previous,first,count);
+                    v.U64(0)%B==0 && v.U64(0)<=(ulong)source.image.Length-logical,"invalid or encrypted extent");
+                int count=(int)(v.U64(0)/B);
+                if(v.U64(8)==0)
+                {
+                    holes+=v.U64(0);
+                    AppendLogical(previous,0,count);
+                }
+                else
+                {
+                    int first=source.Address(v.U64(8));
+                    Need(refs.Remove(first,out var match) && U(match.Value)==((1UL<<60)|(ulong)(uint)count) &&
+                        U(match.Value,8)==id && ReadUInt32LittleEndian(match.Value.AsSpan(16))==1,
+                        "extent ownership");
+                    AppendRun(previous,first,count);
+                }
                 logical+=v.U64(0);
             }
-            Need(logical==stream.U64(8) && logical==(stream.U64(0)+B-1)/B*B,"stream extent coverage");
+            Need(logical==stream.U64(8) && logical==(stream.U64(0)+B-1)/B*B &&
+                holes==SparseBytes(Inode(id).Value),"stream extent coverage");
             rows.RemoveAll(r=>Id(r)==id && Type(r) is 6 or 8);
             return previous;
         }
@@ -232,7 +263,7 @@ internal sealed partial class ExistingVolume
             Need(id>=16 && id<nextFile,"invalid file");
             var record=Inode(id);
             ReadOnlySpan<byte> inode=record.Value;
-            Need(inode.U64(8)==id && inode.U64(48)==0x8000 && EditableFlags(inode) &&
+            Need(inode.U64(8)==id && (inode.U64(48)&~SparseFlag)==0x8000 && EditableFlags(inode) &&
                 inode.U16(80)>>12==8 && EditableMode(id,inode.U16(80)) &&
                 inode.U64(84)==0 && stamp>=inode.U64(24) && stamp>=inode.U64(32),
                 "protected or unsupported inode");
@@ -282,7 +313,7 @@ internal sealed partial class ExistingVolume
                 W64(stream,24,unchecked(U(stream,24)+written));
                 rows.Add(new(Words((6UL<<60)|id),[1,0,0,0]));
             }
-            var changed=Pack(inode,name,stream);
+            var changed=Pack(inode,name,stream,output.HoleBytes);
             W64(changed,24,stamp);W64(changed,32,stamp);
             W32(changed,64,unchecked(inode.U32(64)+1));
             rows[rows.IndexOf(record)]=record with {Value=changed};

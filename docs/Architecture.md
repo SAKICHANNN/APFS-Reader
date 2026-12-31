@@ -484,6 +484,17 @@ compares all 4 KiB of each affected page, including zero padding. A small
 patch can fit even if a second copy of the file would not. It still needs
 room for changed pages, trees and checkpoint metadata.
 
+A supported sparse file can contain holes before, between or after its
+data pages. The editor requires the sparse flag, a matching
+[sparse byte count](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=112)
+and complete logical coverage. It accepts the name, data stream and
+sparse count in that order. A hole reads as zero without a physical
+block reference. Changing one byte in a hole backs only its 4 KiB page.
+Writing zeros into an existing hole preserves it. Truncation and removal
+retire only real data pages. Filling the last hole clears the flag and
+removes the count. This layout is independent of how Windows stores
+the image file itself.
+
 On larger images the allocator first looks for a free page in the same
 4 MiB band as the nonzero page being replaced. This can reuse storage
 already charged to the sparse copy. It skips pages held by either view

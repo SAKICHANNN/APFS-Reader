@@ -218,6 +218,11 @@ if(args is ["existing-disk-tail","--synthetic-only","512" or "4096"])
     try{Suite.ExistingTail(int.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture));return 0;}
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
+if(args is ["existing-holes","--synthetic-only"])
+{
+    try{Suite.ExistingHoles();return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-tail","--synthetic-only"])
 {
     try{Suite.ExistingTail();return 0;}

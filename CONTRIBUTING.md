@@ -475,6 +475,23 @@ the remaining hint. The reader checks six views and six hashes per
 format, including both journals. The `existing-hints` negative cases
 cover extra records, invalid labels and nonstandard attribute flags.
 
+### Check edits to sparse APFS files
+
+Use the same optional Python environment. The test builds a file with
+one data page between two holes. It creates nine small images in a new
+scratch directory and needs no drive letter.
+
+```powershell
+$report = & .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-holes --synthetic-only
+if ($LASTEXITCODE -ne 0) { throw "Sparse file test failed" }
+$report | & $python -I -B -X utf8 tools/check-existing-holes.py
+```
+
+The independent reader verifies the exact logical bytes and physical
+page maps across edits, truncation, rename and removal. It also checks
+each retained input view. The native test reopens a snapshot of each
+publication phase and rejects inconsistent sparse metadata.
+
 ### Independent readback after an interrupted session
 
 Use the same optional Python environment on a checkout with at least

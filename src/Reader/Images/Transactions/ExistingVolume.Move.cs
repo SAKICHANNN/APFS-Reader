@@ -22,7 +22,7 @@ internal sealed partial class ExistingVolume
             var inode=Inode(id);
             ReadOnlySpan<byte> p=inode.Value;
             var (name,stream)=Split(p);
-            Need(p.U64(0)==from.Parent && p.U64(8)==id && p.U64(48)==0x8000 && EditableFlags(p) &&
+            Need(p.U64(0)==from.Parent && p.U64(8)==id && (p.U64(48)&~SparseFlag)==0x8000 && EditableFlags(p) &&
                 p.U64(84)==0 && stamp>=p.U64(24) && stamp>=p.U64(32) &&
                 EditableMode(id,p.U16(80)),"protected inode or stale parent");
             bool folder=p.U16(80)>>12==4;
@@ -69,7 +69,8 @@ internal sealed partial class ExistingVolume
             else
             {
                 Need(files>0,"inconsistent file count");
-                foreach(var range in DetachExtents(file,item.Stream))AppendRun(removed,range.First,range.Count);
+                foreach(var range in DetachExtents(file,item.Stream))
+                    if(range.First!=0)AppendRun(removed,range.First,range.Count);
                 files--;
             }
             RemoveHint(file);
@@ -110,7 +111,7 @@ internal sealed partial class ExistingVolume
             var inode=Inode(file);
             var entry=item.Link.Value.ToArray();
             if(moved)W64(entry,8,stamp);
-            var updated=Pack(inode.Value,key.AsSpan(12),item.Stream);
+            var updated=Pack(inode.Value,key.AsSpan(12),item.Stream,SparseBytes(inode.Value));
             W64(updated,0,parent);W64(updated,32,stamp);
             ReadOnlySpan<byte> old=inode.Value;
             W32(updated,64,unchecked(old.U32(64)+1));

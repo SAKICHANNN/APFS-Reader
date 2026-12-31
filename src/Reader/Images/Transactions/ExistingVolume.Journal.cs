@@ -47,7 +47,7 @@ internal sealed partial class ExistingVolume
                             block=new(edit.Log,chunk);
                         for(int i=0;i<n;i+=B)
                         {
-                            int address=Put(buffer.AsSpan(i,B),More?plan.source.Page(First):default,
+                            int address=Put(buffer.AsSpan(i,B),PriorPage(),
                                 block!=null && i<block.Chunk.Length?block:null,i);
                             if(address<0)continue;
                             written+=(uint)Math.Min(B,n-i);
