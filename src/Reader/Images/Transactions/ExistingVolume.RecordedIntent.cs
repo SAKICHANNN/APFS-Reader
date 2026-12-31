@@ -87,7 +87,7 @@ internal sealed partial class ExistingVolume
             {
                 cancel.ThrowIfCancellationRequested();
                 ArgumentNullException.ThrowIfNull(load);
-                Need(count is >0 and <=128 && last>(ulong)count && Valid(anchor),"invalid intent history");
+                Need(count is >0 and <=RecordedBounds.Count && last>(ulong)count && Valid(anchor),"invalid intent history");
                 var result=new RecordedIntent[count];
                 for(int index=count-1;index>=0;index--)
                 {

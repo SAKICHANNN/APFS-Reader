@@ -9,7 +9,7 @@ internal sealed partial class ExistingVolume
         // Called only inside the serialized workspace dispatcher. All
         // checks precede the first append. They may refuse a request, but
         // cannot consume a file ID or modify an accepted APFS page.
-        sealed partial class Admission(Editor editor):IExistingAdmission
+        sealed partial class Admission(Editor editor,Func<bool>? allowChange=null):IExistingAdmission
         {
             readonly HashSet<ulong> writable=[];
             public WorkspaceTree Owner=>editor.live;
@@ -55,6 +55,7 @@ internal sealed partial class ExistingVolume
 
             public long Check(WorkspaceManifest candidate)
             {
+                if(allowChange!=null && !allowChange())throw WorkspaceRefused.Full();
                 var preview=Owner.Preview(candidate);
                 Try(()=>
                 {
@@ -71,6 +72,7 @@ internal sealed partial class ExistingVolume
 
             public long CheckWrite(WorkspaceManifest current,WorkspaceContent update,long length,long offset,int count)
             {
+                if(allowChange!=null && !allowChange())throw WorkspaceRefused.Full();
                 CheckFile(update.Key);
                 if(update.Data==null || !WorkspaceTree.ExistingAttributes(update.Attributes,false))
                     throw WorkspaceRefused.Unsupported();

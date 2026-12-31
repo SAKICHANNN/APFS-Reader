@@ -82,7 +82,7 @@ internal sealed partial class ExistingVolume
             // A successful flush replenishes the active window only. Recovery
             // always starts from the first image, even after repeated flushes.
             public long AfterCheckpoint(WorkspaceManifest manifest)=>
-                Math.Min(Budget(),Against(opening,replayBudget,manifest));
+                allowChange!=null && !allowChange()?0:Math.Min(Budget(),Against(opening,replayBudget,manifest));
 
             long Remaining(WorkspaceManifest candidate,WorkspaceContent? update=null,
                 long length=0,long offset=0,int count=0)

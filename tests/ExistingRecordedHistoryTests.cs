@@ -9,6 +9,14 @@ internal static partial class Suite
     public static void ExistingRecordedHistory()
     {
         int start=count;
+        const long image=4L<<20,journal=8L<<20;
+        long limit=ExistingVolume.RecordedBounds.TotalBytes-ExistingVolume.RecordedBounds.RecordBytes(19);
+        bool Fits(int count,long bytes,long used,int pages=19)=>
+            ExistingVolume.RecordedBounds.Fits(count,image,bytes,used,pages);
+        Require(Fits(128,journal,limit) && !Fits(129,1,0) && !Fits(0,1,0) &&
+            !Fits(128,journal+1,0) && !Fits(128,journal,limit+1) &&
+            !Fits(1,long.MaxValue,0) && !Fits(1,1,long.MaxValue) && !Fits(1,1,-1) &&
+            !Fits(1,1,0,0) && !Fits(1,1,0,int.MaxValue),"shared recovery work and byte limits");
         var seed=HoleSource();
         var current=new ExistingVolume(seed);
         var records=new List<Publication.ChangeRecord>();

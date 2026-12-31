@@ -2,6 +2,21 @@ namespace Apfs.Reader.Transactions;
 
 internal sealed partial class ExistingVolume
 {
+    // A completed recorded session must fit the same checks as a
+    // reopened one. Bound work before multiplying caller-provided lengths.
+    internal static class RecordedBounds
+    {
+        internal const int Count=128;
+        internal const long TotalBytes=256L<<20;
+        internal static bool Window(int count,long bytes)
+            =>count is >0 and <=Count && bytes>0 && bytes<=(1L<<30)/count;
+
+        internal static long RecordBytes(int pages)=>checked(B+(long)pages*(8+2*B));
+        internal static bool Fits(int count,long image,long journal,long previous,int pages)
+            =>Window(count,image) && Window(count,journal) && pages is >0 and <=4096 &&
+                pages<=2*image/B && previous>=0 && previous<=TotalBytes-RecordBytes(pages);
+    }
+
     internal sealed partial class Revision
     {
         internal sealed partial class Publication
@@ -18,7 +33,7 @@ internal sealed partial class ExistingVolume
                 cancel.ThrowIfCancellationRequested();
                 ArgumentNullException.ThrowIfNull(load);
                 Need(observed.Length is >=(4<<20) and <=(128<<20) && observed.Length%B==0 &&
-                    pins.Length is >0 and <=128 && (long)observed.Length*pins.Length<=1L<<30,
+                    RecordedBounds.Window(pins.Length,observed.Length),
                     "recorded history bounds");
                 string[] trust=pins.ToArray();
                 var known=new HashSet<string>(StringComparer.Ordinal);
@@ -40,7 +55,7 @@ internal sealed partial class ExistingVolume
                         byte[] data=load(i)??throw new InvalidDataException("Missing change record.");
                         cancel.ThrowIfCancellationRequested();
                         total+=data.Length;
-                        Need(total<=256L<<20,"recorded history length");
+                        Need(total<=RecordedBounds.TotalBytes,"recorded history length");
                         var step=Recover(frame,data,trust[i],cancel);
                         if(latest==null)
                         {

@@ -166,6 +166,8 @@ window, truncates, renames, creates, unlinks and rewrites a file. It
 checks clean native versions at each flush and reconstructs the first
 image in reverse across repeated checkpoint slot reuse. It also injects
 faults in recent and older history, the journal and the target.
+A full 128-step session must reject the next write, resize and rename
+before appending to the journal, then complete its final drain.
 
 Run `existing-recorded-history` to check reconstruction across a
 sequence of transactions in memory. It covers ten cuts of the newest

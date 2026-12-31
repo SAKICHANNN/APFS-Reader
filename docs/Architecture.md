@@ -1157,6 +1157,15 @@ image or an older final hash fails verification. The test owner keeps
 the last hash outside the target. A real deployment would need its own
 durable, independent place to retain that value.
 
+Recorded sessions use the same verification limits as the reader.
+Before starting another transaction, admission checks whether even
+one more page could fit. At the 128-step limit it reports no space
+for new changes while the last image remains available to drain.
+Once the exact page plan and committed journal length are known, the
+writer checks aggregate record bytes and replay work again before
+opening any new change stores. A late refusal can leave a newer
+workspace, so both the journal and preceding records must be kept.
+
 ### Reconstructing an ordered window of changes
 
 The read-only history operation takes an observation, trusted opening

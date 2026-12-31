@@ -45,6 +45,20 @@ internal static partial class Suite
         }
     }
 
+    sealed class ClosedMedium(RecordedMedium medium,InputPath folder):Editor.IRecordedInput
+    {
+        static int Index(ulong xid)=>checked((int)xid-3);
+        public byte[] Intent(ulong xid)=>medium.Plans[Index(xid)].Bytes;
+        public byte[] Pin(ulong xid)=>medium.Saved[Index(xid)].Pin.Bytes;
+        public byte[] Record(ulong xid,int pages)=>medium.Saved[Index(xid)].Record.Bytes;
+        public WorkspaceLog OpenJournal(string identity,CancellationToken cancel)
+        {
+            var input=new FileStream(folder.OpenFile("bound.apfswork",exact:true)!,FileAccess.Read,1);
+            try{return new WorkspaceLog(input,identity,false,cancel);}
+            catch{input.Dispose();throw;}
+        }
+    }
+
     public static void ExistingRecordedSession()
     {
         Require(DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"offline recorded session");
@@ -160,6 +174,38 @@ internal static partial class Suite
                 Reject<InvalidDataException>(()=>session.Flush(false),"terminal drain");
             }
 
+            var medium=new RecordedMedium(seed);
+            using(var lab=Start("bound"))
+            {
+                var session=new Editor.Recorded(source,lab.Tree,lab.File,medium);
+                lab.Barrier=session.Flush;
+                var item=lab.New(@"\bound.bin");
+                for(int i=0;i<128;i++)
+                    Require(lab.Put(item,[(byte)i])==0 && lab.Fs.Flush(null!,null!,out _)==0 &&
+                        medium.Saved.Count==i+1,"recorded window "+i+" "+lab.Counters.LastError);
+                long length=lab.Log.FileBytes,generation=lab.Log.Generation;
+                int writes=medium.File.Writes.Count;
+                Require(lab.Put(item,[255])==STATUS_DISK_FULL &&
+                    lab.Fs.SetFileSize(item.Node,item.Desc,77,false,out _)==STATUS_DISK_FULL &&
+                    lab.Fs.Rename(item.Node,item.Desc,@"\bound.bin",@"\full.bin",false)==STATUS_DISK_FULL &&
+                    lab.Log.FileBytes==length && lab.Log.Generation==generation && medium.File.Writes.Count==writes &&
+                    lab.Bytes(item) is [127],"refuse work beyond the last recoverable step before journal append");
+                lab.Close(item);
+                Require(lab.Fs.Drain() && lab.Stops==0 && session.Receipts().Length==128 &&
+                    medium.Anchors.Count==128 && medium.File.Writes.Count==writes,"drain the full recorded session");
+                var steps=Editor.RecordedIntent.Read(130,128,medium.Anchors[^1],id=>medium.Plans[(int)id-3].Bytes);
+                Require(steps.Select(s=>s.Expected).SequenceEqual(session.Receipts()) &&
+                    Contents(new ExistingVolume(medium.File.Bytes).View,"bound.bin") is [127],"exact final checkpoint");
+            }
+            using(var folder=new InputPath(root))
+            {
+                var replay=Editor.VerifyRecorded(medium.File.Bytes,130,128,medium.Anchors[^1],new ClosedMedium(medium,folder));
+                Require(replay.Images.Transactions==128 && replay.Images.Latest.AtRevised &&
+                    RecordImage(replay.Images.First).SequenceEqual(seed) &&
+                    RecordImage(replay.Images.Latest.Revised).SequenceEqual(medium.File.Bytes),
+                    "full history recovers and replays after the limit");
+                Console.WriteLine("BOUND  128 verified checkpoints, refused write, resize and rename, replayed all steps");
+            }
             int failures=0;
             foreach(string fault in new[]{"pin","record","tail","old","pin-read","lost","size","media","short",
                 "journal","nested","cut","cancel","marker","begin","anchor","post","mid","readback","confirm"})

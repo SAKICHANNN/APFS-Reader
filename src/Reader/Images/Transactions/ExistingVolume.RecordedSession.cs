@@ -35,6 +35,7 @@ internal sealed partial class ExistingVolume
                 Publication.IChangeStore Pin,Publication.IChangeStore Intent);
             readonly List<Saved> history=[];
             int phase=1;
+            long recordBytes;
             string image;
             internal ulong Xid=>editor.Xid;
             internal long Generation=>editor.Generation;
@@ -52,7 +53,8 @@ internal sealed partial class ExistingVolume
                 image=origin.Sha256;
                 editor=new(source,tree,null,cancel,origin);
                 Inspect(source,cancel);
-                admission=new(editor);
+                admission=new(editor,()=>RecordedBounds.Fits(history.Count+1,source.Length,
+                    log.FileBytes,recordBytes,1));
                 tree.BindExisting(admission);
                 phase=0;
             }
@@ -151,7 +153,9 @@ internal sealed partial class ExistingVolume
                 var log=editor.log;
                 string digest=log.Fingerprint??throw new InvalidDataException("Missing workspace fingerprint.");
                 long revision=log.Generation,bytes=log.FileBytes;
-                Need(history.Count<128,"recorded history limit");
+                int pages=pending.Transfers().Length;
+                Need(RecordedBounds.Fits(history.Count+1,updated.Length,bytes,recordBytes,pages),
+                    "recorded change would exceed verification bounds");
                 ulong xid=updated.Checkpoint.Xid;
                 var (record,pin,intent)=media.Begin(xid);
                 Ready();
@@ -201,6 +205,7 @@ internal sealed partial class ExistingVolume
                 Need(plan?.Expected.Transfer==receipt,"transfer differs from prepared intent");
                 plan!.Verify(intent!);
                 history.Add(new(plan,record,pin,intent!));
+                recordBytes+=RecordedBounds.RecordBytes(receipt.Pages);
                 image=receipt.ImageSha256;
             }
 

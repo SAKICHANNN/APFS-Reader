@@ -18,8 +18,7 @@ internal sealed partial class ExistingVolume
         {
             cancel.ThrowIfCancellationRequested();
             Need(source.image.Detached && source.Length==4L<<20 && log.IsReadOnlyOriginal &&
-                log.RecoveredTailBytes==0 && receipts.Length is >0 and <=128 &&
-                log.FileBytes<=(1L<<30)/receipts.Length,"unbounded or writable recorded workspace");
+                log.RecoveredTailBytes==0 && RecordedBounds.Window(receipts.Length,log.FileBytes),"unbounded or writable recorded workspace");
             var steps=receipts.ToArray();
             var origin=new SourceBinding(source,cancel);
             Need(log.SourceIdentity==origin.Identity,"recorded journal identity");
