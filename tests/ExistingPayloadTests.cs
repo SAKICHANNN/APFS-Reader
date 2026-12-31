@@ -14,12 +14,13 @@ internal static partial class Suite
     // in a private synthetic folder for independent verification.
     public static void ExistingPayload(bool cumulative,int mib)
     {
-        Require(mib is 1024 or 4096 && DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"dedicated checkout");
+        Require((mib is 1024 or 4096 || cumulative && mib==16384) &&
+            DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"dedicated checkout");
         using var scratch=new InputPath(Path.GetFullPath(Path.Combine("artifacts","scratch")));
         using var folder=new InputPath(ExistingScratch(cumulative?"aggregate-":"payload-"));
         string root=folder.Folder;
         Require(Path.GetDirectoryName(root)==scratch.Folder && !Directory.EnumerateFileSystemEntries(root).Any() &&
-            new DriveInfo(root[..3]).AvailableFreeSpace>(mib==4096 && !cumulative?4L:3L)<<30,"empty NTFS folder and free space");
+            new DriveInfo(root[..3]).AvailableFreeSpace>(mib==16384?5L:mib==4096 && !cumulative?4L:3L)<<30,"empty NTFS folder and free space");
         MountRuntime.Prepare();
         int before=count;
         WorkspaceCalls.WritePayload(root,cumulative,mib);
@@ -66,9 +67,9 @@ internal static partial class Suite
             }
         }
 
-        static void CheckPayload(string path,bool replay,bool cumulative,int portion)
+        static void CheckPayload(string path,bool replay,bool cumulative,long portion)
         {
-            int aggregate=2*portion-Bs;
+            long aggregate=2*portion-Bs;
             using var file=new ImageSource(path);
             var box=new Container(file);
             var expected=new byte[MiB];
@@ -88,11 +89,11 @@ internal static partial class Suite
                 }
                 bool full=replay || cp.Xid>=3;
                 bool final=replay || cp.Xid==4;
-                int length=!full?0:cumulative && final?aggregate:portion;
+                long length=!full?0:cumulative && final?aggregate:portion;
                 Require(item?.ObjectId==16 && item.Length==length,"stream size and ID");
-                for(int at=0;at<length;at+=actual.Length)
+                for(long at=0;at<length;at+=actual.Length)
                 {
-                    int take=Math.Min(actual.Length,length-at);
+                    int take=(int)Math.Min(actual.Length,length-at);
                     if(cumulative)
                     {
                         Array.Clear(expected);
@@ -104,7 +105,7 @@ internal static partial class Suite
                             if(at+take==length)expected[take-1]=251;
                         }
                     }
-                    else Fill(expected,at,final);
+                    else Fill(expected,checked((int)at),final);
                     tree.Read(item!,at,actual.AsSpan(0,take));
                     Require(actual.AsSpan(0,take).SequenceEqual(expected.AsSpan(0,take)),"stored bytes at "+at);
                 }
@@ -114,11 +115,11 @@ internal static partial class Suite
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         internal static void WritePayload(string root,bool cumulative,int mib)
         {
-            int portion=(mib==4096?512:256)*MiB;
-            int aggregate=2*portion-Bs;
+            long portion=mib switch{16384=>2L<<30,4096=>512L<<20,_=>256L<<20};
+            long aggregate=2*portion-Bs;
             string input=Path.Combine(root,"source.apfs"),output=Path.Combine(root,"saved.apfs");
             string replay=Path.Combine(root,"replay.apfs");
-            int length=cumulative?aggregate:portion;
+            long length=cumulative?aggregate:portion;
             Console.WriteLine($"START  {Path.GetFileName(root)} {length}");
             string original=PayloadSource(input,mib);
             var plan=NativeVolumes.PreviewCopy(input,output,original);
@@ -145,7 +146,7 @@ internal static partial class Suite
                     Require(fs.Create(name,0,Edit,0,[],0,out var n,out var h,out _,out _)==0,"new file");
                     Require(Room()==portion-4096 && fs.Flush(n,h,out _)==0 &&
                         image.State.Xid==2 && Room()==portion,"empty file checkpoint");
-                    void Put(byte[] bytes,int offset,int expected=0)
+                    void Put(byte[] bytes,long offset,int expected=0)
                     {
                         var memory=GCHandle.Alloc(bytes,GCHandleType.Pinned);
                         try

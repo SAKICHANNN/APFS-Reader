@@ -182,9 +182,15 @@ if(args is ["existing-host"]){Suite.ExistingHostTests();return 0;}
 if(args is ["existing-backing"]){Suite.ExistingBacking();return 0;}
 if(args is ["existing-session"]){Suite.ExistingSessionTests();return 0;}
 if(args is ["existing-payload" or "existing-cumulative","--synthetic-only"] or
-    ["existing-payload" or "existing-cumulative","--synthetic-only","4096"])
+    ["existing-payload" or "existing-cumulative","--synthetic-only","4096"] or
+    ["existing-cumulative","--synthetic-only","16384"])
 {
-    try{Suite.ExistingPayload(args[0]=="existing-cumulative",args.Length==3?4096:1024);return 0;}
+    try
+    {
+        Suite.ExistingPayload(args[0]=="existing-cumulative",
+            args.Length==3?int.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture):1024);
+        return 0;
+    }
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
 if(args is ["existing-tail","--synthetic-only"])

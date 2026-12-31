@@ -58,7 +58,7 @@ internal sealed partial class ExistingVolume
                 // the saved tree. Check it against the journal-backed overlay
                 // before transferring even one page to the staged image.
                 if(plan.payload.Count>=plan.payloadLimit)
-                    throw new NotSupportedException($"The change exceeds {plan.payloadLimit*B>>20} MiB of data pages.");
+                    throw new NotSupportedException($"The change exceeds {(long)plan.payloadLimit*B>>20} MiB of data pages.");
                 int address=plan.TakeDataPage(previousPage,prior);
                 if(record!=null)
                     plan.payload.Add(address,new(new(null,record,offset),SHA256.HashData(page)));

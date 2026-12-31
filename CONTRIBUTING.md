@@ -573,6 +573,13 @@ across saves, including the 4 KiB name allowance. Allow more than
 checker. It binds each test length to the expected image size, reads
 the complete data and checks that no bytes follow the last marker.
 
+For a 64-bit size check, use `existing-cumulative --synthetic-only 16384`
+with more than 5 GiB free. This profile grows a file to 2 GiB, then to
+4 GiB less 4 KiB. It uses zero ranges and distinct markers. It exercises
+offsets and accounting without measuring sustained writes of 2 GiB of
+nonzero data. Check the same transcript with the Python reader to verify
+every logical byte, both sides of 2 GiB and a seek to the last byte.
+
 ### Large-file readback without reserving 64 GiB
 
 Use the same optional Python environment after the regular build.

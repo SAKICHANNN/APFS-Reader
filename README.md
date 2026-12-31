@@ -140,7 +140,8 @@ data twice can take less space than adding new data.
 | --- | ---: | ---: |
 | Below 1 GiB | 128 MiB | 256 MiB |
 | 1 GiB to under 4 GiB | 256 MiB | 512 MiB |
-| 4 GiB to 64 GiB | 512 MiB | 1 GiB |
+| 4 GiB to under 16 GiB | 512 MiB | 1 GiB |
+| 16 GiB to 64 GiB | 2 GiB | 4 GiB |
 
 These are upper limits. Names, metadata and space left in the image also count.
 A file with supported Finder tags keeps its labels when edited or

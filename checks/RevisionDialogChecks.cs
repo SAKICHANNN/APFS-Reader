@@ -80,7 +80,8 @@ internal static partial class Program
                 AutomationProperties.GetHelpText(save.PreserveVolume).Contains("512 MiB") &&
                 AutomationProperties.GetHelpText(save.PreserveVolume).Contains("256 MiB") &&
                 AutomationProperties.GetHelpText(save.PreserveVolume).Contains("1 GiB") &&
-                AutomationProperties.GetHelpText(save.PreserveVolume).Contains("4 GiB"),"accessible disclosure");
+                AutomationProperties.GetHelpText(save.PreserveVolume).Contains("4 GiB") &&
+                AutomationProperties.GetHelpText(save.PreserveVolume).Contains("16 GiB"),"accessible disclosure");
             save.PreserveVolume.IsChecked=false;
             Need(save.Capacity.SelectedIndex==1 && save.SaveSpace.IsChecked==true &&
                 save.SaveSpace.IsEnabled && save.Capacity.IsEnabled,"ordinary options restored");

@@ -281,7 +281,7 @@ internal static partial class CommandHelp
                 Above 512 MiB, use an uncompressed, unencrypted NTFS folder.
                 Sparse storage is automatic for these larger copies. They can expand.
                 Recovery allows up to 256 MiB of changes on images below 1 GiB.
-                The limit rises to 512 MiB at 1 GiB and 1 GiB at 4 GiB of image capacity.
+                The limit rises to 512 MiB at 1 GiB, 1 GiB at 4 GiB and 4 GiB at 16 GiB.
                 File data is counted in 4 KiB pages.
                 The full-size copy keeps both IDs and can contain deleted files.
                 Do not share it as a clean export. Leave out --fit, --size-mib and --sparse.
@@ -297,8 +297,8 @@ internal static partial class CommandHelp
                 复制到其他位置时可能占用全部容量。
                 --preserve-volume 适用于部分 4 MiB 至 64 GiB 的平面镜像，须提供卸载时留存的工作区校验值。
                 超过 512 MiB 时，请选未压缩、未加密的 NTFS 文件夹。副本自动节省空间，复制到别处可能占用全部容量。
-                镜像不足 1 GiB 时，重建最多改动 256 MiB。容量达到 1 GiB 和 4 GiB 时，
-                上限分别为 512 MiB 和 1 GiB。文件数据按 4 KiB 页计算。
+                镜像不足 1 GiB 时，重建最多改动 256 MiB。容量达到 1 GiB、4 GiB 和 16 GiB 时，
+                上限分别为 512 MiB、1 GiB 和 4 GiB。文件数据按 4 KiB 页计算。
                 新副本保留原容量、容器和卷标识，可能含有已删除的数据，请妥善保管。
                 此模式不能与 --fit、--size-mib 或 --sparse 同用。
                 两种方式都需要本机绝对路径。只新建 .apfs 文件，不覆盖已有文件。保留源镜像和改动文件，不写入物理盘。

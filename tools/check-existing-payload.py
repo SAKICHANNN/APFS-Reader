@@ -11,7 +11,7 @@ helpers = runpy.run_path(str(here.with_name("check-interop.py")))
 history = runpy.run_path(str(here.with_name("check-large-revision.py")))
 check = helpers["require"]
 # Closed set of generated image sizes and independent change limits.
-PROFILES = ((1 << 30, 256 << 20), (4 << 30, 512 << 20))
+PROFILES = ((1 << 30, 256 << 20), (4 << 30, 512 << 20), (16 << 30, 2 << 30))
 WINDOW = 1 << 16
 CROSSING = 128 << 20
 PATTERN = bytes((i * 73 + j) & 255 for j in range(256) for i in range(256)) * 2
@@ -57,6 +57,8 @@ def transcript():
     result = re.fullmatch(rb"PAYLOAD  (" + prefix + rb"-[0-9a-f]{32})((?: [0-9A-F]{64}){4})", lines[6])
     check(result, "Wrong payload case")
     for capacity, portion in PROFILES:
+        if not cumulative and capacity > 4 << 30:
+            continue
         final = 2 * portion - 4096 if cumulative else portion
         if lines[0] == b"START  " + result[1] + b" " + str(final).encode():
             return helpers["SCRATCH"] / result[1].decode("ascii"), result[2].split(), cumulative, capacity, portion
@@ -96,6 +98,10 @@ def inspect(reader, stream, xid, full, patched, cumulative, capacity, portion):
                     right = expected(CROSSING // WINDOW, patched)
                     seam = left[-2:] + right[:2]
                 check(entry.read(4) == seam, "Wrong boundary after seek")
+                if cumulative and patched:
+                    entry.seek(length - 1)
+                    check(entry.get_offset() == length - 1 and entry.read(2) == bytes([251]) and
+                          entry.get_offset() == length and not entry.read(1), "Wrong last byte after seek")
         return nx[72:88], volume.identifier
     finally:
         image.close()

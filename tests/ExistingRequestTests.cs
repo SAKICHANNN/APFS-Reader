@@ -1,5 +1,6 @@
 using Apfs.Mount;
 using Apfs.Reader;
+using Apfs.Reader.Transactions;
 using System.Security.Cryptography;
 
 namespace Apfs.Tests;
@@ -25,7 +26,9 @@ internal static partial class Suite
         {
             long rounded=size<=512*m?size:(size-1)/(4*m)*(4*m)+4*m;
             var full=NativeVolumes.CopyBudget(size,rounded);
-            long limit=size>=4096*m?512*m:size>=1024*m?256*m:128*m;
+            long limit=size>=16384*m?2048*m:size>=4096*m?512*m:size>=1024*m?256*m:128*m;
+            Require(ExistingVolume.JournalLimit(size)==limit && ExistingVolume.ReplayLimit(size)==2*limit,
+                "edit and replay limits in bytes");
             Require(full.Growth==0 && full.Minimum>rounded+Math.Min(size,limit)+128*m,"full image charge");
             if(size<=512*m)continue;
             var sparse=NativeVolumes.CopyBudget(size,12*m);

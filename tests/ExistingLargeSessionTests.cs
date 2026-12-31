@@ -15,7 +15,7 @@ internal static partial class Suite
             string journal=plan.Workspace;
             Require(plan.UsesSparseStorage && plan.SeedBytes>=Allocated(path) && plan.SeedBytes<256L*MiB &&
                 plan.ImageBytes==bytes && plan.MinimumFreeBytes<bytes && plan.MinimumFreeBytes>plan.SeedBytes &&
-                plan.EditBytes==(bytes>=4L<<30?512L:256L)<<20 && !File.Exists(output) && !File.Exists(journal),
+                plan.EditBytes==(bytes>=16L<<30?2048L:bytes>=4L<<30?512L:256L)<<20 && !File.Exists(output) && !File.Exists(journal),
                 "preview accounts for nonzero bands without creating files");
             Console.WriteLine($"STEP  Budget {plan.SeedBytes} {plan.MinimumFreeBytes} {plan.EditBytes}");
             var request=Wire(new("open",Request:plan.Request('q'))).Request!.Validate(true);

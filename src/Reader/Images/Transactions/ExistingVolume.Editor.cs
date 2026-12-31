@@ -269,7 +269,8 @@ internal sealed partial class ExistingVolume
             if(retainJournal)
             {
                 Need(saved!=null,"missing pinned journal");
-                plan.payloadLimit=(journal==JournalUse.Replay?ReplayLimit(current.Length):JournalLimit(current.Length))/B;
+                long limit=journal==JournalUse.Replay?ReplayLimit(current.Length):JournalLimit(current.Length);
+                plan.payloadLimit=checked((int)(limit/B));
             }
             foreach(var binding in accepted.Values)plan.BindAttributes(binding);
             var names=plan.Reconcile(accepted,target,nodes);

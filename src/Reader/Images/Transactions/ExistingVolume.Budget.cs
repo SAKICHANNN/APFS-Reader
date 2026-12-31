@@ -7,8 +7,9 @@ internal sealed partial class ExistingVolume
     // A pinned journal can supply changed pages on demand. Detached byte
     // plans keep the smaller private-memory ceiling at every capacity.
     const int PrivatePayload=128<<20;
-    internal static int JournalLimit(long bytes)=>bytes switch
+    internal static long JournalLimit(long bytes)=>bytes switch
     {
+        >=16L<<30=>2L<<30,
         >=4L<<30=>512<<20,
         >=1L<<30=>256<<20,
         _=>PrivatePayload
@@ -16,14 +17,14 @@ internal sealed partial class ExistingVolume
 
     // Restoring a checked journal collapses multiple active checkpoints
     // into one transaction. It can use a second window of changed data.
-    internal static int ReplayLimit(long bytes)=>2*JournalLimit(bytes);
+    internal static long ReplayLimit(long bytes)=>2*JournalLimit(bytes);
 
     // A free bit alone is insufficient. Only pages also free in
     // the retained view may be allocated by this transaction.
     // Reserve the current metadata footprint and tree growth.
     internal long EditBudget()=>CapacityFor(JournalLimit(Length));
 
-    long CapacityFor(int limit)
+    long CapacityFor(long limit)
     {
         int pages=0;
         for(int i=ReservedPages;i<BlockCount;i++)
@@ -33,7 +34,7 @@ internal sealed partial class ExistingVolume
         // metadata-only versions before retired pages are reusable
         // in both views. Never spend their expected release early.
         int reserve=checked(MinimumFreePages+4*(objects.Count+8));
-        return (long)Math.Clamp(pages-reserve,0,limit/B)*B;
+        return Math.Clamp(pages-reserve,0,limit/B)*B;
     }
 
     internal sealed partial class Editor

@@ -637,8 +637,9 @@ the SHA-256 saved when the workspace was closed. Current limits include
 4 MiB to 64 GiB and up to 512 allocation chunks in five index blocks.
 Snapshots, clones and unsupported volume features prevent a save.
 The per-checkpoint limit for an active copy starts at 128 MiB of changed
-data. It rises to 256 MiB at 1 GiB and 512 MiB at 4 GiB. A single
-recovery checkpoint from a pinned journal allows twice the active limit.
+data. It rises to 256 MiB at 1 GiB, 512 MiB at 4 GiB and 2 GiB at 16 GiB.
+A single recovery checkpoint from a pinned journal allows twice the active
+limit. Both calculations use 64-bit byte counts before converting to pages.
 The writer counts 4 KiB pages. A detached in-memory plan retains the
 128 MiB bound.
 
@@ -689,7 +690,8 @@ The manager checks both names under one pinned parent. It budgets the
 seed, journal records, a full manifest and seal, and a 128 MiB reserve.
 For a sparse copy it allows one sequential edit plus 8 MiB for band
 edges, capped by the empty bands. This adds up to 136 MiB below 1 GiB,
-264 MiB from 1 GiB and 520 MiB from 4 GiB. This is one opening estimate.
+264 MiB from 1 GiB, 520 MiB from 4 GiB and 2056 MiB from 16 GiB. This is
+one opening estimate.
 It cannot guarantee enough space for a later change. The worker computes
 the allocation again from its own source scan before creating a journal.
 It withholds the same growth allowance from local journal writes.
