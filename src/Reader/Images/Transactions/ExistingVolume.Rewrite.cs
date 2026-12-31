@@ -42,14 +42,14 @@ internal sealed partial class ExistingVolume
                 }
             }
 
-            void Put(ReadOnlySpan<byte> page,ReadOnlySpan<byte> prior)
+            int Put(ReadOnlySpan<byte> page,ReadOnlySpan<byte> prior)
             {
                 plan.cancel.ThrowIfCancellationRequested();
                 Need(page.Length==B && prior.Length==(More?B:0),"incomplete data page");
                 if(More && prior.SequenceEqual(page))
                 {
                     Consume(1,true);
-                    return;
+                    return -1;
                 }
                 int previousPage=More?First:-1;
                 if(More)Consume(1,false);
@@ -61,6 +61,7 @@ internal sealed partial class ExistingVolume
                 plan.payload.Add(address,page.ToArray());
                 AppendRun(result,address,1);
                 logical++;
+                return address;
             }
 
             internal void Write(ReadOnlySpan<byte> bytes,long length,long? patch)

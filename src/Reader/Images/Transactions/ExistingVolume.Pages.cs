@@ -8,37 +8,29 @@ internal sealed partial class ExistingVolume
     // One immutable base and the latest version of each modified page.
     // No parent chain. A new checkpoint shares previous private pages
     // without cloning every unchanged byte of a large image.
-    sealed class Pages:ISource
+    sealed partial class Pages:ISource
     {
         readonly ISource basis;
-        readonly Dictionary<int,byte[]> changed;
         public long Length=>basis.Length;
-        internal Pages(ISource basis):this(basis,[]){}
-        Pages(ISource basis,Dictionary<int,byte[]> changes)
+        internal Pages(ISource basis):this(basis,[],0){}
+        Pages(ISource basis,Slot[]?[] groups,int count)
         {
             this.basis=basis;
-            changed=changes;
-        }
-
-        internal Pages Apply(List<(PublicationStage Stage,int At,byte[] Bytes)> writes,
-            PublicationStage stage,PublicationStage from=PublicationStage.Blank)
-        {
-            var next=new Dictionary<int,byte[]>(changed);
-            foreach(var write in writes)
-            {
-                if(write.Stage<from)continue;
-                if(write.Stage>stage)break;
-                // Only the consumed transaction owns these private arrays.
-                // A later write can supersede a retired ring descriptor.
-                next[write.At]=write.Bytes;
-            }
-            return new(basis,next);
+            this.groups=groups;
+            JournalPages=count;
         }
 
         internal ReadOnlySpan<byte> Page(int block)
         {
             Need((uint)block<(ulong)Length/B,"page bounds");
-            if(changed.TryGetValue(block,out var bytes))return bytes;
+            var slot=Lookup(block);
+            if(slot.Bytes!=null)return slot.Bytes;
+            if(slot.Record!=null)
+            {
+                var data=new byte[B];
+                Copy(slot,0,data);
+                return data;
+            }
             if(basis is Memory memory)return memory.Page(block);
             var result=new byte[B];
             basis.Read((long)block*B,result);
@@ -50,15 +42,16 @@ internal sealed partial class ExistingVolume
             Bounds.Require(Length,at,target.Length);
             if(target.IsEmpty)return;
             int cursor=0;
-            if(changed.Count!=0)
+            if(groups.Length!=0)
             {
                 for(int i=checked((int)(at/B));(long)i*B<at+target.Length;i++)
                 {
-                    if(!changed.TryGetValue(i,out var bytes))continue;
+                    var slot=Lookup(i);
+                    if(slot.Bytes==null && slot.Record==null)continue;
                     long delta=(long)i*B-at;
                     int from=(int)Math.Max(delta,0),to=(int)Math.Min(delta+B,target.Length);
                     if(cursor<from)basis.Read(at+cursor,target[cursor..from]);
-                    bytes.AsSpan((int)(from-delta),to-from).CopyTo(target[from..to]);
+                    Copy(slot,(int)(from-delta),target[from..to]);
                     cursor=to;
                 }
             }

@@ -24,7 +24,8 @@ internal sealed partial class ExistingVolume
             {
                 this.plan=plan;
                 plan.Build();
-                Verified=plan.Verify(plan.source.image.Apply(plan.writes,PublicationStage.Clean));
+                Verified=plan.Verify(plan.source.image.Apply(plan.writes,PublicationStage.Clean,
+                    records:plan.records));
             }
 
             internal int[] Pages(PublicationStage stage)=>

@@ -38,6 +38,8 @@ internal static partial class Suite
             FileAccess.ReadWrite,FileShare.None,1)
         {
             internal bool FailFlush,FailRead;
+            internal long DamageRecord=-1;
+            internal int Damaged;
             internal Action? AfterFlush,BeforeRead;
             internal Action<bool>? AfterRecord;
             public override void Write(ReadOnlySpan<byte> data)
@@ -50,7 +52,14 @@ internal static partial class Suite
             {
                 BeforeRead?.Invoke();
                 if(FailRead)throw new IOException("synthetic local read failure");
-                return base.Read(target);
+                long at=Position;
+                int count=base.Read(target);
+                if(at==DamageRecord && count>=4096 && target.StartsWith("BLOCK001"u8))
+                {
+                    target[52]^=1;
+                    Damaged++;
+                }
+                return count;
             }
             public override void Flush(bool disk)
             {

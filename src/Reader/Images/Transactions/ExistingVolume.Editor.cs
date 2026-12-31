@@ -174,7 +174,8 @@ internal sealed partial class ExistingVolume
                 }
                 var state=BindNames(nodes);
                 ulong stamp=Stamp(nodes);
-                var next=Revision.Project(current,accepted,state,saved,nodes,stamp,cancel);
+                var next=Revision.Project(current,accepted,state,saved,nodes,stamp,cancel,
+                    retainJournal:target!=null);
                 var publication=next==null?null:new Revision.Publication(next);
                 var updated=publication?.Verified??current;
                 Validate(updated,saved,nodes,state,cancel);
@@ -249,7 +250,8 @@ internal sealed partial class ExistingVolume
     internal sealed partial class Revision
     {
         internal static Revision? Project(ExistingVolume current,Dictionary<ulong,Binding> accepted,
-            Dictionary<ulong,Binding> target,WorkspaceTree? saved,List<Node> nodes,ulong stamp,CancellationToken cancel)
+            Dictionary<ulong,Binding> target,WorkspaceTree? saved,List<Node> nodes,ulong stamp,
+            CancellationToken cancel,bool retainJournal=false)
         {
             var plan=new Revision(current,stamp,cancel);
             foreach(var binding in accepted.Values)plan.BindAttributes(binding);
@@ -277,7 +279,7 @@ internal sealed partial class ExistingVolume
                     budget-=n.Length;
                     if(saved==null)plan.CheckStream(b.File);
                     else plan.Replace(b.File,[],journal:new(before?.Info.Data,n.Info.Data!,
-                        (at,buffer)=>saved.Read(n,at,buffer)));
+                        (at,buffer)=>saved.Read(n,at,buffer),retainJournal?saved.CommittedLog:null));
                 }
                 else if(!names.Contains(n.Key))plan.TouchFile(b.File);
                 plan.CopyMetadata(b.File,n,before);

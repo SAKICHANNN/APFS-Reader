@@ -34,6 +34,7 @@ internal sealed partial class ExistingVolume
             internal SourceBinding Binding=>stage.Binding;
             internal string PartialPath=>stage.PartialPath;
             internal long Transferred=>stage.Transferred;
+            internal int JournalPages{get{lock(gate)return editor?.Current.JournalPages??0;}}
             internal string? FinalDigest{get{lock(gate)return final?.OutputSha256;}}
             internal ulong Xid{get{lock(gate)return editor?.Xid??Binding.Source.Checkpoint.Xid;}}
             internal long Generation{get{lock(gate)return editor?.Generation??0;}}

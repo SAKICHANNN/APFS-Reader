@@ -267,6 +267,7 @@ def main():
             test("existing-stage")
             test("existing-sparse")
             test("existing-session")
+            test("existing-backing")
             test("existing-host")
             copies=test("existing-request").read_text("utf-8-sig").splitlines()
             generated=[line.split()[1] for line in copies if line.startswith("COPY  ")]

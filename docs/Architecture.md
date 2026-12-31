@@ -487,8 +487,23 @@ During close, the dispatcher must complete the final callback and shut
 off further changes. The owner checks that acknowledgement, the journal
 handle, generation and complete digest again before releasing the file.
 A failure after the last checkpoint still blocks release. The journal
-can be checked separately against the original image. This internal
-path has no mount command and the tests assign no drive letter.
+can be checked separately against the original image. These callback
+tests assign no drive letter.
+
+The active writer keeps an index of changed 4 KiB pages grouped by
+1 MiB ranges. Each new view copies only the top index and the groups
+it changes. For payloads supplied by the pinned journal, the index can
+refer to the exact record offset, length, SHA-256 and slice. It verifies
+the record when loading it, pads the final partial block with zeros and
+caches a single decoded 64 KiB block per view. The staging file never
+supplies its own expected bytes. Detached revisions remain independent
+of the journal once rebuilt. Metadata, page references and the current
+transaction still require memory.
+
+`existing-backing` replaces a file twelve times, shrinks and extends it,
+then checks three checkpoints after both inputs close. It also injects
+a read fault into a superseded journal record. A mismatch must prevent
+further transfers and release, leaving both recovery inputs intact.
 
 The `existing-admission` tests cover refusals before a journal append.
 A write handle requires a supported file layout. For namespace edits the

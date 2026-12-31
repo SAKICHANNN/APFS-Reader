@@ -60,6 +60,7 @@ internal static partial class Suite
                 Require(lab.Fs.Flush(linked.Node,linked.Desc,out _)==0 &&
                     writer.Xid==5 && writer.Generation==generation && !File.Exists(output),
                     "file flush stored one private update "+lab.Counters.LastError);
+                Require(writer.JournalPages==4,"committed payload stored in pinned journal");
                 long before=writer.Transferred;
                 Require(before is >0 and <(128<<10) && lab.Fs.Flush(null!,null!,out _)==0 &&
                     writer.Xid==5 && writer.Transferred==before,"unchanged flush verifies without a new checkpoint");
@@ -73,6 +74,7 @@ internal static partial class Suite
                 Require(lab.Fs.Flush(null!,null!,out _)==0 && writer.Xid==6 &&
                     writer.Transferred>before && writer.Transferred<before+(128<<10),
                     "volume flush advances checkpoint "+lab.Counters.LastError);
+                Require(writer.JournalPages==7,"retained and current data both bound to log records");
                 lab.Close(linked);
                 lab.Close(other);
                 lab.Close(folder);
