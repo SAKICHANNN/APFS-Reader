@@ -143,6 +143,7 @@ internal sealed partial class WorkspaceTree
         if(node==Root || !node.CanEdit)throw new WorkspaceRefused(STATUS_ACCESS_DENIED);
         if(!node.Linked)throw new WorkspaceRefused(STATUS_DELETE_PENDING);
         if(node.Children?.Count>0)throw new WorkspaceRefused(STATUS_DIRECTORY_NOT_EMPTY);
+        if(admission is IExistingAdmission policy)policy.CheckRemoval(node.Key);
     }
     internal void Delete(Node node)
     {
@@ -270,7 +271,7 @@ internal sealed partial class WorkspaceTree
         if(count<0 || offset<0 || offset>long.MaxValue-count)throw new WorkspaceRefused(STATUS_FILE_TOO_LARGE);
         if(count==0)return;
         CheckDataCost(node,node.Info.Data!.WriteCost(offset,count));
-        var approved=CheckLength(node,Math.Max(node.Length,offset+count));
+        var approved=CheckLength(node,Math.Max(node.Length,offset+count),offset,count);
         long before=log.FileBytes;
         byte[]? scratch=null;
         try

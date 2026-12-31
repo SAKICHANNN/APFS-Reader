@@ -241,6 +241,11 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
             }
             if(!active && ((access&Mutating)!=0 || (options&DeleteOnClose)!=0))return STATUS_DEVICE_NOT_READY;
             if(!n.CanEdit && ((access&WriteData)!=0 || (options&DeleteOnClose)!=0))return STATUS_ACCESS_DENIED;
+            if(!n.Folder && (access&WriteData)!=0)
+            {
+                try{tree.CheckWriteHandle(n);}
+                catch(Exception ex){return ExceptionHandler(ex);}
+            }
             if((options&DeleteOnClose)!=0)
             {
                 try{tree.CanDelete(n);}

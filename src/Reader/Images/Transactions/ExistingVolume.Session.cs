@@ -29,6 +29,7 @@ internal sealed partial class ExistingVolume
             Phase phase;
             Editor? editor;
             FileStream? journal;
+            Admission? admission;
             Stage.Journal? final;
             internal SourceBinding Binding=>stage.Binding;
             internal string PartialPath=>stage.PartialPath;
@@ -68,6 +69,8 @@ internal sealed partial class ExistingVolume
                         stream.CanSeek && log.FileBytes==stream.Length,"unbound live journal");
                     editor=new(Binding.Source,tree,null,cancel,Binding);
                     journal=stream;
+                    admission=new(editor);
+                    tree.BindExisting(admission);
                 });
 
             internal void Flush(bool closing)=>Flush(closing,default);
@@ -77,7 +80,11 @@ internal sealed partial class ExistingVolume
                 {
                     var active=editor!;
                     active.Apply(closing,cancel,stage);
-                    if(!closing)return;
+                    if(!closing)
+                    {
+                        admission!.Refresh();
+                        return;
+                    }
                     var receipt=WorkspaceReceipt.Capture(active.log,journal!,Binding.Identity,active.seal,cancel);
                     Need(receipt.Generation==active.Generation && !active.live.Failed &&
                         !active.live.Catalog.Faulted,"unconfirmed final workspace");

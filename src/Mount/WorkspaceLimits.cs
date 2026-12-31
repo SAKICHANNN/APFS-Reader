@@ -25,11 +25,14 @@ internal sealed partial class WorkspaceTree
     }
 
     readonly record struct AdmittedData(WorkspaceContent Info,long Length,long Remaining);
-    AdmittedData? CheckLength(Node node,long length)
+    AdmittedData? CheckLength(Node node,long length,long offset=0,int count=0)
     {
         if(admission==null)return null;
         var info=DataChange(node,WorkspaceTree.Now);
-        long remaining=admission.CheckLength(CurrentManifest(),info,length);
+        var current=CurrentManifest();
+        long remaining=admission is IExistingAdmission policy && count>0
+            ?policy.CheckWrite(current,info,length,offset,count)
+            :admission.CheckLength(current,info,length);
         return new(info,length,remaining);
     }
 

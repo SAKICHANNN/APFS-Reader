@@ -161,17 +161,7 @@ internal sealed partial class ExistingVolume
                     return;
                 }
                 var state=BindNames(nodes);
-                var header=current.Page((int)current.Volume.Block);
-                ulong stamp=Math.Max(header.U64(64),header.U64(256));
-                Need(stamp<=(ulong)long.MaxValue-3,"transaction clock exhausted");
-                stamp++;
-                foreach(var n in nodes)
-                {
-                    if(accepted.TryGetValue(n.Key,out var prior) && WorkspaceProjection.Same(prior.Info,n.Info))continue;
-                    var old=n.Body.Source?.Inode;
-                    stamp=Math.Max(stamp,WorkspaceProjection.Time(n.Info.Change,old?.Changed));
-                    stamp=Math.Max(stamp,WorkspaceProjection.Time(n.Info.Write,old?.Modified));
-                }
+                ulong stamp=Stamp(nodes);
                 var next=Revision.Project(current,accepted,state,saved,nodes,stamp,cancel);
                 var publication=next==null?null:new Revision.Publication(next);
                 var updated=publication?.Verified??current;
@@ -185,6 +175,22 @@ internal sealed partial class ExistingVolume
                 generation=revision;
                 seal=digest;
             }
+        }
+
+        ulong Stamp(List<Node> nodes)
+        {
+            var header=current.Page((int)current.Volume.Block);
+            ulong stamp=Math.Max(header.U64(64),header.U64(256));
+            Need(stamp<=(ulong)long.MaxValue-3,"transaction clock exhausted");
+            stamp++;
+            foreach(var n in nodes)
+            {
+                if(accepted.TryGetValue(n.Key,out var prior) && WorkspaceProjection.Same(prior.Info,n.Info))continue;
+                var old=n.Body.Source?.Inode;
+                stamp=Math.Max(stamp,WorkspaceProjection.Time(n.Info.Change,old?.Changed));
+                stamp=Math.Max(stamp,WorkspaceProjection.Time(n.Info.Write,old?.Modified));
+            }
+            return stamp;
         }
 
         static void Validate(ExistingVolume output,WorkspaceTree saved,List<Node> nodes,
@@ -221,7 +227,7 @@ internal sealed partial class ExistingVolume
     internal sealed partial class Revision
     {
         internal static Revision? Project(ExistingVolume current,Dictionary<ulong,Binding> accepted,
-            Dictionary<ulong,Binding> target,WorkspaceTree saved,List<Node> nodes,ulong stamp,CancellationToken cancel)
+            Dictionary<ulong,Binding> target,WorkspaceTree? saved,List<Node> nodes,ulong stamp,CancellationToken cancel)
         {
             var plan=new Revision(current,stamp,cancel);
             var names=plan.Reconcile(accepted,target,nodes);
@@ -247,7 +253,8 @@ internal sealed partial class ExistingVolume
                 {
                     Need(n.Length>=0 && n.Length<=budget,"edited payload exceeds capacity");
                     budget-=n.Length;
-                    plan.Replace(b.File,[],journal:new(before?.Info.Data,n.Info.Data!,
+                    if(saved==null)plan.CheckStream(b.File);
+                    else plan.Replace(b.File,[],journal:new(before?.Info.Data,n.Info.Data!,
                         (at,buffer)=>saved.Read(n,at,buffer)));
                 }
                 else if(!names.Contains(n.Key))plan.TouchFile(b.File);

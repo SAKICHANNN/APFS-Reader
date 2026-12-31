@@ -1,0 +1,78 @@
+using Apfs.Mount;
+
+namespace Apfs.Reader.Transactions;
+
+internal sealed partial class ExistingVolume
+{
+    internal sealed partial class Editor
+    {
+        sealed partial class Admission
+        {
+            ExistingVolume? basis;
+            long budget;
+
+            // A free bit alone is insufficient. Only pages also free in
+            // the retained view may be allocated by this transaction.
+            // Reserve the current metadata footprint and tree growth.
+            long Budget()
+            {
+                var model=editor.current;
+                if(ReferenceEquals(basis,model))return budget;
+                int pages=0;
+                for(int i=model.ReservedPages;i<model.BlockCount;i++)
+                    if(model.Available(i))pages++;
+                int reserve=Math.Max(16,model.objects.Count+8);
+                budget=(long)Math.Clamp(pages-reserve,0,32768)*B;
+                basis=model;
+                return budget;
+            }
+
+            // Upper bound changed data at journal-window granularity.
+            // Charge each shared stream once. The writer compares individual
+            // pages again, so a real save may use fewer pages. The final tree
+            // planner remains authoritative for metadata and fragmentation.
+            long Remaining(WorkspaceManifest candidate,WorkspaceContent? update=null,
+                long length=0,long offset=0,int count=0)
+            {
+                long left=Budget();
+                foreach(var name in candidate.Names)
+                    if(!name.Deleted && (!editor.accepted.TryGetValue(name.Key,out var before) ||
+                        before.Parent!=name.Parent || before.Name!=name.Name))left-=B;
+                if(left<0)throw WorkspaceRefused.Full();
+                foreach(var item in candidate.Contents)
+                    if(item.Data!=null && item.Key!=update?.Key)Charge(item,item.Data.Length,0,0);
+                if(update!=null)Charge(update,length,offset,count);
+                return left;
+
+                void Charge(WorkspaceContent item,long size,long start,int changed)
+                {
+                    if(size<0 || size>CapacityBytes || start<0 || changed<0 || start>size-changed)
+                        throw WorkspaceRefused.Full();
+                    var data=item.Data!;
+                    var prior=editor.accepted.GetValueOrDefault(item.Key)?.Info.Data;
+                    if(changed==0 && size==data.Length && ReferenceEquals(prior,data))return;
+                    const int unit=WorkspaceData.Page;
+                    for(long at=0;at<size;at+=unit)
+                    {
+                        int n=(int)Math.Min(unit,size-at);
+                        if((changed==0 || start>=at+n || start+changed<=at) &&
+                            Same(prior,data,at,n,size))continue;
+                        left-=((n+B-1)/B)*B;
+                        if(left<0)throw WorkspaceRefused.Full();
+                    }
+                }
+            }
+
+            static bool Same(WorkspaceData? before,WorkspaceData data,long at,int n,long size)
+            {
+                if(before==null || at>before.Length-n ||
+                    n%B!=0 && (before.Length!=size || data.Length!=size))return false;
+                long index=at/WorkspaceData.Page;
+                bool a=before.PageIndex.TryGetValue(index,out var left);
+                bool b=data.PageIndex.TryGetValue(index,out var right);
+                if(a || b)return a && b && left==right;
+                return Math.Clamp(before.SourceLimit-at,0,n)==Math.Clamp(data.SourceLimit-at,0,n);
+            }
+        }
+    }
+}

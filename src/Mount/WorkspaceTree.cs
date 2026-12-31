@@ -12,6 +12,7 @@ internal sealed class WorkspaceRefused(int status):Exception(status switch
 })
 {
     internal int Status {get;}=status;
+    internal static WorkspaceRefused Unsupported()=>new(STATUS_NOT_SUPPORTED);
     internal static WorkspaceRefused Invalid()=>new(STATUS_INVALID_PARAMETER);
     internal static WorkspaceRefused Full()=>new(STATUS_DISK_FULL);
     internal static WorkspaceRefused Disconnected()=>new(STATUS_DEVICE_NOT_CONNECTED);
@@ -75,6 +76,7 @@ internal sealed partial class WorkspaceTree
     {
         null=>255,
         BlankVolumeAdmission policy=>policy.ComponentLimit,
+        IExistingAdmission=>WindowsNames.MaxPreservedLength,
         _=>BlankVolumeAdmission.FixedNameLength
     };
     internal int? LocalItems=>admission is BlankVolumeAdmission{Standalone:true}?names.Count:null;
@@ -89,7 +91,7 @@ internal sealed partial class WorkspaceTree
     internal void Bind(IWorkspaceAdmission policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
-        if(policy is ContinuationAdmission || admission!=null || Failed || Catalog.Faulted || Catalog.Volume.Xid!=1 ||
+        if(policy is ContinuationAdmission or IExistingAdmission || admission!=null || Failed || Catalog.Faulted || Catalog.Volume.Xid!=1 ||
             Catalog.Root.Children.Count!=0 || log.RecoveredTailBytes!=0 ||
             Root.Info.Attributes!=Directory || Root.Info.Creation!=Time(Catalog.Root.CreatedUtc) ||
             Root.Info.Access!=Time(Catalog.Root.AccessedUtc))

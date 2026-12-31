@@ -453,6 +453,22 @@ A failure after the last checkpoint still blocks release. The journal
 can be checked separately against the original image. This internal
 path has no mount command and the tests assign no drive letter.
 
+The `existing-admission` tests cover refusals before a journal append.
+A write handle requires a supported file layout. For namespace edits the
+dispatcher previews the proposed tree using the same original keys,
+shared bodies and APFS reconciliation rules used at flush. This lets
+the session refuse to remove a hard link while still supporting data
+writes through either name. Unsupported metadata does not make a readable
+file disappear.
+
+The displayed write allowance counts pages free in both protected
+generations and reserves room for metadata. Pending data is charged
+once per stream, in affected 64 KiB journal windows rounded to APFS
+pages. This can overestimate a small overwrite. A successful flush
+recalculates the allowance from the new allocation map. The estimate
+cannot guarantee a fit for every fragmented tree or queue. The complete
+planner and readback still have to succeed.
+
 ### Saving a private revision of a flat image
 
 `NativeImages.SaveRevision` writes a new, full-size file. It requires an
