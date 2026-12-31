@@ -20,8 +20,28 @@ internal sealed partial class ExistingVolume
 
         internal sealed record VerifiedHistory(Publication.History Images,RecordedIntent[] Intents);
 
+        internal sealed record LaterJournal(VerifiedHistory Native,ExistingVolume Candidate,long Generation,
+            long Bytes,string Sha256)
+        {
+            // A newly measured fingerprint establishes consistency only.
+            internal bool FreshnessUnknown=>true;
+        }
+
         internal static VerifiedHistory VerifyRecorded(ReadOnlySpan<byte> observed,ulong xid,int count,
             string anchor,IRecordedInput input,CancellationToken cancel=default)
+            =>CheckRecorded(observed,xid,count,anchor,input,null,cancel).Native;
+
+        internal static LaterJournal ReviewLaterJournal(ReadOnlySpan<byte> observed,ulong xid,int count,
+            string anchor,IRecordedInput input,string journalSha256,CancellationToken cancel=default)
+        {
+            Need(journalSha256 is {Length:64} && journalSha256.All(char.IsAsciiHexDigitUpper),"later workspace digest");
+            var result=CheckRecorded(observed,xid,count,anchor,input,journalSha256,cancel);
+            return new(result.Native,result.Candidate!,result.Generation,result.Bytes,journalSha256);
+        }
+
+        static (VerifiedHistory Native,ExistingVolume? Candidate,long Generation,long Bytes) CheckRecorded(
+            ReadOnlySpan<byte> observed,ulong xid,int count,string anchor,IRecordedInput input,
+            string? newer,CancellationToken cancel)
         {
             cancel.ThrowIfCancellationRequested();
             ArgumentNullException.ThrowIfNull(input);
@@ -51,7 +71,8 @@ internal sealed partial class ExistingVolume
                     images.Latest.Revised.Checkpoint.Xid==xid,"recorded endpoint versions");
                 string identity=images.First.WorkspaceId(cancel);
                 using var log=input.OpenJournal(identity,cancel);
-                var rebuilt=ReplayRecorded(images.First,log,steps,cancel);
+                Need(newer==null || images.Latest.AtRevised,"later workspace requires a complete recorded image");
+                var (rebuilt,candidate)=ProjectRecorded(images.First,log,steps,newer,cancel);
                 Need(rebuilt.DigestWithCancellation(cancel)==last.Transfer.ImageSha256 &&
                     !log.FailureObserved,"journal differs from the proposed image");
 
@@ -65,10 +86,10 @@ internal sealed partial class ExistingVolume
                     Need(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data))==pins[i],
                         "changed history after replay");
                 }
-                log.VerifyCommitted(cancel,last.JournalSha256);
+                log.VerifyCommitted(cancel,newer??last.JournalSha256);
                 Need(observed.SequenceEqual(snapshot),"observation changed during reconstruction");
                 cancel.ThrowIfCancellationRequested();
-                return new(images,intents);
+                return (new(images,intents),candidate,log.Generation,log.FileBytes);
             }
             finally{Array.Clear(snapshot);}
         }

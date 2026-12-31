@@ -1193,6 +1193,23 @@ journal. The storage owner must keep the inputs stable throughout.
 A result distinguishes the actual observed bytes from the proposed
 checkpoint. Verification never promotes a proposed edit.
 
+### When the workspace is ahead of the image
+
+Strict verification requires the last intent to cover the complete
+journal. A separate read-only review can inspect a later committed
+workspace after an exit before the next intent. It requires the last
+witnessed image to be fully present, a separate full journal digest
+and an intact journal with a higher generation and length. It replays
+all witnessed steps against their original workspace prefixes before
+projecting the remaining workspace state in memory. File identifiers
+and allocations continue from the last verified native checkpoint.
+
+The review returns the verified history and a separate candidate.
+The candidate is never installed or written back. Its freshness
+remains unknown. A fingerprint measured after an interruption cannot
+prove that the journal contains every edit. An incomplete last native
+transaction, a mismatched journal or an uncommitted tail stops review.
+
 ### Keeping file contents stable during a native write
 
 A multi-chunk transaction can read its proposed file and its expected

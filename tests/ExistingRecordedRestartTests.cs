@@ -2,6 +2,7 @@ using Apfs.Core;
 using Apfs.Mount;
 using Apfs.Reader.Transactions;
 using Editor=Apfs.Reader.Transactions.ExistingVolume.Editor;
+using NativePublication=Apfs.Reader.Transactions.ExistingVolume.Revision.Publication;
 
 namespace Apfs.Tests;
 
@@ -102,6 +103,31 @@ internal static partial class Suite
             var valid=Editor.VerifyRecorded(observed,10,8,anchor,fresh);
             Require(valid.Images.Latest.AtRevised && !valid.Images.Latest.AtOriginal &&
                 valid.Images.Transactions==8 && valid.Intents.Length==8,"complete chain validated with one anchor");
+            var steps=valid.Intents.Select(intent=>intent.Expected).ToArray();
+            string journal=steps[^1].JournalSha256;
+            string prior=valid.Intents[^2].Sha256;
+            byte[] before=RecordImage(valid.Images.Latest.Original);
+            Reject<InvalidDataException>(()=>Editor.VerifyRecorded(before,9,7,prior,fresh),
+                "strict verification rejects an unwitnessed journal tail");
+            Reject<InvalidDataException>(()=>Editor.ReviewLaterJournal(observed,10,8,anchor,fresh,journal),
+                "no later workspace");
+            Reject<InvalidDataException>(()=>Editor.ReviewLaterJournal(before,9,7,prior,fresh,steps[^2].JournalSha256),
+                "wrong full workspace hash");
+            var priorPair=NativePublication.Recover(before,fresh.Record(9,steps[^2].Transfer.Pages),
+                steps[^2].Transfer.RecordSha256);
+            var incomplete=RecordImage(priorPair.Original);
+            Reject<InvalidDataException>(()=>Editor.ReviewLaterJournal(incomplete,9,7,prior,fresh,journal),
+                "latest native checkpoint is missing");
+            Reject<OperationCanceledException>(()=>Editor.ReviewLaterJournal(before,9,7,prior,fresh,journal,new(true)),
+                "cancel later review");
+            var review=Editor.ReviewLaterJournal(before,9,7,prior,fresh,journal);
+            Require(review.FreshnessUnknown && review.Generation==steps[^1].Generation &&
+                review.Bytes==steps[^1].JournalBytes && review.Sha256==journal &&
+                review.Native.Images.Latest.AtRevised && review.Native.Images.Transactions==7 &&
+                review.Native.Images.Latest.Revised.Checkpoint.Xid==9 &&
+                RecordImage(review.Native.Images.Latest.Revised).SequenceEqual(before) &&
+                RecordImage(review.Candidate).SequenceEqual(observed) && review.Candidate.JournalPages==0,
+                "separate later journal reproduces the withheld native edit");
         }
     }
 }

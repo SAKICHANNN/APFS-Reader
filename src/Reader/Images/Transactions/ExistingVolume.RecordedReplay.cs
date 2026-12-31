@@ -11,6 +11,10 @@ internal sealed partial class ExistingVolume
         // the current checkpoint has allocated new file identifiers.
         internal static ExistingVolume ReplayRecorded(ExistingVolume source,WorkspaceLog log,
             ReadOnlySpan<RecordedStep> receipts,CancellationToken cancel=default)
+            =>ProjectRecorded(source,log,receipts,null,cancel).Recorded;
+
+        static (ExistingVolume Recorded,ExistingVolume? Candidate) ProjectRecorded(ExistingVolume source,
+            WorkspaceLog log,ReadOnlySpan<RecordedStep> receipts,string? newer,CancellationToken cancel)
         {
             cancel.ThrowIfCancellationRequested();
             Need(source.image.Detached && source.Length==4L<<20 && log.IsReadOnlyOriginal &&
@@ -32,10 +36,14 @@ internal sealed partial class ExistingVolume
                 length=step.JournalBytes;
                 previous=step.Transfer.ImageSha256;
             }
-            Need(generation==log.Generation && length==log.FileBytes,"journal extends beyond the last receipt");
+            if(newer==null)
+                Need(generation==log.Generation && length==log.FileBytes,"journal extends beyond the last receipt");
+            else
+                Need(generation<log.Generation && length<log.FileBytes,"no later committed journal");
+            string seal=newer??steps[^1].JournalSha256;
             log.StartFingerprint(cancel);
-            Need(log.Fingerprint==steps[^1].JournalSha256,"recorded workspace digest");
-            log.VerifyCommitted(cancel,steps[^1].JournalSha256);
+            Need(log.Fingerprint==seal,"recorded workspace digest");
+            log.VerifyCommitted(cancel,seal);
 
             // Keep the previous prefix alive through the next projection.
             // A workspace data map may still refer to the preceding window.
@@ -46,7 +54,7 @@ internal sealed partial class ExistingVolume
                 foreach(var step in steps)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    WorkspaceLog? window=step.Generation==generation?null:log.Earlier(step.Generation,cancel);
+                    WorkspaceLog? window=step.Generation==log.Generation?null:log.Earlier(step.Generation,cancel);
                     try
                     {
                         var view=window??log;
@@ -55,15 +63,7 @@ internal sealed partial class ExistingVolume
                             view.Fingerprint==step.JournalSha256 && view.RecoveredTailBytes==0,
                             "recorded prefix does not match its receipt");
                         var receipt=new WorkspaceReceipt(origin.Identity,step.Generation,step.JournalBytes,step.JournalSha256);
-                        var tree=new WorkspaceTree(source.View,view,static ()=>0,cancel,imageAttributes:true);
-                        var next=new Editor(source,tree,receipt,cancel);
-                        if(prior!=null)
-                        {
-                            next.current=prior.current;
-                            next.accepted=prior.accepted;
-                            next.generation=prior.generation;
-                            next.seal=prior.seal;
-                        }
+                        var next=Continue(view,receipt);
                         next.Apply(true,cancel,null,record:(pending,updated,work)=>
                         {
                             Need(pending!=null && updated.Checkpoint.Xid==step.Xid && updated.image.Detached &&
@@ -86,11 +86,39 @@ internal sealed partial class ExistingVolume
                     }
                     finally{window?.Dispose();}
                 }
-                log.VerifyCommitted(cancel,steps[^1].JournalSha256);
+                var recorded=prior!.current;
+                ExistingVolume? candidate=null;
+                if(newer!=null)
+                {
+                    // The journal may have reached its commit seal before
+                    // the next native intent. Keep that projection separate.
+                    var receipt=new WorkspaceReceipt(origin.Identity,log.Generation,log.FileBytes,newer);
+                    var next=Continue(log,receipt);
+                    next.Apply(true,cancel,null);
+                    Need(next.generation==log.Generation && next.seal==newer && next.current.image.Detached &&
+                        (ReferenceEquals(next.current,recorded) || next.Xid==recorded.Checkpoint.Xid+1),
+                        "unexpected later journal projection");
+                    candidate=next.current;
+                }
+                log.VerifyCommitted(cancel,seal);
                 cancel.ThrowIfCancellationRequested();
-                return prior!.current;
+                return (recorded,candidate);
             }
             finally{retained?.Dispose();}
+
+            Editor Continue(WorkspaceLog view,WorkspaceReceipt receipt)
+            {
+                var tree=new WorkspaceTree(source.View,view,static ()=>0,cancel,imageAttributes:true);
+                var next=new Editor(source,tree,receipt,cancel);
+                if(prior!=null)
+                {
+                    next.current=prior.current;
+                    next.accepted=prior.accepted;
+                    next.generation=prior.generation;
+                    next.seal=prior.seal;
+                }
+                return next;
+            }
         }
     }
 }

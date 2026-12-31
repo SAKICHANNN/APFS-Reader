@@ -565,6 +565,9 @@ The managed test also reproduces all eight native transactions from
 only the reconstructed starting image and the closed workspace journal.
 It checks each result against the saved receipts and refuses missing
 steps, mismatched prefixes and changed page or image hashes.
+The same test also withholds the last native change and reviews the
+later workspace. Its separate candidate must exactly match the held-out
+image. Strict verification must continue to reject that newer journal.
 
 ### Reopen after exit during the eighth Windows save
 
