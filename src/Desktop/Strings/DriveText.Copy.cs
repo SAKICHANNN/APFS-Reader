@@ -14,8 +14,8 @@ public static partial class DriveText
     public static string PickOriginal=>UiLanguage.English?"Choose file":"选择文件";
     public static string PickCopy=>UiLanguage.English?"Choose location":"选择位置";
     public static string CopyLimits=>UiLanguage.English?
-        "Single-volume images from 4 MiB to 16 GiB. Above 512 MiB, use an uncompressed, unencrypted NTFS folder. Some files stay read-only.":
-        "支持部分 4 MiB 至 16 GiB 的单卷镜像。超过 512 MiB 时，请选择未压缩、未加密的 NTFS 文件夹。部分文件仍为只读。";
+        "Single-volume images from 4 MiB to 64 GiB. Above 512 MiB, use an uncompressed, unencrypted NTFS folder. Some files stay read-only.":
+        "支持部分 4 MiB 至 64 GiB 的单卷镜像。超过 512 MiB 时，请选择未压缩、未加密的 NTFS 文件夹。部分文件仍为只读。";
     public static string CopyPrivacy=>UiLanguage.English?
         "Open one version at a time. Both images share the same volume ID and may contain deleted files.":
         "新旧镜像共用卷标识，请勿同时打开。副本可能包含已删除的文件。";

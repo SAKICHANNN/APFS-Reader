@@ -11,7 +11,7 @@ import sys
 helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
 check = helpers["require"]
 checksum = runpy.run_path(str(Path(__file__).with_name("native-apfs-cow.py")))["checksum"]
-SIZES = (1 << 30, 4 << 30, 16 << 30)
+SIZES = (1 << 30, 4 << 30, 16 << 30, 64 << 30)
 
 
 def transcript():
@@ -23,7 +23,7 @@ def transcript():
           "Incomplete or mixed test output")
     result = re.fullmatch(rb"LARGE  (large-(?:copy|session)-[a-f0-9]{32}) ([0-9]{10,11}) ([0-9A-F]{64}) "
                           rb"([0-9A-F]{64}) ([0-9A-F]{64}) ([1-9][0-9]{0,8})", lines[-2])
-    offset = re.fullmatch(rb"OFFSET  ([1-9][0-9]{0,9})", lines[1])
+    offset = re.fullmatch(rb"OFFSET  ([1-9][0-9]{0,10})", lines[1])
     check(result and offset, "Invalid large save result")
     folder, length, source, journal, saved, allocated = result.groups()
     session = folder.startswith(b"large-session-")
@@ -87,7 +87,7 @@ def checkpoints(stream, size, last):
     # here implements a general APFS recovery or checkpoint selection policy.
     stream.seek(0)
     primary = stream.read(4096)
-    limit = {1: 20, 4: 35, 16: 98}[size >> 30]
+    limit = {1: 20, 4: 35, 16: 98, 64: 280}[size >> 30]
     check(len(primary) == 4096 and checksum(primary) == int.from_bytes(primary[:8], "little") and
           primary[32:36] == b"NXSB" and int.from_bytes(primary[16:24], "little") == last and
           struct.unpack_from("<I4xQ", primary, 104) == (limit, 1), "Unexpected primary or descriptor area")

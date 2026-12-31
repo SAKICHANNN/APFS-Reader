@@ -207,7 +207,7 @@ internal static partial class CommandHelp
                 apfs edit-drive --image SOURCE.apfs --to NEW.apfs --drive T [--expected SHA256] [--json] [--quiet]
                 """,
                 english?"""
-                Edit a private copy of a supported flat APFS image from 4 MiB to 16 GiB.
+                Edit a private copy of a supported flat APFS image from 4 MiB to 64 GiB.
                 Above 512 MiB, choose an uncompressed, unencrypted NTFS folder. Copying to another
                 folder or device may use the full image size.
                 Use absolute paths and a new destination on fixed local NTFS. The original stays read-only.
@@ -218,7 +218,7 @@ internal static partial class CommandHelp
                 This experimental mode keeps the APFS identifiers and can retain deleted files.
                 Keep both images private and open only one at a time. Some entries may remain read-only.
                 """:"""
-                为符合条件的单卷平面 APFS 镜像创建可编辑副本。支持 4 MiB 至 16 GiB。
+                为符合条件的单卷平面 APFS 镜像创建可编辑副本。支持 4 MiB 至 64 GiB。
                 超过 512 MiB 时，请选未压缩、未加密的 NTFS 文件夹。复制到别处可能占用全部容量。原件只读。
                 请用绝对路径，在本机固定 NTFS 磁盘上选择新文件名。先用 --preview 核对原件、两个文件名和
                 可用空间。此时不创建文件，也不分配盘符。可用 --expected 比对已保存的完整原件 SHA-256。
@@ -277,7 +277,7 @@ internal static partial class CommandHelp
                 --sparse saves space on NTFS. Use an uncompressed, unencrypted folder.
                 All bytes are checked. A copy can expand to the full size.
                 Use --preserve-volume for a private revision of a supported flat image
-                from 4 MiB to 16 GiB. Supply the saved workspace check from disconnect.
+                from 4 MiB to 64 GiB. Supply the saved workspace check from disconnect.
                 Above 512 MiB, use an uncompressed, unencrypted NTFS folder.
                 Sparse storage is automatic for these larger copies. They can expand.
                 Rebuilding can change up to 256 MiB of data (512 MiB for images of 1 GiB or more).
@@ -294,7 +294,7 @@ internal static partial class CommandHelp
                 新镜像会重新生成容器和卷 UUID、文件编号及根目录时间，Windows 归档标记不保留。
                 --sparse 可在未压缩、未加密的 NTFS 文件夹里节省空间。仍会校验完整镜像。
                 复制到其他位置时可能占用全部容量。
-                --preserve-volume 适用于部分 4 MiB 至 16 GiB 的平面镜像，须提供卸载时留存的工作区校验值。
+                --preserve-volume 适用于部分 4 MiB 至 64 GiB 的平面镜像，须提供卸载时留存的工作区校验值。
                 超过 512 MiB 时，请选未压缩、未加密的 NTFS 文件夹。副本自动节省空间，复制到别处可能占用全部容量。
                 重建时最多改动 256 MiB 文件数据。镜像达到 1 GiB 时，上限提高到 512 MiB。按 4 KiB 页计算。
                 新副本保留原容量、容器和卷标识，可能含有已删除的数据，请妥善保管。

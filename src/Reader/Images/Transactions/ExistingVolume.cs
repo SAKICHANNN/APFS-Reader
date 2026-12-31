@@ -78,7 +78,7 @@ internal sealed partial class ExistingVolume
 
     internal static bool FlatSize(long bytes)=>bytes is >=(4L<<20) and <=(512L<<20) && bytes%B==0;
 
-    internal static bool RevisionSize(long bytes)=>bytes is >=(4L<<20) and <=(16L<<30) && bytes%B==0;
+    internal static bool RevisionSize(long bytes)=>bytes is >=(4L<<20) and <=(64L<<30) && bytes%B==0;
 
     // Private edits and journal replay use the same regular-file limits.
     // The caller holds this input read-only through publication.
@@ -86,7 +86,7 @@ internal sealed partial class ExistingVolume
     {
         cancel.ThrowIfCancellationRequested();
         if(!RevisionSize(input.Length))
-            throw new NotSupportedException("Use a flat APFS image from 4 MiB to 16 GiB, aligned to 4 KiB.");
+            throw new NotSupportedException("Use a flat APFS image from 4 MiB to 64 GiB, aligned to 4 KiB.");
         Need(input.SameFile,"original image changed before inspection");
         var result=new ExistingVolume(new Pages(input),false,cancel);
         Need(input.SameFile,"original image changed during inspection");
@@ -96,7 +96,7 @@ internal sealed partial class ExistingVolume
     ExistingVolume(Pages bytes,bool previous,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
-        Need(bytes.Length is >=(4L<<20) and <=(64L<<30) && bytes.Length%B==0,"image capacity");
+        Need(RevisionSize(bytes.Length),"image capacity");
         image=bytes;
         var box=new Container(image,cancel);
         ContainerId=box.Uuid;

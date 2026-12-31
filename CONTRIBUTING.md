@@ -371,7 +371,8 @@ alongside those from both results. Apple compatibility needs separate testing.
 For larger blank controls, replace `4` with `vector`. Allow 2 GiB free
 in an offline NTFS checkout. The test takes a bounded subset of the
 [APFSVEC1 format](tests/LabChunkVector.cs) on binary stdin. Supply a
-little-endian 64-bit image length after the eight-byte magic. Each run
+little-endian 64-bit image length after the eight-byte magic. This test
+pipe is limited to 16 GiB. Use the generated controls below for 64 GiB. Each run
 is a 64-bit offset, a 32-bit count and its bytes. Start at zero and send
 ordered, disjoint 4 KiB pages totaling at most 1 MiB. Finish with the
 logical length, a zero count and the raw 32-byte SHA-256 of the full
@@ -487,8 +488,9 @@ digests, and all three checkpoints of the new copy without a mount.
 
 For a larger detached save, use the optional Python environment above
 and an uncompressed, unencrypted NTFS checkout with over 2 GiB free.
-Choose `1024`, `4096` or `16384` MiB. The command accepts no image paths.
-Allow several minutes for the repeated full reads at 16 GiB.
+Choose `1024`, `4096`, `16384` or `65536` MiB. The command accepts no image
+paths. At 64 GiB the repeated full reads can take tens of minutes even
+when most of the file is empty.
 
 ```powershell
 $env:APFS_BUILD_OFFLINE = "1"
@@ -512,11 +514,12 @@ through a read-only adapter. That adapter presents an earlier stored
 superblock at offset zero and hides newer descriptor pairs in memory.
 The object maps and file data always come from the actual file. It checks
 file contents, the original extent, the final byte in free space and the
-new file's Windows hint. At 16 GiB the original
-extent starts above 4 GiB. The independent reader also checks both
-unchanged neighbors around the 18 newly allocated pages. Neither step
-mounts a drive. For a separate in-memory test of high-offset transfers,
-run the Release tests with `existing-wide-audit`.
+new file's Windows hint. At 16 GiB the original extent starts above
+4 GiB. At 64 GiB it starts above 16 GiB and the image has 512 allocation
+chunks described by five index blocks. The independent reader also checks
+both unchanged neighbors around the 18 newly allocated pages. Neither
+step mounts a drive. For a separate in-memory test of high-offset
+transfers, run the Release tests with `existing-wide-audit`.
 
 Run `existing-tail --synthetic-only` to check a flat image ending
 one 4 KiB page into its last 4 MiB band. The test builds two controls

@@ -150,7 +150,7 @@ if(args is ["existing-interop","sensitive" or "folded"] && Console.IsOutputRedir
     Suite.ExistingInterop(args[1]=="folded");
     return 0;
 }
-if(args is ["existing-large" or "existing-large-session","--synthetic-only","1024" or "4096" or "16384"])
+if(args is ["existing-large" or "existing-large-session","--synthetic-only","1024" or "4096" or "16384" or "65536"])
 {
     try
     {

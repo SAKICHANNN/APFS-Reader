@@ -12,7 +12,7 @@ internal static partial class Suite
     // APFS pages. The host, discovery and drive letters are never started.
     public static void LargeRevision(int mib,bool session)
     {
-        Require(mib is 1024 or 4096 or 16384 &&
+        Require(mib is 1024 or 4096 or 16384 or 65536 &&
             DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"checkout test sizes");
         using var scratch=new InputPath(Path.GetFullPath(Path.Combine("artifacts","scratch")));
         using var folder=new InputPath(ExistingScratch(session?"large-session-":"large-copy-"));
@@ -63,7 +63,8 @@ internal static partial class Suite
                 var source=ExistingVolume.InspectGenerated(view);
                 Require(source.Available(g.Blocks-1),"test marker in free space");
                 var first=((ExtentData)source.View.Find(name)!.Data!).Parts[0].Physical;
-                Require(first>g.Length/4 && (mib<16384 || first>1L<<32),"distant physical data extent");
+                Require(first>g.Length/4 && (mib<16384 || first>1L<<32) &&
+                    (mib<65536 || first>1L<<34 && g.Chunks==512 && g.Cibs==5),"distant physical data extent");
                 Console.WriteLine($"OFFSET  {first}");
                 var plan=new CopyLayout(source);
                 digest=plan.Digest;

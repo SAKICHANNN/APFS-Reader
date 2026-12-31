@@ -128,7 +128,7 @@ the app. The final filename appears only after successful verification.
 Keep the original and `edited.apfs.apfswork` journal for recovery.
 
 This experimental path supports [some flat APFS images](docs/Architecture.md#saving-a-private-revision-of-a-flat-image)
-from 4 MiB to 16 GiB, including sizes between whole GiB. Above 512 MiB, choose
+from 4 MiB to 64 GiB, including sizes between whole GiB. Above 512 MiB, choose
 an uncompressed, unencrypted NTFS folder. Empty areas can save space.
 Moving the copy elsewhere may require its full size. The local space
 estimate includes room for the journal and some growth during edits.
@@ -153,7 +153,7 @@ the saved check from disconnect and pick a new filename. Both originals
 stay unchanged. **The copy may still contain deleted files.** Keep it private.
 
 This option and `apfs save-image --preserve-volume` support a
-[limited set of flat images from 4 MiB to 16 GiB](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
+[limited set of flat images from 4 MiB to 64 GiB](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
 Rebuilding a copy from its journal can change up to 256 MiB of file
 data, or **512 MiB** for images of 1 GiB or more. This limit counts
 4 KiB pages that differ from the original across the entire session.

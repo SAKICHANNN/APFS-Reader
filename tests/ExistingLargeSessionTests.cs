@@ -55,7 +55,7 @@ internal static partial class Suite
                 var ready=Sample();
                 Require(NativeVolumes.Ready(request,ready) && ready.NativeExistingSha256==digest &&
                     ready.NativeXid==4 && ready.NativeFreeBytes==plan.EditBytes && !File.Exists(output) &&
-                    DriveController.FinalWait(ready)==TimeSpan.FromMinutes(bytes==16L<<30?60:15),
+                    DriveController.FinalWait(ready)==TimeSpan.FromMinutes(bytes>=16L<<30?60:15),
                     "pending sparse copy, edit budget and deadline");
                 fs.Activate();
                 Require(fs.Open(@"\source.bin",0,Edit,out var n,out var h,out _,out _)==0,"original handle");

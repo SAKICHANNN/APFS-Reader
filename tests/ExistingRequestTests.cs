@@ -20,7 +20,8 @@ internal static partial class Suite
     {
         const long m=1L<<20;
         foreach(long size in new[]{4*m,4*m+4096,512*m,512*m+4096,513*m,516*m,1024*m-4096,
-            1024*m,1024*m+4096,2048*m,4096*m,8192*m,16384*m-4096,16384*m})
+            1024*m,1024*m+4096,2048*m,4096*m,8192*m,16384*m-4096,16384*m,16384*m+4096,
+            32768*m,48000*m,48000*m+4096,65536*m-4096,65536*m})
         {
             long rounded=size<=512*m?size:(size-1)/(4*m)*(4*m)+4*m;
             var full=NativeVolumes.CopyBudget(size,rounded);
@@ -35,7 +36,8 @@ internal static partial class Suite
             if(size!=rounded)
                 Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(size,size),"undercharged final band");
         }
-        foreach(long size in new[]{long.MinValue,4*m-4096,512*m+1,1024*m-1,8192*m+512,16384*m+4096,long.MaxValue})
+        foreach(long size in new[]{long.MinValue,4*m-4096,512*m+1,1024*m-1,8192*m+512,65536*m-1,
+            65536*m+4096,long.MaxValue})
             Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(size,4*m),"invalid file size");
         foreach(long seed in new[]{0L,-1,1,4*m+4096,1028*m})
             Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(1024*m,seed),"bad sparse charge");
@@ -81,7 +83,7 @@ internal static partial class Suite
             foreach(var invalid in new[]
             {
                 r with{NativeExistingBytes=null},r with{NativeExistingBytes=1},
-                r with{NativeExistingBytes=4L*1024*1024+1},r with{NativeExistingBytes=(16L<<30)+4096},
+                r with{NativeExistingBytes=4L*1024*1024+1},r with{NativeExistingBytes=(64L<<30)+4096},
                 r with{NativeBaseSha256=null},r with{NativeBaseSha256=digest.ToLowerInvariant()},
                 r with{NativeBaseSha256=new string('0',64)},r with{Checkpoint=null},r with{ExpectedVolumeXid=5},
                 r with{Checkpoint=int.MaxValue,ExpectedVolumeXid=int.MaxValue},r with{Volume=r.ExpectedContainer},
@@ -148,7 +150,8 @@ internal static partial class Suite
                     initial.SampleWorkspace(counters,log,tree.ReportedFreeBytes,closed),image,tree,closed))).Status!;
                 var ready=Sample();
                 foreach(var (size,minutes) in new (long,int)[]{((512L<<20)+4096,15),(513L<<20,15),
-                    (4L<<30,15),((4L<<30)+4096,30),(8L<<30,30),((8L<<30)+4096,45),(16L<<30,60)})
+                    (4L<<30,15),((4L<<30)+4096,30),(8L<<30,30),((8L<<30)+4096,45),(16L<<30,60),
+                    ((16L<<30)+4096,60),(32L<<30,60),((64L<<30)-4096,60),(64L<<30,60)})
                 {
                     var resized=Wire(new("open",Request:r with{NativeExistingBytes=size})).Request!.Validate(true);
                     var status=ready with{Capacity=size,NativeCapacityBytes=size};

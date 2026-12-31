@@ -17,7 +17,8 @@ internal static partial class Suite
         Span<byte> header=stackalloc byte[16];
         pipe.ReadExactly(header);
         long length=ReadInt64LittleEndian(header[8..]);
-        if(!header[..8].SequenceEqual("APFSVEC1"u8) || !ExistingVolume.RevisionSize(length))
+        if(!header[..8].SequenceEqual("APFSVEC1"u8) || length>16L<<30 ||
+            !ExistingVolume.RevisionSize(length))
             throw new InvalidDataException("Expected a supported formatter vector.");
         var runs=new List<(long,byte[])>();
         long end=0;
@@ -78,6 +79,17 @@ internal static partial class Suite
             if(offset==28+Bs)WriteInt32LittleEndian(bad.AsSpan(offset+8),Bs);
             using var test=new MemoryStream(bad);
             Reject<InvalidDataException>(()=>ReadFormatterVector(test),"invalid page vector");
+        }
+        // Move the terminator with the declared length so that only the
+        // test pipe ceiling distinguishes the two otherwise valid inputs.
+        foreach(long length in new[]{16L<<30,(16L<<30)+Bs})
+        {
+            var bounded=body.ToArray();
+            WriteInt64LittleEndian(bounded.AsSpan(8),length);
+            WriteInt64LittleEndian(bounded.AsSpan(28+Bs),length);
+            using var sample=new MemoryStream(bounded);
+            if(length==16L<<30)Require(ReadFormatterVector(sample).Length==length,"largest pipe input");
+            else Reject<InvalidDataException>(()=>ReadFormatterVector(sample),"keep synthetic pipe bounded");
         }
         using var extra=new MemoryStream([..body,1]);
         Reject<InvalidDataException>(()=>ReadFormatterVector(extra),"trailing vector bytes");

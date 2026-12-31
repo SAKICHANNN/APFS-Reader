@@ -634,7 +634,7 @@ letter or starting a filesystem host.
 `NativeImages.SaveRevision` writes a new, full-size file. It requires an
 unmounted, unencrypted single-volume image, its closed workspace, and
 the SHA-256 saved when the workspace was closed. Current limits include
-4 MiB to 16 GiB and up to 128 allocation chunks in two index blocks.
+4 MiB to 64 GiB and up to 512 allocation chunks in five index blocks.
 Snapshots, clones and unsupported volume features prevent a save.
 An active copy can stage up to 128 MiB of new or changed file data per
 checkpoint, or 256 MiB at image sizes of 1 GiB and up. A single recovery
@@ -654,10 +654,11 @@ layout can still prevent publication.
 Free space for metadata and both retained generations can
 reduce this further. A few edits to a larger file can fit because unchanged
 pages keep their original addresses. **Edit a copy** and journal replay
-accept 4 KiB aligned flat images from 4 MiB to 16 GiB. The capacity
+accept 4 KiB aligned flat images from 4 MiB to 64 GiB. The capacity
 check alone does not qualify a volume for editing. The final disconnect
 wait for an existing image above 512 MiB allows 15 minutes per started
-4 GiB of capacity, up to one hour. Progress messages never reset the timer.
+4 GiB of capacity. Images larger than 12 GiB get one hour. Progress
+messages never reset the timer.
 
 Up to 512 MiB, the writer reserves the entire file. Larger saves use
 sparse staging automatically and require an uncompressed, unencrypted
