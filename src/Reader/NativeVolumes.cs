@@ -5,9 +5,9 @@ using Apfs.Reader.Transactions;
 namespace Apfs.Reader;
 
 /// <summary>
-/// Creates a new local volume. Its empty template and append-only recovery
-/// log remain usable independently of the staged APFS file. No existing
-/// target, physical device, writeback or privileged process is supported.
+/// Creates a new local volume or a private copy of an existing image.
+/// Its read-only source and recovery log remain usable independently of
+/// the staged APFS file. Never writes back to a source or physical device.
 /// </summary>
 public static partial class NativeVolumes
 {
@@ -166,6 +166,11 @@ public static partial class NativeVolumes
 
     internal static void ValidateRequest(DriveRequest r,string[] images)
     {
+        if(r.NativeExistingBytes!=null)
+        {
+            ValidateExisting(r,images);
+            return;
+        }
         if(r.NativeDisk is {} disk)ValidateDiskRequest(r,disk);
         if(r.Previous is {PreserveHistory:true} previous)
         {
@@ -187,17 +192,19 @@ public static partial class NativeVolumes
     }
 
     internal static bool Ordinary(DriveStatus s)=>s is
-        {NativeTargetName:null,NativeDisk:null,NativeDiskSha256:null,NativeContainerId:null,NativeVolumeId:null,NativeXid:null,
+        {NativeTargetName:null,NativeExistingSha256:null,NativeDisk:null,NativeDiskSha256:null,NativeContainerId:null,NativeVolumeId:null,NativeXid:null,
          NativeGeneration:null,NativeCapacityBytes:null,NativeFreeBytes:null,NativeSha256:null,NativePreviousSha256:null,NativeHistoryStartXid:null,NativeHistoryKey:null};
 
     internal static bool Ready(DriveRequest r,DriveStatus s)=>r.NativeTarget==null?Ordinary(s):
         Valid(s,false) && s.NativeDisk==r.NativeDisk && s.NativeTargetName==Path.GetFileName(r.NativeTarget) &&
-        (r.Previous is {PreserveHistory:true} continued?Continued(continued,s):
+        (r.NativeExistingBytes!=null?ExistingReady(r,s):s.NativeExistingSha256==null &&
+            (r.Previous is {PreserveHistory:true} continued?Continued(continued,s):
             r.Previous is {} previous?Imported(previous,s):
             s.NativePreviousSha256==null && s.NativeGeneration==0 && s.NativeXid==1 &&
-            s.WorkspaceGeneration==0 && s.WorkspaceBytes==4096);
+            s.WorkspaceGeneration==0 && s.WorkspaceBytes==4096));
 
     internal static bool Same(DriveStatus a,DriveStatus b)=>Ordinary(a)?Ordinary(b):
+        a.NativeExistingSha256==b.NativeExistingSha256 &&
         a.NativeDisk==b.NativeDisk && a.NativePreviousSha256==b.NativePreviousSha256 && a.NativeHistoryStartXid==b.NativeHistoryStartXid &&
         a.NativeTargetName==b.NativeTargetName && a.NativeContainerId==b.NativeContainerId &&
         a.NativeVolumeId==b.NativeVolumeId && a.NativeCapacityBytes==b.NativeCapacityBytes &&
@@ -223,9 +230,10 @@ public static partial class NativeVolumes
             name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 ||
             !DiskStatus(s,name,detached) ||
             s.WorkspaceName!=WorkspacePath(name) || s.NativeContainerId==null || s.NativeVolumeId==null ||
-            !SizesMiB.Any(m=>s.Capacity==((long)m<<20) && s.NativeCapacityBytes==CapacityBytes(m)) ||
             s.NativeFreeBytes>s.NativeCapacityBytes || s.NativeGeneration>s.WorkspaceGeneration ||
-            !Lineage(s,detached))
+            !(s.NativeExistingSha256!=null?ExistingLineage(s,detached):
+                SizesMiB.Any(m=>s.Capacity==((long)m<<20) && s.NativeCapacityBytes==CapacityBytes(m)) &&
+                Lineage(s,detached)))
             return false;
         if(s.NativeHistoryKey!=null && (!detached ||
             !HistoryMatches(s.NativeHistoryKey,s.NativeXid.Value,s.Capacity,s.NativeSha256)))
@@ -242,6 +250,7 @@ public static partial class NativeVolumes
         var budget=tree.AdmissionSpace??throw new IOException("可写新卷缺少空间配额。");
         var result=status with
         {
+            NativeExistingSha256=(image as ExistingActiveImage)?.SourceSha256,
             NativeTargetName=image.Name,NativeContainerId=image.ContainerId,NativeVolumeId=image.Volume,
             NativeXid=current.Xid,NativeGeneration=current.Generation,
             NativeCapacityBytes=budget.CapacityBytes,

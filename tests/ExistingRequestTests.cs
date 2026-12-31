@@ -1,0 +1,140 @@
+using Apfs.Mount;
+using Apfs.Reader;
+using System.Security.Cryptography;
+
+namespace Apfs.Tests;
+
+internal static partial class Suite
+{
+    public static void ExistingRequestTests()
+    {
+        MountRuntime.Prepare();
+        int start=count;
+        string root=ExistingScratch("existing-request-");
+        foreach(bool fold in new[]{false,true})WorkspaceCalls.EditRequest(root,fold);
+        Console.WriteLine($"PASS  {count-start} existing drive requests and receipts without a mount");
+    }
+
+    static partial class WorkspaceCalls
+    {
+        // The actual manager/worker serializer, without a pipe, letter probe or host.
+        static DrivePipe.Message Wire(DrivePipe.Message message)
+        {
+            using var stream=new MemoryStream();
+            DrivePipe.Send(stream,message,default).GetAwaiter().GetResult();
+            stream.Position=0;
+            return DrivePipe.Receive(stream,default).GetAwaiter().GetResult();
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        internal static void EditRequest(string root,bool fold)
+        {
+            string prefix=Path.Combine(root,fold?"folded":"sensitive");
+            string input=prefix+"-source.apfs",target=prefix+"-copy.apfs";
+            string journal=NativeVolumes.WorkspacePath(target);
+            var seed=ExistingFixture(fold);
+            WriteSeed(input,seed);
+            static string Hash(string path)=>Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+            string digest=Hash(input),other=new('B',64);
+            Reject<ArgumentException>(()=>NativeVolumes.ExistingRequest(input,input,'Q',default),"same path");
+            Reject<OperationCanceledException>(()=>NativeVolumes.ExistingRequest(input,target,'Q',new(true)),"cancel");
+            var planned=NativeVolumes.ExistingRequest(input,target,'q',default);
+            var r=Wire(new("open",Request:planned)).Request!.Validate(true);
+            Require(r is {NativeExistingBytes:4194304,Letter:'Q',Checkpoint:4,ExpectedVolumeXid:4} &&
+                r.Images.Single()==input && r.NativeBaseSha256==digest && r.NativeTarget==target &&
+                r.Workspace==journal && !File.Exists(target) && !File.Exists(journal),"check creates nothing");
+            foreach(var invalid in new[]
+            {
+                r with{NativeExistingBytes=null},r with{NativeExistingBytes=1},
+                r with{NativeExistingBytes=4L*1024*1024+1},r with{NativeExistingBytes=513L<<20},
+                r with{NativeBaseSha256=null},r with{NativeBaseSha256=digest.ToLowerInvariant()},
+                r with{NativeBaseSha256=new string('0',64)},r with{Checkpoint=null},r with{ExpectedVolumeXid=5},
+                r with{Checkpoint=int.MaxValue,ExpectedVolumeXid=int.MaxValue},r with{Volume=r.ExpectedContainer},
+                r with{ExpectedContainer=null},r with{Volume=null},r with{HistoryBytes=4L<<20},
+                r with{CheckSpace=false},r with{Partition=2},r with{Letter=null},r with{Workspace=null},
+                r with{CreateWorkspace=false},r with{Workspace=journal+".apfswork"},r with{ResourceStreams=true},
+                r with{AllowPartial=true},r with{NativeTarget=input,Workspace=NativeVolumes.WorkspacePath(input)},
+                r with{Snapshot=4},r with{Images=[input,target]},r with{NativeTarget=null},
+                new DriveRequest{Images=[input],NativeExistingBytes=4L<<20}
+            })Reject<ArgumentException>(()=>invalid.Validate(true),"mixed request");
+
+            using var host=Session.Image(input);
+            var (_,view,volume)=r.SelectVolume(host,default);
+            var catalog=host.Read(volume);
+            Require(host.CheckSpace().Consistent,"space review before worker staging");
+            foreach(var mismatch in new[]{r with{NativeExistingBytes=8L<<20},r with{Volume=Guid.NewGuid()},
+                r with{ExpectedContainer=Guid.NewGuid()},r with{Images=[prefix+"-other.apfs"]},
+                r with{ExpectedVolumeXid=3,Checkpoint=3}})
+                Reject<InvalidDataException>(()=>NativeVolumes.PrepareExisting(mismatch,host,default),"selection changed");
+            Reject<IOException>(()=>NativeVolumes.PrepareExisting(r with{NativeBaseSha256=other},host,default),
+                "original changed");
+            Reject<OperationCanceledException>(()=>NativeVolumes.PrepareExisting(r,host,new(true)),"worker canceled");
+            Require(!File.Exists(journal) && !File.Exists(target),"no files on failed selection");
+            var initial=new DriveStatus
+            {
+                SessionId=Guid.NewGuid(),HostPid=Environment.ProcessId,Letter='Q',StartedUtc=DateTimeOffset.UtcNow,
+                SourceKind="image",SourceName=Path.GetFileName(input),VolumeName=volume.Name,
+                ContainerId=view.Container.Uuid,VolumeId=volume.Uuid,VolumeSerialNumber=123,VolumeXid=volume.Xid,
+                Checkpoint=view.Selection.Checkpoint.Xid,Partition=1,Capacity=catalog.Capacity,ReadOnly=false,
+                WorkspaceName=Path.GetFileName(journal)
+            };
+            DriveStatus ended;
+            var (pin,log,tree,image)=NativeVolumes.PrepareExisting(r,host,default);
+            using(pin)
+            using(log)
+            using(image)
+            {
+                var counters=new MountCounters();
+                var fs=new WorkspaceFileSystem(tree,123,counters,counters.Fail,pending:true,publish:image.Flush);
+                DriveStatus Sample(bool closed=false)=>Wire(new("state",Status:NativeVolumes.Describe(
+                    initial.SampleWorkspace(counters,log,tree.ReportedFreeBytes,closed),image,tree,closed))).Status!;
+                var ready=Sample();
+                Require(NativeVolumes.Ready(r,ready) && ready.NativeExistingSha256==digest &&
+                    !NativeVolumes.Ordinary(ready) && !NativeVolumes.HasPublicationReceipt(ready) &&
+                    !File.Exists(target),"pending checked copy");
+                foreach(var candidate in new[]{ready with{SourceName="different.apfs"},
+                    ready with{NativeExistingSha256=other},ready with{NativeExistingSha256=null},
+                    ready with{NativeTargetName="another.apfs"},ready with{Capacity=8L<<20,NativeCapacityBytes=8L<<20},
+                    ready with{NativeXid=5},ready with{NativeGeneration=1},ready with{WorkspaceBytes=8192}})
+                    Require(!NativeVolumes.Ready(r,candidate),"bind the exact new drive");
+                fs.Activate();
+                if(!fold)
+                {
+                    Require(fs.Open(@"\empty",0,Edit,out var n,out var h,out _,out _)==0,"open original");
+                    Require(fs.SetFileSize(n,h,4097,false,out _)==0 && fs.Flush(n,h,out _)==0,"flush extension");
+                    fs.Cleanup(n,h,@"\empty",0);
+                    fs.Close(n,h);
+                    var active=Sample();
+                    Require(active.NativeXid==5 && active.NativeSha256==null && DriveController.SameDrive(ready,active) &&
+                        !NativeVolumes.Ready(r,active) && !File.Exists(target),"active update");
+                }
+                Require(fs.Drain(),"final drain");
+                ended=Sample(true);
+                Require(DriveController.SameDrive(ready,ended) && NativeVolumes.HasPublicationReceipt(ended) &&
+                    !DriveController.SameDrive(ready,ended with{NativeExistingSha256=other}) &&
+                    !NativeVolumes.Valid(ended,false) && (ended.NativeSha256==digest)==fold,"clean release");
+                foreach(var bad in new[]{ended with{NativeExistingSha256=null},ended with{NativePreviousSha256=digest},
+                    ended with{NativeHistoryStartXid=4},ended with{NativeHistoryKey=other},
+                    ended with{NativeContainerId=Guid.NewGuid()},ended with{NativeVolumeId=Guid.NewGuid()},
+                    ended with{LocalDrive=true},ended with{PublishedWorkspace=true},ended with{NativeXid=3},
+                    ended with{Snapshot=4},ended with{NativeFreeBytes=1},ended with{NativeCapacityBytes=1},
+                    ended with{SourceName=@"folder\private.apfs"},ended with{WorkspaceSha256=digest},
+                    ended with{WorkspaceSha256=ended.NativeSha256},ended with{NativeSha256=fold?other:digest},
+                    ended with{NativeXid=99},ended with{WorkspaceSha256=null},ended with{Errors=1}})
+                    Require(!NativeVolumes.HasPublicationReceipt(bad),"do not accept an unrelated publication");
+                Reject<InvalidOperationException>(()=>NativeVolumeReceipt.Capture(ended),"not generated history");
+                image.Commit();
+            }
+            var check=ImageWorkspaceReceipt.Capture(ended);
+            Require(check.WorkspaceSha256==Hash(journal) && Hash(target)==ended.NativeSha256 &&
+                Hash(input)==digest && !File.Exists(NativeVolumes.BasePath(target)),"all stored bytes");
+            Reject<IOException>(()=>NativeVolumes.ExistingRequest(input,target,'Q',default),"destination occupied");
+            var again=NativeVolumes.ExistingRequest(target,prefix+"-next.apfs",'Q',default);
+            Require(again.NativeBaseSha256==ended.NativeSha256 && again.Volume==r.Volume &&
+                again.ExpectedContainer==r.ExpectedContainer && again.Checkpoint==(ulong)ended.NativeXid!,
+                "saved copy can be selected for the next edit");
+            Console.WriteLine($"COPY  {Path.GetFileName(root)} {Path.GetFileName(prefix)} {digest} "+
+                $"{ended.WorkspaceSha256} {ended.NativeSha256} {ended.NativeXid}");
+        }
+    }
+}

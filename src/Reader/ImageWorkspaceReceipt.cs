@@ -30,7 +30,8 @@ public sealed class ImageWorkspaceReceipt
     public static ImageWorkspaceReceipt Capture(DriveStatus ended)
     {
         ArgumentNullException.ThrowIfNull(ended);
-        if(!NativeImages.HasImageWorkspaceReceipt(ended) || ended.NativeTargetName!=null ||
+        if(!NativeImages.HasImageWorkspaceReceipt(ended) ||
+            ended.NativeTargetName!=null && ended.NativeExistingSha256==null ||
             ended.Errors!=0 || ended.NeedsAttention)
             throw new InvalidOperationException(MountRuntime.EnglishLabels?
                 "Disconnect the editable image safely before saving its workspace check.":

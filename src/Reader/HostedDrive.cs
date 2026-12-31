@@ -179,7 +179,23 @@ internal sealed class HostedDrive
         if(catalog.NeedsAttention && !request.AllowPartial)
             throw new InvalidOperationException("索引或版本存在风险，请核对警告后再决定是否挂载。\n"+warning);
         cancel.ThrowIfCancellationRequested();
-        if(request.Workspace is string destination)
+        if(request.NativeExistingBytes!=null)
+        {
+            if(pick!=null || imageCheck!=null || indexed!=null || liveDevice!=null)
+                throw new InvalidDataException("Unexpected selection for an editable APFS copy.");
+            await report("正在核对原件并准备独立的 APFS 副本…").ConfigureAwait(false);
+            WorkspaceTree? prepared=null;
+            await NativeVolumes.DuringPreparation(report,cancel,(meter,token)=>
+            {
+                (pin,log,prepared,native)=NativeVolumes.PrepareExisting(request,session,token,meter.Source(false));
+            }).ConfigureAwait(false);
+            if(prepared==null || native is not ExistingActiveImage copy || copy.SourceSha256!=request.NativeBaseSha256)
+                throw new InvalidDataException("The private APFS copy could not be verified.");
+            await report($"正在将 APFS 副本接入 Windows {letter}: …").ConfigureAwait(false);
+            cancel.ThrowIfCancellationRequested();
+            workspace=WorkspaceMount.Start(prepared,letter,pending:true,publish:copy.Flush);
+        }
+        else if(request.Workspace is string destination)
         {
             if(indexed!=null)
             {

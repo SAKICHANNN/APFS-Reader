@@ -55,7 +55,7 @@ public partial class DriveCenter
             throw new IOException(DriveText.ImageReceiptMissing);
         DisplayReceipt(new Publication(ended.NativeTargetName!,ended.NativeVolumeId!.Value,ended.NativeXid!.Value,
             ended.NativeDiskSha256??ended.NativeSha256!,ended.NativeHistoryKey,
-            ended.NativeXid is not >=2?null:ended.NativeDisk!=null?
+            ended.NativeXid is not >=2 || ended.NativeExistingSha256!=null?null:ended.NativeDisk!=null?
                 NativeVolumeReceipt.CaptureDisk(ended):NativeVolumeReceipt.Capture(ended),
             WholeDisk:ended.NativeDisk!=null));
         closing=false;

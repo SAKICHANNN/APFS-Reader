@@ -7,8 +7,8 @@ namespace Apfs.Reader;
 public static partial class NativeVolumes
 {
     // Keep clone/import and history continuation separate. Only continuation
-    // requires an independently verified predecessor to remain pinned until
-    // release, and only it can give the NEW file its source's two UUIDs.
+    // requires proof of generated history. An editable copy of a regular
+    // image has a separate mode and does not use generated-history keys.
     static bool SupportedHistory(long bytes)=>SizesMiB.Any(size=>((long)size<<20)==bytes);
 
     internal static bool HistoryMatches(string? text,int xid,long bytes,string? sha)=>

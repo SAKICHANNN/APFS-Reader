@@ -482,6 +482,21 @@ live catalog, even with a new selection of the same checkpoint, blocks
 release. Only the drained state has an output digest. It must still
 match the complete staging readback before the final rename.
 
+The existing-image drive request has its own size and source digest.
+The worker validates the request again, reopens the selected regular
+file read-only, checks the current volume, and compares the digest
+before creating the adjacent journal. The writer binds to the same
+catalog before the drive can accept an operation. Detach returns three
+distinct checks for the original, the journal and the new file. An idle
+copy must match every byte of the original. After the first new APFS
+checkpoint the two image checks must differ. This mode can export a
+workspace check, but cannot issue a generated-volume history receipt.
+
+The `existing-request` test passes requests and replies through the
+actual message encoder in memory. It runs the worker's preparation
+step and dispatches file operations directly, without assigning a
+letter or starting a filesystem host.
+
 ### Saving a private revision of a flat image
 
 `NativeImages.SaveRevision` writes a new, full-size file. It requires an

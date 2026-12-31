@@ -50,7 +50,8 @@ public sealed class NativeVolumeReceipt
 
     public static NativeVolumeReceipt Capture(DriveStatus ended)
     {
-        if(ended.NativeDisk!=null || !NativeVolumes.HasPublicationReceipt(ended) || ended.NativeXid is not >=2)
+        if(ended.NativeDisk!=null || ended.NativeExistingSha256!=null ||
+            !NativeVolumes.HasPublicationReceipt(ended) || ended.NativeXid is not >=2)
             throw new InvalidOperationException("需要已写入内容且通过安全卸载核对的镜像回执。");
         return new(ended.Capacity,ended.NativeContainerId!.Value,ended.NativeVolumeId!.Value,
             ended.NativeXid.Value,ended.NativeSha256!.ToUpperInvariant(),ended.NativeHistoryKey);

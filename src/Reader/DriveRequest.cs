@@ -35,8 +35,8 @@ public sealed record DriveRequest
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? ExpectedWorkspace {get;init;}
 
-    // Only NativeVolumes.StartAsync supplies this pair. The worker repeats
-    // all checks including the digest of the read-only fresh base.
+    // Native volume requests supply this pair. The worker repeats all
+    // checks, including the digest of the read-only source.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? NativeTarget {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
@@ -49,6 +49,10 @@ public sealed record DriveRequest
     // worker also checks both against the actual pinned file before staging.
     [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     internal long? HistoryBytes {get;init;}
+    // A checked copy of a flat, existing volume has no blank template or
+    // generated-history key. Its complete source digest travels in NativeBaseSha256.
+    [JsonInclude,JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    internal long? NativeExistingBytes {get;init;}
 
     public Guid? ExpectedContainer {get;init;}
     public ulong? ExpectedVolumeXid {get;init;}
@@ -178,7 +182,8 @@ public sealed record DriveRequest
                 throw new ArgumentException("请选择不同的本地镜像文件或稀疏包。");
             paths[i]=full;
         }
-        if(NativeTarget!=null || NativeBaseSha256!=null || Previous!=null || HistoryBytes!=null || NativeDisk!=null)
+        if(NativeTarget!=null || NativeBaseSha256!=null || Previous!=null || HistoryBytes!=null ||
+            NativeDisk!=null || NativeExistingBytes!=null)
             NativeVolumes.ValidateRequest(this,paths);
         if(Workspace!=null && seen.Contains(Workspace))
             throw new ArgumentException("请将本地改动文件与来源镜像分开。");
@@ -254,6 +259,9 @@ public sealed record DriveStatus
     public string? NativeDiskSha256 {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? NativePreviousSha256 {get;init;}
+    /// <summary>All bytes of the original flat image, only for an editable copy.</summary>
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? NativeExistingSha256 {get;init;}
     // Only for a verified continuation that keeps the source UUIDs.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public int? NativeHistoryStartXid {get;init;}

@@ -14,6 +14,7 @@ internal sealed partial class ExistingVolume
     readonly SortedSet<int> objects=[];
     readonly Dictionary<ulong,int> nodes=[];
     readonly int containerPages;
+    internal readonly Guid ContainerId;
     internal readonly VolumeHeader Volume;
     internal readonly Checkpoint Checkpoint;
     internal readonly ImageTree Catalog,References;
@@ -65,12 +66,14 @@ internal sealed partial class ExistingVolume
     internal static ExistingVolume InspectGenerated(ChunkPageView source,CancellationToken cancel=default)
         =>new(new Pages(source),false,cancel);
 
+    internal static bool FlatSize(long bytes)=>bytes is >=(4L<<20) and <=(512L<<20) && bytes%B==0;
+
     // A single open regular file, held read-only by the caller until
     // publication. Never adopt a path or a device supplied as an ISource.
     internal static ExistingVolume BorrowFlat(ImageSource input,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
-        if(input.Length is <(4L<<20) or >(512L<<20) || input.Length%B!=0)
+        if(!FlatSize(input.Length))
             throw new NotSupportedException("This save mode requires a 4 to 512 MiB flat APFS image.");
         Need(input.SameFile,"original image changed before inspection");
         var result=new ExistingVolume(new Pages(input),false,cancel);
@@ -84,6 +87,7 @@ internal sealed partial class ExistingVolume
         Need(bytes.Length is >=(4L<<20) and <=(64L<<30) && bytes.Length%B==0,"image capacity");
         image=bytes;
         var box=new Container(image,cancel);
+        ContainerId=box.Uuid;
         Need(!previous || box.Checkpoints.Count>1,"prior checkpoint missing");
         Checkpoint=box.Checkpoints[previous?1:0];
         ulong xid=Checkpoint.Xid;
