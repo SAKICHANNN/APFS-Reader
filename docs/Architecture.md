@@ -882,6 +882,15 @@ identity covers the full disk digest, geometry, partition ID and the
 selected APFS view. A journal for the extracted partition or for another
 disk containing the same APFS bytes cannot be replayed here.
 
+`NativeImages.SaveDiskRevision` requires a closed journal and the saved
+workspace digest. The initial API supports 4, 16, 64 and 128 MiB APFS
+partitions in regular `.img` files. It creates a separate file with new
+disk and partition IDs, verifies the complete disk and the APFS bytes
+separately and rechecks both inputs before publication. Keep this copy
+private. It preserves the APFS identities, old checkpoints and unused
+bytes, which may include deleted data. Keep it separate from the
+original when opening volumes by UUID.
+
 The [managed edit test](../CONTRIBUTING.md#rewriting-a-large-recording)
 rewrites data across 4 GiB and 8 GiB and reads both versions back. The
 offline import, sparse history and independent reader tests exercise

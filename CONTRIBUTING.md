@@ -486,15 +486,31 @@ file is compared, including the markers crossing 2, 4 and 8 GiB. The
 generator and verifier leave their files under `artifacts/scratch`.
 No drive letters or administrator access are used.
 
-### Check an existing GPT input
+### Save an existing GPT image
 
-Run `existing-disk` with the Release tests and both public APFS fixtures.
-The test builds fresh 512-byte and 4096-byte sector disk files under
-`artifacts/scratch`. It checks the entire disk against the workspace,
-then replays edits in the bounded APFS partition in memory. Controls
-include a second disk with identical APFS bytes, mismatched journals,
-altered padding and a valid unrelated partition with repaired GPT CRCs.
-No drive is mounted. Allow 80 MiB of free space per run.
+Build the Release tests and prepare both public APFS fixtures. Use
+the pinned libfsapfs environment above for independent readback.
+Allow 300 MiB of free space including the safety reserve. The files
+stay under `artifacts/scratch`. No drive is mounted.
+
+```powershell
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-disk |
+    python -I -B -X utf8 tools/check-existing-disk.py
+```
+
+Four runs combine both case rules and both sector sizes. Each keeps
+the input and journal, publishes a new disk file and reads the previous
+and current APFS checkpoints. The Python check selects the older
+descriptor in a memory copy of the result. It checks both GPT tables,
+all padding, disk and partition digests, all 44 original paths and the
+edited file contents. For the LZFSE fork the independent reader may
+only be able to compare both stored attributes. The managed test also
+checks the decoded content digest.
+
+Refusal cases include a second disk with identical APFS bytes, a stale
+journal check, altered alignment space and a valid unrelated partition
+with correct GPT CRCs. The tests cancel at three stages and check that
+a competing file arriving during publication is preserved.
 
 ### Save an existing multi-chunk image
 

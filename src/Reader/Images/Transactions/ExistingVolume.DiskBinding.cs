@@ -35,19 +35,27 @@ internal sealed partial class ExistingVolume
 
             // Header, table and alignment bytes match the canonical layout.
             // Recheck them after hashing the entire APFS partition.
-            using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            progress?.Invoke(0,input.Length);
-            hash.AppendData(envelope.Leading);
-            PartitionSha256=Source.image.Hash(cancel,
-                (at,_)=>progress?.Invoke(part.Start+at,input.Length),(_,data)=>hash.AppendData(data));
-            hash.AppendData(envelope.Trailing);
-            DiskSha256=Convert.ToHexString(hash.GetHashAndReset());
-            progress?.Invoke(input.Length,input.Length);
-            cancel.ThrowIfCancellationRequested();
+            (DiskSha256,PartitionSha256)=Source.DiskDigests(layout,envelope,cancel,progress);
             envelope.Verify(input);
             Identity=Session.DiskWorkspaceIdentity(layout,part,box,Source.View,DiskSha256,cancel);
             Need(input.SameFile,"disk image changed during inspection");
         }
+    }
+
+    internal (string Disk,string Partition) DiskDigests(NativeDiskLayout layout,GptEnvelope envelope,
+        CancellationToken cancel,Action<long,long>? progress)
+    {
+        cancel.ThrowIfCancellationRequested();
+        Need(layout.PartitionBytes==Length,"partition length changed");
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        progress?.Invoke(0,layout.DiskBytes);
+        hash.AppendData(envelope.Leading);
+        string partition=image.Hash(cancel,
+            (at,_)=>progress?.Invoke(layout.PartitionStart+at,layout.DiskBytes),(_,data)=>hash.AppendData(data));
+        hash.AppendData(envelope.Trailing);
+        progress?.Invoke(layout.DiskBytes,layout.DiskBytes);
+        cancel.ThrowIfCancellationRequested();
+        return (Convert.ToHexString(hash.GetHashAndReset()),partition);
     }
 
     internal sealed partial class Editor

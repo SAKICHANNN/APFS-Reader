@@ -58,28 +58,37 @@ public static partial class NativeImages
         if(!input.SameFile)throw new IOException("The original image changed during replay.");
         cancel.ThrowIfCancellationRequested();
 
-        void Recheck()
-        {
-            Report(progress,cancel,"Rechecking both originals");
-            pin.VerifyLocalHistory();
-            var verified=ImageVerification.Run(input,cancel,progress);
-            if(!verified.StoredSha256.Equals(sourceHash,StringComparison.OrdinalIgnoreCase) ||
-                WorkspaceReceipt.Capture(log,pin.Stream,identity,receipt.Sha256,cancel,progress)!=receipt)
-                throw new IOException("The original image or workspace changed during verification.");
-            pin.VerifyLocalHistory();
-            if(!input.SameFile)throw new IOException("The original image changed during verification.");
-            cancel.ThrowIfCancellationRequested();
-        }
+        void Recheck()=>RecheckOriginals(pin,input,log,receipt,sourceHash,cancel,progress);
         return use(new(next,layout,receipt,sourceHash,outputHash,original.Checkpoint.Xid,Recheck));
+    }
+
+    static void RecheckOriginals(WorkspaceFileGuard pin,ImageSource input,WorkspaceLog log,
+        WorkspaceReceipt receipt,string sourceHash,CancellationToken cancel,IProgress<ScanProgress>? progress)
+    {
+        Report(progress,cancel,"Rechecking both originals");
+        pin.VerifyLocalHistory();
+        var verified=ImageVerification.Run(input,cancel,progress);
+        if(!verified.StoredSha256.Equals(sourceHash,StringComparison.OrdinalIgnoreCase) ||
+            WorkspaceReceipt.Capture(log,pin.Stream,receipt.SourceId,receipt.Sha256,cancel,progress)!=receipt)
+            throw new IOException("The original image or workspace changed during verification.");
+        pin.VerifyLocalHistory();
+        if(!input.SameFile)throw new IOException("The original image changed during verification.");
+        cancel.ThrowIfCancellationRequested();
     }
 
     static ImageResult WriteRevision(Draft draft,string destination,CancellationToken cancel,
         IProgress<ScanProgress>? progress)
     {
-        var (next,layout,receipt,sourceHash,outputHash,_,recheck)=draft;
         cancel.ThrowIfCancellationRequested();
-        using var stage=layout==null?FreshImageFile.Create(destination,next.Length):
-            FreshImageFile.CreateCopy(destination,layout);
+        using var stage=draft.Layout==null?FreshImageFile.Create(destination,draft.Next.Length):
+            FreshImageFile.CreateCopy(destination,draft.Layout);
+        return PublishRevision(draft,destination,stage,cancel,progress,static result=>result);
+    }
+
+    static T PublishRevision<T>(Draft draft,string destination,FreshImageFile stage,CancellationToken cancel,
+        IProgress<ScanProgress>? progress,Func<ImageResult,T> check)
+    {
+        var (next,layout,receipt,sourceHash,outputHash,_,recheck)=draft;
         var buffer=new byte[layout==null?MiB:ExistingVolume.CopyLayout.Unit];
         try
         {
@@ -100,9 +109,10 @@ public static partial class NativeImages
                 result=InspectRevision(file,next,destination,outputHash,sourceHash,receipt,cancel);
             }
 
+            var verified=check(result);
             recheck();
             stage.Commit(cancel);
-            return result;
+            return verified;
         }
         catch(OperationCanceledException error) when(cancel.IsCancellationRequested)
         {

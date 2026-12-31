@@ -17,7 +17,7 @@ internal static partial class Suite
         foreach(int sector in new[]{512,4096})
             foreach(bool fold in new[]{false,true})
                 WorkspaceCalls.ExistingDisk(root,sector,fold);
-        Console.WriteLine($"PASS  {count-start} closed GPT input checks");
+        Console.WriteLine($"PASS  {count-start} closed GPT revision checks");
     }
 
     static partial class WorkspaceCalls
@@ -106,6 +106,15 @@ internal static partial class Suite
                 Require(lab.Fs.Drain() && lab.Stops==0,"clean disk workspace close");
                 expected=lab.Log.Fingerprint!;
             }
+            var (digest,generation)=CheckDiskReplay(prefix,plan,disk,inner,identity,expected,payload);
+            var result=SaveEditedDisk(prefix,plan,disk,inner,expected,digest,generation,payload,sector==512 && !fold);
+            Console.WriteLine($"DISK-INPUT  {Path.GetFileName(root)} {label} {result.SourceSha256} {result.SourcePartitionSha256} {expected} {digest} {result.Sha256}");
+        }
+
+        static (string Digest,long Generation) CheckDiskReplay(string prefix,NativeDiskLayout plan,byte[] disk,
+            byte[] inner,string identity,string expected,byte[] payload)
+        {
+            string path=prefix+".img",journal=prefix+".apfswork";
             using var input=new ImageSource(path);
             using var stop=new CancellationTokenSource();
             Reject<OperationCanceledException>(()=>new ExistingVolume.DiskBinding(input,new(true)),
@@ -147,7 +156,86 @@ internal static partial class Suite
                 "disk journal replay inside original APFS volume");
             Require(receipt==WorkspaceReceipt.Capture(log,pin.Stream,identity,expected) && input.SameFile,
                 "pinned originals retained");
-            Console.WriteLine($"DISK-INPUT  {Path.GetFileName(root)} {label} {binding.DiskSha256} {binding.PartitionSha256} {expected} {next.Digest}");
+            return (next.Digest,receipt.Generation);
+        }
+
+        static DiskRevisionResult SaveEditedDisk(string prefix,NativeDiskLayout plan,byte[] disk,byte[] inner,
+            string expected,string planned,long generation,byte[] payload,bool faults)
+        {
+            string path=prefix+".img",journal=prefix+".apfswork",saved=prefix+"-saved.img";
+            string other=prefix+"-other.img",unused=prefix+"-unused.img";
+            DiskRevisionResult Save(string name,CancellationToken cancel=default,RevisionWatch? progress=null)=>
+                NativeImages.SaveDiskRevision(path,journal,name,expected.ToLowerInvariant(),cancel,progress);
+            static string Hash(ReadOnlySpan<byte> data)=>Convert.ToHexString(SHA256.HashData(data));
+            Reject<IOException>(()=>Save(path),"no in-place GPT edits");
+            Reject<IOException>(()=>Save(prefix+".apfs"),"no flat destination for a disk");
+            Reject<ArgumentException>(()=>NativeImages.SaveDiskRevision(path,journal,unused,new string('0',64)),
+                "missing saved check");
+            Reject<InvalidDataException>(()=>NativeImages.SaveDiskRevision(path,journal,unused,new string('B',64)),
+                "stale saved check");
+            Reject<InvalidDataException>(()=>NativeImages.SaveDiskRevision(other,journal,unused,expected),
+                "same volume, different disk");
+            Reject<OperationCanceledException>(()=>Save(unused,new(true)),"cancel before opening originals");
+            using(var held=new FileStream(journal,FileMode.Open,FileAccess.Read,FileShare.None))
+                Reject<IOException>(()=>Save(unused),"in-use disk workspace");
+            if(faults)
+            {
+                string bad=prefix+"-gap.img";
+                var tampered=disk.ToArray();
+                tampered[Edge-1]=1;
+                WriteSeed(bad,tampered);
+                Reject<InvalidDataException>(()=>NativeImages.SaveDiskRevision(bad,journal,unused,expected),
+                    "unknown data in the alignment gap");
+                foreach(string phase in new[]{"Writing the edited copy","Checking the complete GPT image",
+                    "Rechecking both originals"})
+                {
+                    using var stop=new CancellationTokenSource();
+                    Reject<OperationCanceledException>(()=>Save(unused,stop.Token,new(update=>
+                    {
+                        if(update.Step==phase && (phase!="Writing the edited copy" || update.Count>0))
+                            stop.Cancel();
+                    })),"cancel at "+phase);
+                    Require(stop.IsCancellationRequested && !File.Exists(unused),"no final name after cancellation");
+                }
+                string race=prefix+"-late.img";
+                Reject<IOException>(()=>Save(race,progress:new(update=>
+                {
+                    if(update.Step=="Rechecking both originals")WriteSeed(race,[4,5,6]);
+                })),"competing file arrived after GPT readback");
+                Require(File.ReadAllBytes(race) is [4,5,6],"preserve late arrival");
+            }
+            Require(!File.Exists(unused) && !File.Exists(saved),"refused saves leave no published image");
+            var result=Save(saved);
+            var layout=result.Layout;
+            Guid[] ids=[plan.DiskId,plan.PartitionId,layout.DiskId,layout.PartitionId,result.ContainerId,result.VolumeId];
+            Require(ids.Distinct().Count()==ids.Length && layout.SectorBytes==plan.SectorBytes &&
+                layout.PartitionBytes==plan.PartitionBytes,"new GPT identities, same disk geometry");
+            Reject<IOException>(()=>Save(saved),"never replace the result");
+            byte[] bytes=File.ReadAllBytes(saved);
+            Require(result.Path==saved && result.Sha256==Hash(bytes) && result.Bytes==disk.Length &&
+                result.PartitionSha256==planned && planned==Hash(bytes.AsSpan(Edge,inner.Length)) &&
+                result.WorkspaceSha256==expected && result.Generation==generation &&
+                result.SourceSha256==Hash(disk) && result.SourcePartitionSha256==Hash(inner) &&
+                File.ReadAllBytes(path).SequenceEqual(disk) && Hash(File.ReadAllBytes(journal))==expected,
+                "complete receipt and originals unchanged");
+            using var source=new BufferSource(bytes);
+            Require(GptEnvelope.Inspect(source).Layout==layout,"reopen both tables of published copy");
+            using var image=Session.Image(saved);
+            var part=image.Layout.Single();
+            var view=image.Inspect(part);
+            var tree=image.Read(view.Selection.Volumes.Single());
+            Require(image.CheckSpace().Consistent && view.Container.Uuid==result.ContainerId &&
+                view.Container.Latest.Xid==5 && tree.Volume.Uuid==result.VolumeId &&
+                tree.Find("renamed")?.ObjectId==18 && Contents(tree,"note").SequenceEqual(payload),
+                "ordinary reader sees the new checkpoint");
+            var prior=image.Inspect(part,4);
+            var old=image.Read(prior.Selection.Volumes.Single());
+            Require(old.Find("empty")?.ObjectId==18 && old.Find("renamed")==null && old.Find("note")==null &&
+                old.Volume.Uuid==result.VolumeId && old.ComputeHash(old.Find("dir/compressed-lzfse-fork")!)==
+                "5f46d97f947137dcf974fc19914c547acd18fcdb25124c846c1100f8b3fbca5f" &&
+                tree.ComputeHash(tree.Find("dir/compressed-lzfse-fork")!)==old.ComputeHash(old.Find("dir/compressed-lzfse-fork")!),
+                "original APFS checkpoint and compressed data retained");
+            return result;
         }
     }
 }
