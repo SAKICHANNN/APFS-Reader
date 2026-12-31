@@ -104,12 +104,12 @@ internal sealed partial class ExistingVolume
 
         // Only visible user paths. Never edit a descendant of a hidden,
         // synthetic or ambiguous directory by supplying its numeric ID.
-        void Directory(ulong parent)
+        void Directory(ulong parent,ulong forbidden=0)
         {
             var visited=new HashSet<ulong>();
             while(parent!=2)
             {
-                Need(parent>=16 && visited.Add(parent) && visited.Count<=256,"reserved or cyclic directory");
+                Need(parent>=16 && parent!=forbidden && visited.Add(parent) && visited.Count<=256,"reserved or cyclic directory");
                 var entry=rows.SingleOrDefault(r=>Type(r)==3 && Id(r)==parent);
                 Need(entry is {Value.Length:>=100} && entry.Key.Length==8,"missing directory");
                 ReadOnlySpan<byte> p=entry!.Value;

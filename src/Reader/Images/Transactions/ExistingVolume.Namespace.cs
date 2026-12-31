@@ -61,12 +61,13 @@ internal sealed partial class ExistingVolume
             return record!;
         }
 
-        void CheckEntry(ulong id,ulong parent,byte[] name,bool folder)
+        ImageTreeRecord CheckEntry(ulong id,ulong parent,byte[] name,bool folder)
         {
             var entries=rows.Where(r=>Type(r)==9 && r.Value.Length>=8 && U(r.Value)==id).ToArray();
             Need(entries.Length==1 && Id(entries[0])==parent && entries[0].Key.AsSpan(12).SequenceEqual(name) &&
                 entries[0].Value.Length==18 && ReadUInt16LittleEndian(entries[0].Value.AsSpan(16))==(folder?4:8),
                 "ambiguous directory entry");
+            return entries[0];
         }
 
         // Verify the old child count before changing the directory. The
