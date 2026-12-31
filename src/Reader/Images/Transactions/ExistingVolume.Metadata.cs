@@ -55,7 +55,7 @@ internal sealed partial class ExistingVolume
             int omap=ObjectMap(volume.ObjectMap,ids.Select((oid,i)=>MapEntry(oid,pages[i])));
             // Count the volume's data and metadata before adding the
             // container-owned APSB and container OMAP objects.
-            ulong added=(ulong)allocated.Count,freed=(ulong)(released.Count-source.containerPages);
+            ulong added=(ulong)allocated.Count,freed=(ulong)(ReleaseCount-source.containerPages);
             Need(freed<=volume.AllocatedBlocks,"volume allocation underflow");
             int header=TakePage();
             var b=Clone((int)volume.Block,volume.Id);

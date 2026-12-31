@@ -68,7 +68,7 @@ internal sealed partial class ExistingVolume
             else
             {
                 Need(files>0,"inconsistent file count");
-                DropExtents(file,item.Stream);
+                foreach(var range in DetachExtents(file,item.Stream))AppendRun(removed,range.First,range.Count);
                 files--;
             }
             Need(rows.Remove(Inode(file)),"missing deletion inode");

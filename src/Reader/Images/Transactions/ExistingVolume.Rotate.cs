@@ -38,7 +38,7 @@ internal sealed partial class ExistingVolume
             // Keep the last live objects and the generation preceding them.
             // Release older runs only in the new map. They cannot have
             // been selected for this transaction by TakePage.
-            DeferredRun[] pending=[..a.Main.Runs.Where(r=>r.Xid==xid-1),..Runs(xid,released)];
+            DeferredRun[] pending=[..a.Main.Runs.Where(r=>r.Xid==xid-1),..released];
             var main=ImageTree.EncodeQueue(a.Main,pending,xid,a.First,source.BlockCount);
             main.Descriptor.CopyTo(sm,240);
             Stage(PublicationStage.Space,mainTarget,main.Root);

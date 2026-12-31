@@ -6,6 +6,80 @@ namespace Apfs.Tests;
 
 internal static partial class Suite
 {
+    // The generated body is sparse in memory only. Its APFS mapping is
+    // fully allocated. No sampled image is ever applied to a sink.
+    static void LargeExistingPatch()
+    {
+        const long length=(9L<<30)+37,offset=(4L<<30)-5;
+        const int block=4096;
+        int pages=(int)((length+block-1)/block);
+        int reads=0;
+        int Read(long at,Span<byte> part)
+        {
+            reads++;
+            for(int i=0;i<part.Length;i++)
+            {
+                long x=at+i;
+                part[i]=(byte)(x*19+(x>>27)*7+91);
+            }
+            return part.Length;
+        }
+        using var seed=ChunkVolume.Create(65536,Guid.NewGuid(),Guid.NewGuid(),"Video",ExistingStamp-10000);
+        using var initial=seed.Next(ExistingStamp,
+            [new(16,2,"clip.bin",length,Read,ExistingStamp,ExistingStamp,ExistingStamp,ExistingStamp)],ChunkReadMode.Sample);
+        var before=ExistingVolume.InspectGenerated(initial.View);
+        Require(before.DataPages==pages && before.References.Records.Length==1,"large input run");
+        var bytes=ExistingBody(33,8198);
+        reads=0;
+        long start=GC.GetAllocatedBytesForCurrentThread();
+        var change=ExistingVolume.Revision.Patch(before,16,offset,bytes,ExistingStamp+1000);
+        long used=GC.GetAllocatedBytesForCurrentThread()-start;
+        Require(used<1<<20 && reads<=8 && change.RetiredBlocks==4 && change.PayloadPages.Length==4,
+            "bounded four-page write across 4 GiB");
+        var expected=bytes.ToArray();
+        Array.Clear(bytes);
+        var after=new Publication(change).Verified;
+        Require(after.DataPages==pages && after.References.Records.Length==3,"split retained prefix and suffix");
+        var file=after.View.Find("clip.bin")!;
+        var old=before.View.Find("clip.bin")!;
+        Require(file.Length==length && old.Length==length,"64-bit file length");
+        foreach(long at in new[]{0L,offset-65,offset+201,offset+8191,(8L<<30)-17,length-17})
+        {
+            int n=(int)Math.Min(16384,length-at);
+            var body=new byte[n];
+            var observed=new byte[n];
+            Read(at,body);
+            before.View.Read(old,at,observed);
+            Require(observed.SequenceEqual(body),"old range unchanged");
+            int first=(int)Math.Clamp(offset-at,0,n),end=(int)Math.Clamp(offset+expected.Length-at,0,n);
+            if(first<end)expected.AsSpan((int)(at+first-offset),end-first).CopyTo(body.AsSpan(first));
+            after.View.Read(file,at,observed);
+            Require(observed.SequenceEqual(body),"partial overwrite window");
+        }
+        var same=ExistingVolume.Revision.Patch(after,16,offset,expected,ExistingStamp+2000);
+        Require(same.RetiredBlocks==0 && same.PayloadPages.Length==0,"no duplicate write of equal bytes");
+        var tail=ExistingVolume.Revision.Patch(after,16,length-1,[0xab],ExistingStamp+2000);
+        var last=new Publication(tail).Verified;
+        var page=new byte[block];
+        last.CopyTo((long)tail.PayloadPages.Single()*block,page);
+        Require(page[36]==0xab && !page.AsSpan(37).ContainsAnyExcept((byte)0),"clean partial page at EOF");
+        foreach(long invalid in new[]{-1L,length-1,length,long.MaxValue})
+            Reject<InvalidDataException>(()=>ExistingVolume.Revision.Patch(after,16,invalid,[1,2],ExistingStamp+2000),
+                "outside large file");
+        Reject<InvalidDataException>(()=>ExistingVolume.Revision.Patch(after,16,offset,[],ExistingStamp+2000),
+            "empty patch");
+        Reject<OperationCanceledException>(()=>ExistingVolume.Revision.Patch(after,16,offset,[2],ExistingStamp+2000,new(true)),
+            "cancel large patch");
+        start=GC.GetAllocatedBytesForCurrentThread();
+        var drop=ExistingVolume.Revision.Delete(last,new(16,2,"clip.bin"),ExistingStamp+3000);
+        long cost=GC.GetAllocatedBytesForCurrentThread()-start;
+        Require(drop.RetiredBlocks==pages && cost<1<<20,"bounded retirement planning");
+        var empty=new Publication(drop).Verified;
+        Require(empty.DataPages==0 && empty.DeferredPages>=pages && last.View.Find("clip.bin")!.Length==length,
+            "deferred large-file deletion");
+        Console.WriteLine($"PATCH  {length} bytes, planned write {used} bytes, planned removal {cost} bytes");
+    }
+
     static void PatchExisting(byte[] original)
     {
         const int B=4096;

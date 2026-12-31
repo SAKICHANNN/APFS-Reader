@@ -1,0 +1,122 @@
+using Apfs.Reader.Images;
+
+namespace Apfs.Reader.Transactions;
+
+internal sealed partial class ExistingVolume
+{
+    internal sealed partial class Revision
+    {
+        readonly record struct Extent(int First,int Count);
+
+        static void AppendRun(List<Extent> runs,int first,int count)
+        {
+            Need(first>0 && count>0 && count<=int.MaxValue-first,"invalid data extent");
+            if(runs.Count>0 && runs[^1].First+runs[^1].Count==first)
+                runs[^1]=new(runs[^1].First,runs[^1].Count+count);
+            else runs.Add(new(first,count));
+        }
+
+        // Walk old extents in logical order. Never keep a physical page
+        // from a different owner or offset. A large unchanged prefix and
+        // suffix cost one record per physical run, even past 4 GiB.
+        sealed partial class Rewrite(Revision plan,ulong id,List<Extent> previous)
+        {
+            readonly List<Extent> result=[];
+            int index,used,logical;
+            bool More=>index<previous.Count;
+            int First=>previous[index].First+used;
+            int Remaining=>previous[index].Count-used;
+
+            void Consume(int count,bool keep)
+            {
+                while(count>0)
+                {
+                    plan.cancel.ThrowIfCancellationRequested();
+                    Need(More,"missing old extent");
+                    int n=Math.Min(count,Remaining);
+                    AppendRun(keep?result:plan.removed,First,n);
+                    if(keep)logical+=n;
+                    used+=n;
+                    count-=n;
+                    if(used==previous[index].Count){index++;used=0;}
+                }
+            }
+
+            void Put(ReadOnlySpan<byte> page,ReadOnlySpan<byte> prior)
+            {
+                plan.cancel.ThrowIfCancellationRequested();
+                Need(page.Length==B && prior.Length==(More?B:0),"incomplete data page");
+                if(More && prior.SequenceEqual(page))
+                {
+                    Consume(1,true);
+                    return;
+                }
+                if(More)Consume(1,false);
+                int address=plan.TakePage();
+                plan.payload.Add(address,page.ToArray());
+                AppendRun(result,address,1);
+                logical++;
+            }
+
+            internal void Write(ReadOnlySpan<byte> bytes,long length,long? patch)
+            {
+                int start=(int)(patch.GetValueOrDefault()%B);
+                if(patch.HasValue)Consume((int)(patch.Value/B),true);
+                Span<byte> page=stackalloc byte[B];
+                while(!bytes.IsEmpty)
+                {
+                    int n=Math.Min(bytes.Length,B-start);
+                    ReadOnlySpan<byte> prior=More?plan.source.Page(First):default;
+                    if(patch.HasValue)
+                    {
+                        Need(More,"missing patch page");
+                        prior.CopyTo(page);
+                    }
+                    else page.Clear();
+                    bytes[..n].CopyTo(page[start..]);
+                    // Do not expose a nonzero old tail on the edited page.
+                    long valid=length-(long)logical*B;
+                    if(valid<B)page[(int)valid..].Clear();
+                    Put(page,prior);
+                    bytes=bytes[n..];
+                    start=0;
+                }
+                if(patch.HasValue)while(More)Consume(Remaining,true);
+            }
+
+            internal void Finish(long length)
+            {
+                while(More)Consume(Remaining,false);
+                Need(logical==(length+B-1)/B,"incomplete output mapping");
+                ulong offset=0;
+                foreach(var extent in result)
+                {
+                    plan.cancel.ThrowIfCancellationRequested();
+                    ulong size=(ulong)extent.Count*B;
+                    plan.rows.Add(new(Words((8UL<<60)|id,offset),Words(size,(ulong)extent.First,0)));
+                    var owner=new byte[20];
+                    W64(owner,0,(1UL<<60)|(uint)extent.Count);W64(owner,8,id);W32(owner,16,1);
+                    Need(plan.refs.TryAdd(extent.First,new(Words((2UL<<60)|(uint)extent.First),owner)),
+                        "new extent alias");
+                    offset+=size;
+                }
+                Need(offset==(ulong)logical*B,"output byte count");
+            }
+        }
+
+        DeferredRun[] Retirements()
+        {
+            var all=source.objects.Where(n=>n!=source.Volume.SnapshotTree)
+                .Select(n=>new Extent(n,1)).Concat(removed).OrderBy(r=>r.First);
+            var merged=new List<Extent>();
+            foreach(var r in all)
+            {
+                cancel.ThrowIfCancellationRequested();
+                Need(r.First>=source.ReservedPages && r.Count<=source.BlockCount-r.First &&
+                    (merged.Count==0 || merged[^1].First+merged[^1].Count<=r.First),"duplicate or invalid release");
+                AppendRun(merged,r.First,r.Count);
+            }
+            return merged.Select(r=>new DeferredRun(xid,r.First,r.Count)).ToArray();
+        }
+    }
+}

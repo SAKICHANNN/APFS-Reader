@@ -78,6 +78,7 @@ internal static partial class Suite
             Require(source.Catalog.Records.Zip(rows).All(x=>ExistingSame(x.First,x.Second)) &&
                 ExistingFixture(fold).AsSpan().SequenceEqual(bytes),"failed or completed plans never touch source");
         }
+        LargeExistingPatch();
         var synthetic=new VolumeTransaction(4,[new(2,"a",new byte[8193]),new(2,"b",[])]);
         var input=new ExistingVolume(synthetic.Snapshot(PublicationStage.Clean));
         var edit=new ExistingVolume.Revision(input,16,[1],ExistingStamp);

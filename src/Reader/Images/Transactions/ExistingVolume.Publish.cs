@@ -11,7 +11,8 @@ internal sealed partial class ExistingVolume
         // descriptor may be retired and later reused, in that order. Old
         // file data and both retained checkpoints are never staged targets.
         readonly List<(PublicationStage Stage,int At,byte[] Bytes)> writes=[];
-        readonly SortedSet<int> released=[];
+        DeferredRun[] released=[];
+        int ReleaseCount=>released.Sum(r=>r.Count);
         readonly HashSet<int> staged=[];
         int publishing;
 
@@ -75,9 +76,7 @@ internal sealed partial class ExistingVolume
             cancel.ThrowIfCancellationRequested();
             foreach(int index in source.retired)Stage(PublicationStage.Retired,index,new byte[B]);
             foreach(var (index,data) in payload)Stage(PublicationStage.Payload,index,data);
-            foreach(int n in source.objects)
-                if(n!=source.Volume.SnapshotTree)released.Add(n);
-            foreach(int n in removed)Need(released.Add(n),"duplicate release");
+            released=Retirements();
             var (map,high)=Objects();
             Need(allocated.All(staged.Contains),"unstaged allocation");
             Rotate(map,high);
@@ -100,12 +99,13 @@ internal sealed partial class ExistingVolume
                 next.Volume.Uuid==source.Volume.Uuid && next.Volume.Id==source.Volume.Id &&
                 next.Volume.SnapshotTree==source.Volume.SnapshotTree && next.Names==source.Names &&
                 next.Volume.AllocatedBlocks==source.Volume.AllocatedBlocks+
-                    (ulong)(allocated.Count-next.containerPages)-(ulong)(released.Count-source.containerPages),
+                    (ulong)(allocated.Count-next.containerPages)-(ulong)(ReleaseCount-source.containerPages),
                 "published volume identity or allocation delta");
             SameTree(PlanCatalog(),next.Catalog);
             SameTree(PlanReferences(),next.References);
             foreach(var (index,data) in payload)Need(next.Page(index).SequenceEqual(data),"payload readback");
-            foreach(int n in released)Need(next.allocation.Main.Released(n)==xid,"missing retirement");
+            Need(next.allocation.Main.Runs.Where(r=>r.Xid==xid).SequenceEqual(released),"incorrect retirement");
+            int retirement=0;
             foreach(int n in allocated)Need(next.allocation.Live(n),"missing allocation");
             for(int n=source.ReservedPages;n<source.BlockCount;n++)
             {
@@ -113,7 +113,10 @@ internal sealed partial class ExistingVolume
                 if(!source.allocation.Held[n] && !next.allocation.Held[n])continue;
                 bool live=next.allocation.Live(n);
                 bool before=source.allocation.Live(n);
-                Need(live==(allocated.Contains(n) || before && !released.Contains(n)),"unexpected live page");
+                while(retirement<released.Length && released[retirement].Start+released[retirement].Count<=n)
+                    retirement++;
+                bool removedHere=retirement<released.Length && released[retirement].Start<=n;
+                Need(live==(allocated.Contains(n) || before && !removedHere),"unexpected live page");
             }
             cancel.ThrowIfCancellationRequested();
             return next;

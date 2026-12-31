@@ -12,14 +12,16 @@ internal sealed partial class ExistingVolume
     {
         readonly ExistingVolume source;
         readonly ulong stamp,xid;
-        readonly SortedSet<int> allocated=[],removed=[];
+        readonly SortedSet<int> allocated=[];
+        readonly List<Extent> removed=[];
         readonly SortedDictionary<int,byte[]> payload=[];
         readonly List<ImageTreeRecord> rows;
         readonly Dictionary<int,ImageTreeRecord> refs;
         readonly CancellationToken cancel;
         int cursor;
         internal int[] PayloadPages=>[..payload.Keys];
-        internal int[] RetiredData=>[..removed];
+        internal int RetiredBlocks=>removed.Sum(r=>r.Count);
+        internal int[] RetiredData=>removed.OrderBy(r=>r.First).SelectMany(r=>Enumerable.Range(r.First,r.Count)).ToArray();
 
         static ulong U(byte[] b,int offset=0)=>ReadUInt64LittleEndian(b.AsSpan(offset));
         static void W64(Span<byte> b,int offset,ulong value)=>WriteUInt64LittleEndian(b[offset..],value);
@@ -67,7 +69,11 @@ internal sealed partial class ExistingVolume
         int TakePage()
         {
             cancel.ThrowIfCancellationRequested();
-            while(cursor<source.BlockCount && !source.Available(cursor))cursor++;
+            while(cursor<source.BlockCount && !source.Available(cursor))
+            {
+                if((cursor&0xFFFF)==0)cancel.ThrowIfCancellationRequested();
+                cursor++;
+            }
             Need(cursor<source.BlockCount && allocated.Add(cursor),"no safe copy-on-write space");
             return cursor++;
         }
@@ -143,9 +149,9 @@ internal sealed partial class ExistingVolume
             }
         }
 
-        List<int> DropExtents(ulong id,ReadOnlySpan<byte> stream)
+        List<Extent> DetachExtents(ulong id,ReadOnlySpan<byte> stream)
         {
-            var previous=new List<int>();
+            var previous=new List<Extent>();
             var owned=rows.Where(r=>Id(r)==id).ToArray();
             Need(owned.All(r=>Type(r) is 3 or 5 or 6 or 8),"file has additional records");
             var link=owned.SingleOrDefault(r=>Type(r)==6);
@@ -169,11 +175,7 @@ internal sealed partial class ExistingVolume
                 Need(refs.Remove(first,out var match) && U(match.Value)==((1UL<<60)|(ulong)(uint)count) &&
                     U(match.Value,8)==id && ReadUInt32LittleEndian(match.Value.AsSpan(16))==1,
                     "extent ownership");
-                for(int i=0;i<count;i++)
-                {
-                    Need(removed.Add(first+i),"duplicate retirement");
-                    previous.Add(first+i);
-                }
+                AppendRun(previous,first,count);
                 logical+=v.U64(0);
             }
             Need(logical==stream.U64(8) && logical==(stream.U64(0)+B-1)/B*B,"stream extent coverage");
@@ -181,10 +183,18 @@ internal sealed partial class ExistingVolume
             return previous;
         }
 
-        void Replace(ulong id,ReadOnlySpan<byte> bytes)
+        // A bounded, in-file overwrite. Resizing is a distinct operation.
+        internal static Revision Patch(ExistingVolume source,ulong file,long offset,ReadOnlySpan<byte> bytes,
+            ulong stamp,CancellationToken cancel=default)
         {
-            Need(id>=16 && id<nextFile &&
-                bytes.Length<=source.image.Length,"invalid file or payload over budget");
+            var edit=new Revision(source,stamp,cancel);
+            edit.Replace(file,bytes,offset);
+            return edit;
+        }
+
+        void Replace(ulong id,ReadOnlySpan<byte> bytes,long? patch=null)
+        {
+            Need(id>=16 && id<nextFile && bytes.Length<=source.Length,"invalid file or payload over budget");
             var record=Inode(id);
             ReadOnlySpan<byte> inode=record.Value;
             Need(inode.U64(8)==id && inode.U64(48)==0x8000 && inode.U32(68)==0 &&
@@ -193,63 +203,29 @@ internal sealed partial class ExistingVolume
                 "protected or unsupported inode");
             var (name,stream)=Split(inode);
             Links(id,inode.U64(0),name,inode.U32(56));
-            var previous=DropExtents(id,stream);
-            if(bytes.IsEmpty)stream=[];
+            var previous=DetachExtents(id,stream);
+            long length=bytes.Length;
+            if(patch is long offset)
+            {
+                length=stream.Length==0?0:(long)U(stream);
+                Need(offset>=0 && bytes.Length>0 && offset<=length-bytes.Length,"overwrite outside file");
+            }
+            var output=new Rewrite(this,id,previous);
+            output.Write(bytes,length,patch);
+            output.Finish(length);
+            if(length==0)stream=[];
             else
             {
                 if(stream.Length==0)stream=new byte[40];
-                W64(stream,0,(ulong)bytes.Length);
-                W64(stream,8,((ulong)bytes.Length+B-1)/B*B);
+                W64(stream,0,(ulong)length);
+                W64(stream,8,((ulong)length+B-1)/B*B);
                 W64(stream,24,unchecked(U(stream,24)+(ulong)bytes.Length));
                 rows.Add(new(Words((6UL<<60)|id),[1,0,0,0]));
-                AddData(id,bytes,previous);
             }
             var changed=Pack(inode,name,stream);
             W64(changed,24,stamp);W64(changed,32,stamp);
             W32(changed,64,unchecked(inode.U32(64)+1));
             rows[rows.IndexOf(record)]=record with {Value=changed};
-        }
-
-        void AddData(ulong id,ReadOnlySpan<byte> bytes,List<int> previous)
-        {
-            int start=0,width=0,logical=0;
-            void Record()
-            {
-                int size=width*B;
-                rows.Add(new(Words((8UL<<60)|id,(ulong)logical),Words((ulong)size,(ulong)start,0)));
-                var owner=new byte[20];
-                W64(owner,0,(1UL<<60)|(ulong)(uint)width);W64(owner,8,id);W32(owner,16,1);
-                Need(refs.TryAdd(start,new(Words((2UL<<60)|(ulong)(uint)start),owner)),"new extent alias");
-                logical+=size;
-            }
-            for(int offset=0;offset<bytes.Length;offset+=B)
-            {
-                cancel.ThrowIfCancellationRequested();
-                int i=offset/B;
-                var data=new byte[B];
-                bytes.Slice(offset,Math.Min(B,bytes.Length-offset)).CopyTo(data);
-                // Reuse is confined to this file at this logical offset.
-                // Compare the entire zero-padded page so shrinking a file
-                // cannot leave its old tail behind the new end of file.
-                int page;
-                if(i<previous.Count && source.Page(previous[i]).SequenceEqual(data))
-                {
-                    page=previous[i];
-                    Need(removed.Remove(page),"retained page was not owned");
-                }
-                else
-                {
-                    page=TakePage();
-                    payload.Add(page,data);
-                }
-                if(width==0 || page!=start+width)
-                {
-                    if(width>0)Record();
-                    start=page;width=0;
-                }
-                width++;
-            }
-            Record();
         }
     }
 }
