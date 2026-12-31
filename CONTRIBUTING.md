@@ -452,6 +452,12 @@ unchanged neighbors around the 18 newly allocated pages. Neither step
 mounts a drive. For a separate in-memory test of high-offset transfers,
 run the Release tests with `existing-wide-audit`.
 
+The optional `existing-growth --synthetic-only` case uses a 1 GiB
+sparse file in the same offline environment. It checks exact space
+and one byte short, a repeated allocation in a partly used band,
+misdirected and incomplete writes, and all three stored checkpoints.
+It leaves the original and edited copy in a new scratch folder.
+
 ### Large-file readback without reserving 64 GiB
 
 Use the same optional Python environment after the regular build.

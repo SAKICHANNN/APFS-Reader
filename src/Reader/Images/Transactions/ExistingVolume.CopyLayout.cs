@@ -7,9 +7,10 @@ internal sealed partial class ExistingVolume
     // A closed, immutable view. Plan the exact bytes of the *entire*
     // image, including free space and all retained checkpoint data.
     // No estimate, block list or zero range comes from the caller.
-    internal sealed class CopyLayout
+    internal sealed partial class CopyLayout
     {
         internal const int Unit=4<<20;
+        readonly ExistingVolume source;
         readonly byte[]?[] hashes;
         readonly long[] remaining;
         internal long Length {get;}
@@ -19,6 +20,7 @@ internal sealed partial class ExistingVolume
         internal CopyLayout(ExistingVolume view,CancellationToken cancel=default,Action<long,long>? progress=null)
         {
             cancel.ThrowIfCancellationRequested();
+            source=view;
             Length=view.Length;
             int count=checked((int)((Length+Unit-1)/Unit));
             hashes=new byte[count][];
@@ -58,13 +60,16 @@ internal sealed partial class ExistingVolume
             return (remaining[i],true);
         }
 
-        internal IEnumerable<(long At,long Bytes)> Holes()
+        internal IEnumerable<(long At,long Bytes)> Holes()=>Gaps(null);
+
+        IEnumerable<(long At,long Bytes)> Gaps(bool[]? touched)
         {
+            bool Empty(int i)=>hashes[i]==null && touched?[i]!=true;
             for(int i=0;i<hashes.Length;)
             {
-                if(hashes[i]!=null){i++;continue;}
+                if(!Empty(i)){i++;continue;}
                 long start=(long)i*Unit;
-                do{i++;}while(i<hashes.Length && hashes[i]==null);
+                do{i++;}while(i<hashes.Length && Empty(i));
                 yield return (start,Math.Min(Length,(long)i*Unit)-start);
             }
         }

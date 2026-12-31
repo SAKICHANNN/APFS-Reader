@@ -594,6 +594,16 @@ before publication and the seal compares both the streamed and reread
 digests with the original plan. It never deallocates a range or changes
 an input file's storage attributes.
 
+For a private active copy the guard starts tracking growth only after
+the seed has been sealed, read back and inspected. It uses the ordered
+addresses in the next verified publication. Every touched band that was
+empty in the seed costs another full 4 MiB in the preflight, including
+bands partly written by an earlier change. The guard continues checking
+a hole until the first planned write actually reaches it. Other holes
+remain unallocated through release. Other processes can still consume
+space after this check. If space runs out during I/O the copy stays
+private and the journal is still needed.
+
 The source stays open for reading throughout. A single initial pass binds
 its digest to the catalog and Windows name mapping. The editor compares
 journal windows and preserves old data only at the same logical offsets.

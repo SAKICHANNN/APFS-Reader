@@ -28,6 +28,10 @@ internal sealed partial class ExistingVolume
                     records:plan.records));
             }
 
+            internal ExistingVolume Previous=>plan.source;
+            internal (PublicationStage Stage,int Block)[] Transfers()=>
+                plan.writes.Select(w=>(w.Stage,w.At)).ToArray();
+
             internal int[] Pages(PublicationStage stage)=>
                 plan.writes.Where(p=>p.Stage==stage).Select(p=>p.At).ToArray();
 

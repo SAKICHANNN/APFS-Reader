@@ -20,10 +20,12 @@ internal sealed partial class ExistingVolume
         internal ExistingVolume Source {get;}
         internal string Sha256 {get;}
         internal string Identity {get;}
+        internal CopyLayout? Layout {get;}
         internal Apfs.Core.Catalog Dispatch {get;}
         readonly Session? owner;
 
-        internal SourceBinding(ExistingVolume source,CancellationToken cancel,Action<long,long>? progress=null)
+        internal SourceBinding(ExistingVolume source,CancellationToken cancel,Action<long,long>? progress=null,
+            bool planCopy=false)
         {
             cancel.ThrowIfCancellationRequested();
             Source=source;
@@ -32,12 +34,13 @@ internal sealed partial class ExistingVolume
             var box=new Container(source.image,cancel);
             Need(box.Latest.Xid==source.Checkpoint.Xid && box.Latest.Block==source.Checkpoint.Block,
                 "workspace checkpoint");
-            Sha256=source.DigestWithCancellation(cancel,progress);
+            if(planCopy && !FlatSize(source.Length))Layout=new(source,cancel,progress);
+            Sha256=Layout?.Digest??source.DigestWithCancellation(cancel,progress);
             Identity=Session.FlatWorkspaceIdentity(part,box,source.View,Sha256,cancel);
         }
 
         internal SourceBinding(ExistingVolume source,Session session,string path,CancellationToken cancel)
-            :this(source,cancel)
+            :this(source,cancel,planCopy:true)
         {
             owner=session;
             Dispatch=owner.BindExisting(path,this,cancel);

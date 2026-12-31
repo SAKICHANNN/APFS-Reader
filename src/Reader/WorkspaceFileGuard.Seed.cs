@@ -34,6 +34,15 @@ internal sealed partial class WorkspaceFileGuard
     ImageAllocation allocation;
     readonly SparseExport? export;
     readonly CopyLayout? copy;
+    CopyLayout.Growth? growth;
+
+    internal CopyLayout.Growth TrackCopy(FreshImageFile owner)
+    {
+        if(allocation!=ImageAllocation.SparseCopy || copy==null || growth!=null ||
+            !owner.CanTrackCopy(this,copy))throw new InvalidOperationException("Unbound sparse copy.");
+        VerifyStage();
+        return growth=new(copy);
+    }
 
     internal long InitialRegion(long bytes,ImageAllocation policy)=>policy switch
     {
@@ -111,7 +120,7 @@ internal sealed partial class WorkspaceFileGuard
         if(!empty && allocation==ImageAllocation.SparseStage)return;
         if(!empty && copy!=null)
         {
-            foreach(var gap in copy.Holes())RequireHole(gap.At,gap.Bytes);
+            foreach(var gap in growth?.Holes()??copy.Holes())RequireHole(gap.At,gap.Bytes);
             return;
         }
         long start=empty?0:InitialRegion(p.Length,allocation);

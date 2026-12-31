@@ -8,6 +8,10 @@ namespace Apfs.Reader;
 
 internal sealed partial class FreshImageFile
 {
+    internal bool CanTrackCopy(WorkspaceFileGuard owner,ExistingVolume.CopyLayout plan)=>
+        Monitor.IsEntered(gate) && ReferenceEquals(guard,owner) && ReferenceEquals(copy,plan) &&
+        stage==Stage.Revising && inspected && hash==plan.Digest && written==plan.Length;
+
     // Only a new, exclusive staging file can receive a publication. The
     // original flat image stays pinned read-only for the entire session.
     // Neither file nor an arbitrary writer escapes this owner.
@@ -17,6 +21,8 @@ internal sealed partial class FreshImageFile
         readonly FreshImageFile file;
         readonly Publication.Target target;
         readonly string destination;
+        ExistingVolume.CopyLayout.Growth? growth;
+        internal long ReservedGrowth=>growth?.Reserved??0;
         internal ExistingVolume.SourceBinding Binding {get;}
         internal string PartialPath=>file.PartialPath;
         enum Phase { Open,Transfer,Drain,Ready }
@@ -37,11 +43,12 @@ internal sealed partial class FreshImageFile
             original=new ImageSource(image,cancel);
             try
             {
-                var source=ExistingVolume.BorrowFlat(original,cancel);
+                var source=owner==null?ExistingVolume.BorrowRevision(original,cancel):
+                    ExistingVolume.BorrowFlat(original,cancel);
                 NativeImages.RequireLabel(source.Volume.Name);
-                Binding=owner==null?new(source,cancel):new(source,owner,original.PathName,cancel);
+                Binding=owner==null?new(source,cancel,planCopy:true):new(source,owner,original.PathName,cancel);
                 CheckInput();
-                file=Create(destination,source.Length);
+                file=Binding.Layout is {} plan?CreateCopy(destination,plan):Create(destination,source.Length);
                 try
                 {
                     Seed(source,cancel);
@@ -61,13 +68,13 @@ internal sealed partial class FreshImageFile
 
         void Seed(ExistingVolume source,CancellationToken cancel)
         {
-            var buffer=new byte[MiB];
+            var buffer=new byte[file.copy==null?MiB:ExistingVolume.CopyLayout.Unit];
             try
             {
-                for(long at=0;at<source.Length;at+=MiB)
+                for(long at=0;at<source.Length;at+=buffer.Length)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    var data=buffer.AsSpan(0,(int)Math.Min(MiB,source.Length-at));
+                    var data=buffer.AsSpan(0,(int)Math.Min(buffer.Length,source.Length-at));
                     source.CopyTo(at,data);
                     file.Append(data);
                 }
@@ -78,12 +85,16 @@ internal sealed partial class FreshImageFile
                 CheckRevision(file.Sha256==Binding.Sha256);
                 _=NativeImages.InspectRevision(view,source,destination,file.Sha256,Binding.Sha256,null,cancel);
             }
-            file.Require(Stage.Sealed);
-            CheckRevision(file.inspected);
-            file.stage=Stage.Revising;
-            file.inspected=false;
-            file.hash=null;
-            file.current=null;
+            lock(file.gate)
+            {
+                file.Require(Stage.Sealed);
+                CheckRevision(file.inspected);
+                file.stage=Stage.Revising;
+                if(file.copy!=null)growth=file.guard.TrackCopy(file);
+                file.inspected=false;
+                file.hash=null;
+                file.current=null;
+            }
         }
 
         int Read(PublicationStage part,long at,Span<byte> bytes)
@@ -113,6 +124,7 @@ internal sealed partial class FreshImageFile
             Expect(part);
             CheckRevision(bytes.Length==PageBytes && at%PageBytes==0 &&
                 (part==PublicationStage.Clean)==(at==0) && !wrotePrimary);
+            if(part!=PublicationStage.Clean)growth?.Accept(part,at);
             var stream=file.guard.Stream;
             stream.Position=file.Position(at,bytes.Length);
             stream.Write(bytes);
@@ -155,10 +167,12 @@ internal sealed partial class FreshImageFile
         internal void Advance(Publication change,CancellationToken cancel=default)
             =>Run(()=>
             {
+                growth?.Begin(change,file.guard.AvailableBytes(),cancel);
                 phase=Phase.Transfer;
                 barrier=PublicationStage.Blank;
                 target.Advance(change,cancel);
                 CheckRevision(barrier==PublicationStage.Checkpoint);
+                growth?.Complete(change);
                 phase=Phase.Open;
             },cancel);
 
