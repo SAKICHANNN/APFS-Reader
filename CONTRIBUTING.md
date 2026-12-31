@@ -167,6 +167,12 @@ checks clean native versions at each flush and reconstructs the first
 image in reverse across repeated checkpoint slot reuse. It also injects
 faults in recent and older history, the journal and the target.
 
+Run `existing-recorded-history` to check reconstruction across a
+sequence of transactions in memory. It covers ten cuts of the newest
+edit, including partial payload and primary writes. Missing, reordered,
+truncated or substituted records and valid changes from a different
+branch must fail, as must incorrect endpoint hashes.
+
 ### Small appends to a large file
 
 Use `local-append` with the same test executable. The profile seeds a

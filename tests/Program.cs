@@ -200,6 +200,11 @@ if(args is ["existing-recorded-file","--synthetic-only"])
     try{Suite.ExistingRecordedFiles();return 0;}
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
+if(args is ["existing-recorded-history"])
+{
+    try{Suite.ExistingRecordedHistory();return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-recorded"])
 {
     try{Suite.ExistingRecorded();return 0;}

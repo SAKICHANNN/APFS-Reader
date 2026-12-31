@@ -1137,6 +1137,22 @@ or cancellation retires the session. The caller retains all stores
 until shutdown. This adapter has no device opener, drive letter or
 public switch. Normal copy sessions keep their existing staged drain.
 
+### Reconstructing an ordered window of changes
+
+The read-only history operation takes an observation, trusted opening
+and proposed image hashes, and a separate ordered list of trusted
+record hashes. It copies the observation and pins before loading records.
+It works backwards from the newest change. Only that change can be
+partially present. Every earlier result must match the next opening
+byte for byte, including its checkpoint. The first reconstructed image
+must match the independent opening hash.
+
+The check accepts at most 128 steps, 256 MiB of records and 1 GiB of
+image size times step count per call. A shorter window needs its own
+trusted endpoints. The operation returns detached views of the first
+image and both sides of the newest change. It never writes the result
+over the input and cannot select a trusted history on its own.
+
 ### Keeping file contents stable during a native write
 
 A multi-chunk transaction can read its proposed file and its expected
