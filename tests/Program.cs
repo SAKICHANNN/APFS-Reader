@@ -153,6 +153,8 @@ if(args is ["existing-cuts"]){Suite.ExistingCutTests();return 0;}
 if(args is ["existing-publish"]){Suite.ExistingPublishTests();return 0;}
 if(args is ["existing-stream"]){Suite.ExistingStreamTests();return 0;}
 if(args is ["existing-space"]){Suite.ExistingSpaceTests();return 0;}
+if(args is ["existing-exit","--synthetic-only","sensitive" or "folded"] && Console.IsOutputRedirected)
+    return Suite.ExistingExit(args[2]=="folded");
 if(args is ["existing-session"]){Suite.ExistingSessionTests();return 0;}
 if(args is ["existing-stage"]){Suite.ExistingStageTests();return 0;}
 if(args is ["existing-target"]){Suite.ExistingTargetTests();return 0;}

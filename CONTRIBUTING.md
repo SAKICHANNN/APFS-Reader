@@ -359,6 +359,16 @@ at transaction 15. The suite also checks cancellations, competing
 names, exclusive access and an unchanged copy. Keep the failed and
 unpublished test attempts separate from finished images.
 
+To test a process exiting with open handles, build the Release CLI too
+and run `& $python -I -B -X utf8 tools/check-existing-interop.py --interrupted`.
+Each child flushes through transaction 26, commits one further journal
+edit and exits with code 73 without a drain or release. The test reads
+the abandoned file with the independent parser. It then asks the CLI to
+replay the journal onto another copy of the original and checks the last
+edit there. It leaves both attempts in the checkout and verifies that
+neither recovery changed any input. This tests process teardown. It
+cannot establish power-loss durability.
+
 ### Independent readback after an interrupted session
 
 Use the same optional Python environment on a checkout with at least

@@ -1,6 +1,7 @@
 """Read detached revisions of both pinned public APFS cases without a mount."""
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -203,15 +204,93 @@ def stored(reader, helpers):
     print(f"PASS  stored sample copies under artifacts/scratch/{folder}")
 
 
+def interrupted(reader, helpers):
+    root, scratch, ordinary = helpers["ROOT"], helpers["SCRATCH"], helpers["ordinary"]
+    tool = root / "src/Cli/bin/Release/net10.0-windows/apfs.exe"
+    for path in (scratch, tool, tool.with_suffix(".dll")):
+        ordinary(path)
+        check(path.exists(), "Build the CLI and tests before running the interruption test")
+    env = os.environ.copy()
+    env.update(APFS_BUILD_OFFLINE="1", APFS_LAB_CHECKOUT=str(root))
+    for profile, (label, digest) in CASES.items():
+        run = subprocess.run([helpers["TESTS"], "existing-exit", "--synthetic-only", profile],
+                             cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=240)
+        match = re.fullmatch(rb"EXISTING-EXIT  (existing-exit-[0-9a-f]{32}) (\.apfs-[0-9a-f]{32}\.partial) "
+                             rb"26 ([1-9][0-9]{0,3}) ([1-9][0-9]{0,3}) ([0-9A-F]{64})\r?\n", run.stdout)
+        check(run.returncode == 73 and match is not None, "Missing deliberate exit or stage identity")
+        name, partial, flushed, latest, log_sha = (part.decode("ascii") for part in match.groups())
+        check(int(latest) == int(flushed) + 1, "The last write did not reach the journal")
+        folder = scratch / name
+        ordinary(folder)
+        source, journal, stage = folder / "source.apfs", folder / "edits.apfswork", folder / partial
+        original_files = {source, journal, stage}
+        check(set(folder.iterdir()) == original_files, "Unexpected publication before drain")
+
+        def checked(path, limit=SIZE):
+            ordinary(path)
+            info = path.stat()
+            check(path.is_file() and info.st_nlink == 1 and 0 < info.st_size <= limit, "Invalid test file")
+            with path.open("rb") as stream:
+                data = stream.read(limit + 1)
+            check(len(data) == info.st_size, "Test file changed")
+            return data
+
+        before, raw, log = checked(source), checked(stage), checked(journal, 16 << 20)
+        check(hashlib.sha256(before).hexdigest() == digest and hashlib.sha256(log).hexdigest().upper() == log_sha,
+              "Changed source or journal")
+        check(len(raw) == SIZE and raw[:4096] == before[:4096], "Opening primary changed")
+        first = int.from_bytes(before[112:120], "little")
+        count = int.from_bytes(before[104:108], "little")
+        check(0 < first < first + count <= SIZE // 4096, "Unexpected fixture layout")
+        slots = (i * 4096 for i in range(first, first + count))
+        versions = [int.from_bytes(raw[i + 16:i + 24], "little") for i in slots if raw[i + 32:i + 36] == b"NXSB"]
+        check(sorted(versions) == [24, 25, 26], "Unexpected retained checkpoints")
+        baseline = inventory(reader, before, label, 44)
+        data = bytearray((i * 73 + 26 * 41) & 255 for i in range(8193))
+
+        def compare(image):
+            actual = inventory(reader, image, label, 44)
+            check(actual.keys() == baseline.keys(), "Lost paths in session")
+            for key, old in baseline.items():
+                new = actual[key]
+                if key in LINKS:
+                    check(new[:5] == old[:5] and new[-2:] == (len(data), data), f"Last write to {key}")
+                else:
+                    check(new == old, f"Unexpected change to {key}")
+
+        compare(raw)
+        recovered = folder / "recovered.apfs"
+        result = subprocess.run([tool, "save-image", "--preserve-volume", "--image", source,
+                                 "--workspace", journal, "--expected-workspace", log_sha,
+                                 "--to", recovered, "--json", "--quiet"], cwd=root, env=env,
+                                check=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=180)
+        receipt = json.loads(result.stdout)["result"]
+        check(set(folder.iterdir()) == original_files | {recovered}, "Unexpected recovery file set")
+        image = checked(recovered)
+        check(int.from_bytes(image[16:24], "little") == 5, "Recovery must start with the original")
+        check(receipt["generation"] == int(latest) and receipt["bytes"] == len(image) == SIZE and
+              receipt["sha256"].lower() == hashlib.sha256(image).hexdigest() and
+              receipt["sourceSha256"].lower() == digest and receipt["workspaceSha256"].upper() == log_sha,
+              "Unbound recovery receipt")
+        data[4094:4098] = bytes((7, 61, 122, 250))
+        compare(image)
+        check(checked(source) == before and checked(stage) == raw and checked(journal, 16 << 20) == log,
+              "Recovery changed an input")
+        print(f"PASS  {profile} process exit, checkpoint 26 with opening primary, "
+              f"journal {flushed} to {latest}, 44 paths under artifacts/scratch/{name}")
+
+
 def main():
-    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--stored"]):
-        raise SystemExit("Run python -I -B -X utf8 tools/check-existing-interop.py [--stored]")
+    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--stored"], ["--interrupted"]):
+        raise SystemExit("Run python -I -B -X utf8 tools/check-existing-interop.py [--stored | --interrupted]")
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
     helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
     root, tests = helpers["ROOT"], helpers["TESTS"]
     for path in (tests, tests.with_suffix(".dll"), root / "artifacts/fixtures"):
         helpers["ordinary"](path)
+    if sys.argv[1:] == ["--interrupted"]:
+        return interrupted(pyfsapfs, helpers)
     if sys.argv[1:]:
         return stored(pyfsapfs, helpers)
     for profile in CASES:
