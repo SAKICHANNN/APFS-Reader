@@ -20,12 +20,12 @@ internal static partial class Suite
     {
         const long m=1L<<20;
         foreach(long size in new[]{4*m,4*m+4096,512*m,512*m+4096,513*m,516*m,1024*m-4096,
-            1024*m,1024*m+4096,2048*m,4096*m,8192*m,16384*m-4096,16384*m,16384*m+4096,
+            1024*m,1024*m+4096,2048*m,4096*m-4096,4096*m,4096*m+4096,8192*m,16384*m-4096,16384*m,16384*m+4096,
             32768*m,48000*m,48000*m+4096,65536*m-4096,65536*m})
         {
             long rounded=size<=512*m?size:(size-1)/(4*m)*(4*m)+4*m;
             var full=NativeVolumes.CopyBudget(size,rounded);
-            long limit=size>=1024*m?256*m:128*m;
+            long limit=size>=4096*m?512*m:size>=1024*m?256*m:128*m;
             Require(full.Growth==0 && full.Minimum>rounded+Math.Min(size,limit)+128*m,"full image charge");
             if(size<=512*m)continue;
             var sparse=NativeVolumes.CopyBudget(size,12*m);

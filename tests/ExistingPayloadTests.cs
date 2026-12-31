@@ -12,32 +12,31 @@ internal static partial class Suite
 {
     // No caller-supplied paths. Leave originals, journal and both results
     // in a private synthetic folder for independent verification.
-    public static void ExistingPayload(bool cumulative)
+    public static void ExistingPayload(bool cumulative,int mib)
     {
-        Require(DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"dedicated checkout");
+        Require(mib is 1024 or 4096 && DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"dedicated checkout");
         using var scratch=new InputPath(Path.GetFullPath(Path.Combine("artifacts","scratch")));
         using var folder=new InputPath(ExistingScratch(cumulative?"aggregate-":"payload-"));
         string root=folder.Folder;
         Require(Path.GetDirectoryName(root)==scratch.Folder && !Directory.EnumerateFileSystemEntries(root).Any() &&
-            new DriveInfo(root[..3]).AvailableFreeSpace>3L<<30,"empty NTFS folder and free space");
+            new DriveInfo(root[..3]).AvailableFreeSpace>(mib==4096 && !cumulative?4L:3L)<<30,"empty NTFS folder and free space");
         MountRuntime.Prepare();
         int before=count;
-        WorkspaceCalls.WritePayload(root,cumulative);
+        WorkspaceCalls.WritePayload(root,cumulative,mib);
         Console.WriteLine($"PASS  {count-before} stored payload checks");
     }
 
     static partial class WorkspaceCalls
     {
-        const int PayloadBytes=256<<20,Boundary=128<<20;
-        const int AggregateBytes=2*PayloadBytes-4096;
+        const int Boundary=128<<20;
         static ReadOnlySpan<byte> Change=>[17,63,97,213];
 
-        static string PayloadSource(string path)
+        static string PayloadSource(string path,int mib)
         {
-            using var empty=GeneratedBase(ChunkLayout.For(1024));
+            using var empty=GeneratedBase(ChunkLayout.For(mib));
             var seed=ExistingVolume.InspectGenerated(empty);
             var layout=new ExistingVolume.CopyLayout(seed);
-            Require(layout.RequiredBytes<16L<<20,"bounded seed");
+            Require(layout.RequiredBytes<=16L<<20,"bounded seed");
             using var image=FreshImageFile.CreateCopy(path,layout);
             var buffer=new byte[ExistingVolume.CopyLayout.Unit];
             for(long at=0;at<seed.Length;at+=buffer.Length)
@@ -67,8 +66,9 @@ internal static partial class Suite
             }
         }
 
-        static void CheckPayload(string path,bool replay,bool cumulative)
+        static void CheckPayload(string path,bool replay,bool cumulative,int portion)
         {
+            int aggregate=2*portion-Bs;
             using var file=new ImageSource(path);
             var box=new Container(file);
             var expected=new byte[MiB];
@@ -88,7 +88,7 @@ internal static partial class Suite
                 }
                 bool full=replay || cp.Xid>=3;
                 bool final=replay || cp.Xid==4;
-                int length=!full?0:cumulative && final?AggregateBytes:PayloadBytes;
+                int length=!full?0:cumulative && final?aggregate:portion;
                 Require(item?.ObjectId==16 && item.Length==length,"stream size and ID");
                 for(int at=0;at<length;at+=actual.Length)
                 {
@@ -97,10 +97,10 @@ internal static partial class Suite
                     {
                         Array.Clear(expected);
                         if(at==0)expected[0]=87;
-                        if(at==PayloadBytes-MiB)Change[..2].CopyTo(expected.AsSpan(MiB-2));
+                        if(at==portion-MiB)Change[..2].CopyTo(expected.AsSpan(MiB-2));
                         if(final)
                         {
-                            if(at==PayloadBytes)Change[2..].CopyTo(expected);
+                            if(at==portion)Change[2..].CopyTo(expected);
                             if(at+take==length)expected[take-1]=251;
                         }
                     }
@@ -112,16 +112,18 @@ internal static partial class Suite
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        internal static void WritePayload(string root,bool cumulative)
+        internal static void WritePayload(string root,bool cumulative,int mib)
         {
+            int portion=(mib==4096?512:256)*MiB;
+            int aggregate=2*portion-Bs;
             string input=Path.Combine(root,"source.apfs"),output=Path.Combine(root,"saved.apfs");
             string replay=Path.Combine(root,"replay.apfs");
-            int length=cumulative?AggregateBytes:PayloadBytes;
+            int length=cumulative?aggregate:portion;
             Console.WriteLine($"START  {Path.GetFileName(root)} {length}");
-            string original=PayloadSource(input);
+            string original=PayloadSource(input,mib);
             var plan=NativeVolumes.PreviewCopy(input,output,original);
             string journal=plan.Workspace;
-            Require(plan.EditBytes==PayloadBytes && plan.ImageBytes==1L<<30 && plan.UsesSparseStorage,
+            Require(plan.EditBytes==portion && plan.ImageBytes==(long)mib<<20 && plan.UsesSparseStorage,
                 "initial edit budget");
             string sha,seal;
             using(var session=Session.Image(input))
@@ -141,8 +143,8 @@ internal static partial class Suite
                     const string name=@"\data.bin";
                     long Room()=>tree.AdmissionSpace!.Value.RemainingBytes;
                     Require(fs.Create(name,0,Edit,0,[],0,out var n,out var h,out _,out _)==0,"new file");
-                    Require(Room()==PayloadBytes-4096 && fs.Flush(n,h,out _)==0 &&
-                        image.State.Xid==2 && Room()==PayloadBytes,"empty file checkpoint");
+                    Require(Room()==portion-4096 && fs.Flush(n,h,out _)==0 &&
+                        image.State.Xid==2 && Room()==portion,"empty file checkpoint");
                     void Put(byte[] bytes,int offset,int expected=0)
                     {
                         var memory=GCHandle.Alloc(bytes,GCHandleType.Pinned);
@@ -159,27 +161,27 @@ internal static partial class Suite
                     Console.WriteLine("STEP  Seeded");
                     if(cumulative)
                     {
-                        Require(fs.SetFileSize(n,h,PayloadBytes,false,out _)==0,"extend first half");
+                        Require(fs.SetFileSize(n,h,(ulong)portion,false,out _)==0,"extend first half");
                         Put([87],0);
-                        Put(Change[..2].ToArray(),PayloadBytes-2);
+                        Put(Change[..2].ToArray(),portion-2);
                     }
                     else
                     {
                         var buffer=new byte[4*MiB];
-                        for(int offset=0;offset<PayloadBytes;offset+=buffer.Length)
+                        for(int offset=0;offset<portion;offset+=buffer.Length)
                         {
                             Fill(buffer,offset,false);
                             Put(buffer,offset);
-                            Require(Room()==PayloadBytes-offset-buffer.Length,"decreasing budget");
+                            Require(Room()==portion-offset-buffer.Length,"decreasing budget");
                         }
                     }
                     long size=log.FileBytes,generation=log.Generation;
-                    Put([9],PayloadBytes,STATUS_DISK_FULL);
-                    Require(fs.SetFileSize(n,h,PayloadBytes+1,false,out _)==STATUS_DISK_FULL &&
+                    Put([9],portion,STATUS_DISK_FULL);
+                    Require(fs.SetFileSize(n,h,(ulong)portion+1,false,out _)==STATUS_DISK_FULL &&
                         log.FileBytes==size && log.Generation==generation && Room()==0 && !File.Exists(output),
                         "a single extra byte cannot append a record");
                     Console.WriteLine($"STEP  Filled {size}");
-                    Require(fs.Flush(n,h,out _)==0 && image.State.Xid==3 && Room()==PayloadBytes-4096,
+                    Require(fs.Flush(n,h,out _)==0 && image.State.Xid==3 && Room()==portion-4096,
                         "publish full edit "+counters.LastError);
                     Console.WriteLine("STEP  Flushed");
                     if(cumulative)
@@ -187,17 +189,17 @@ internal static partial class Suite
                         void CheckFull()
                         {
                             long prior=log.FileBytes,revision=log.Generation;
-                            Put([11],AggregateBytes,STATUS_DISK_FULL);
-                            Require(Room()==0 && fs.SetFileSize(n,h,AggregateBytes+1,false,out _)==STATUS_DISK_FULL &&
+                            Put([11],aggregate,STATUS_DISK_FULL);
+                            Require(Room()==0 && fs.SetFileSize(n,h,(ulong)aggregate+1,false,out _)==STATUS_DISK_FULL &&
                                 log.FileBytes==prior && log.Generation==revision,"replay limit before append");
                         }
-                        Require(fs.SetFileSize(n,h,AggregateBytes,false,out _)==0,"extend second half");
+                        Require(fs.SetFileSize(n,h,(ulong)aggregate,false,out _)==0,"extend second half");
                         CheckFull();
-                        Require(fs.SetFileSize(n,h,AggregateBytes-65536,false,out _)==0 && Room()==65536,
+                        Require(fs.SetFileSize(n,h,(ulong)aggregate-65536,false,out _)==0 && Room()==65536,
                             "shrinking returns recovery space");
-                        Require(fs.SetFileSize(n,h,AggregateBytes,false,out _)==0 && Room()==0,"use returned space");
-                        Put([251],AggregateBytes-1);
-                        Put(Change[2..].ToArray(),PayloadBytes);
+                        Require(fs.SetFileSize(n,h,(ulong)aggregate,false,out _)==0 && Room()==0,"use returned space");
+                        Put([251],aggregate-1);
+                        Put(Change[2..].ToArray(),portion);
                         Require(fs.Flush(n,h,out _)==0 && image.State.Xid==4,"flush both halves "+counters.LastError);
                         CheckFull();
                         Require(fs.Flush(n,h,out _)==0 && image.State.Xid==4 && Room()==0,"idle flush preserves limit");
@@ -206,7 +208,7 @@ internal static partial class Suite
                     else
                     {
                         Put(Change.ToArray(),Boundary-2);
-                        Require(Room()==PayloadBytes-2*WorkspaceData.Page,"cross-boundary edit");
+                        Require(Room()==portion-2*WorkspaceData.Page,"cross-boundary edit");
                     }
                     fs.Cleanup(n,h,name,0);
                     fs.Close(n,h);
@@ -218,11 +220,11 @@ internal static partial class Suite
             }
 
             Console.WriteLine("STEP  Released");
-            CheckPayload(output,false,cumulative);
+            CheckPayload(output,false,cumulative,portion);
             var result=NativeImages.SaveRevision(input,journal,replay,seal);
             Require(result.SourceSha256==original && result.WorkspaceSha256==seal &&
                 result.DataBytes==length && result.Files==1 && result.Folders==0,"replay receipt");
-            CheckPayload(replay,true,cumulative);
+            CheckPayload(replay,true,cumulative,portion);
             Require(CopyHash(input)==original && CopyHash(output)==sha && CopyHash(replay)==result.Sha256 &&
                 CopyHash(journal)==seal,"reopened digests");
             if(cumulative)

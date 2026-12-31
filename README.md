@@ -132,10 +132,17 @@ from 4 MiB to 64 GiB, including sizes between whole GiB. Above 512 MiB, choose
 an uncompressed, unencrypted NTFS folder. Empty areas can save space.
 Moving the copy elsewhere may require its full size. The local space
 estimate includes room for the journal and some growth during edits.
-On a 1 GiB or larger image you can change up to 256 MiB between saves
-and up to 512 MiB in total. Smaller images have half these limits.
-The free space shown also allows for recovery from your original and
-journal. Rewriting the same data can take less space than adding new data.
+The app shows how much you can write now. The total limit leaves room
+to recover all edits from the original and journal. Changing the same
+data twice can take less space than adding new data.
+
+| Original image size | Between saves | Total changes |
+| --- | ---: | ---: |
+| Below 1 GiB | 128 MiB | 256 MiB |
+| 1 GiB to under 4 GiB | 256 MiB | 512 MiB |
+| 4 GiB to 64 GiB | 512 MiB | 1 GiB |
+
+These are upper limits. Names, metadata and space left in the image also count.
 A file with supported Finder tags keeps its labels when edited or
 renamed. If your app saves by replacing a tagged file, use **Save As**
 with a new name. Some entries stay read-only.
@@ -154,10 +161,9 @@ stay unchanged. **The copy may still contain deleted files.** Keep it private.
 
 This option and `apfs save-image --preserve-volume` support a
 [limited set of flat images from 4 MiB to 64 GiB](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
-Rebuilding a copy from its journal can change up to 256 MiB of file
-data, or **512 MiB** for images of 1 GiB or more. This limit counts
-4 KiB pages that differ from the original across the entire session.
-The space available inside the image can reduce these amounts.
+The total change limits above apply when rebuilding a copy from its
+journal. The writer counts 4 KiB pages that differ from the original
+across the entire session.
 Above 512 MiB, choose an uncompressed, unencrypted NTFS folder. Empty
 ranges can save space here. Copying the result elsewhere may use its full size.
 

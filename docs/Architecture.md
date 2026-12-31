@@ -636,10 +636,11 @@ unmounted, unencrypted single-volume image, its closed workspace, and
 the SHA-256 saved when the workspace was closed. Current limits include
 4 MiB to 64 GiB and up to 512 allocation chunks in five index blocks.
 Snapshots, clones and unsupported volume features prevent a save.
-An active copy can stage up to 128 MiB of new or changed file data per
-checkpoint, or 256 MiB at image sizes of 1 GiB and up. A single recovery
-checkpoint from a pinned journal allows twice that amount. The writer
-counts 4 KiB pages. A detached in-memory plan retains the 128 MiB bound.
+The per-checkpoint limit for an active copy starts at 128 MiB of changed
+data. It rises to 256 MiB at 1 GiB and 512 MiB at 4 GiB. A single
+recovery checkpoint from a pinned journal allows twice the active limit.
+The writer counts 4 KiB pages. A detached in-memory plan retains the
+128 MiB bound.
 
 Before an append the worker checks the proposed view twice. It compares
 the change with the last committed APFS state and the combined changes
@@ -686,9 +687,9 @@ For an active copy, `NativeCopyPlan.ImageBytes` is the logical length.
 describes the destination even when a dense original fills every band.
 The manager checks both names under one pinned parent. It budgets the
 seed, journal records, a full manifest and seal, and a 128 MiB reserve.
-For a sparse copy it leaves up to another 136 MiB (264 MiB at 1 GiB
-and above) for sequential growth and band edges, capped by the empty
-bands. This is one opening estimate.
+For a sparse copy it allows one sequential edit plus 8 MiB for band
+edges, capped by the empty bands. This adds up to 136 MiB below 1 GiB,
+264 MiB from 1 GiB and 520 MiB from 4 GiB. This is one opening estimate.
 It cannot guarantee enough space for a later change. The worker computes
 the allocation again from its own source scan before creating a journal.
 It withholds the same growth allowance from local journal writes.

@@ -7,7 +7,12 @@ internal sealed partial class ExistingVolume
     // A pinned journal can supply changed pages on demand. Detached byte
     // plans keep the smaller private-memory ceiling at every capacity.
     const int PrivatePayload=128<<20;
-    internal static int JournalLimit(long bytes)=>bytes>=1L<<30?256<<20:PrivatePayload;
+    internal static int JournalLimit(long bytes)=>bytes switch
+    {
+        >=4L<<30=>512<<20,
+        >=1L<<30=>256<<20,
+        _=>PrivatePayload
+    };
 
     // Restoring a checked journal collapses multiple active checkpoints
     // into one transaction. It can use a second window of changed data.
