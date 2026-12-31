@@ -160,12 +160,12 @@ if(args is ["existing-large" or "existing-large-session","--synthetic-only","102
     }
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
-if(args is ["existing-large-disk","--synthetic-only","192" or "512" or "1024" or "4096" or "16384" or "65536",
-    "512" or "4096"])
+if(args is ["existing-large-disk" or "existing-large-disk-session","--synthetic-only",
+    "192" or "512" or "1024" or "4096" or "16384" or "65536","512" or "4096"])
 {
     try
     {
-        Suite.LargeRevision(int.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture),false,
+        Suite.LargeRevision(int.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture),args[0]=="existing-large-disk-session",
             int.Parse(args[3],System.Globalization.CultureInfo.InvariantCulture));
         return 0;
     }

@@ -13,17 +13,18 @@ internal static partial class Suite
     public static void LargeRevision(int mib,bool session,int sector=0)
     {
         Require((sector==0?mib is 1024 or 4096 or 16384 or 65536:
-            !session && sector is 512 or 4096 && mib is 192 or 512 or 1024 or 4096 or 16384 or 65536) &&
+            sector is 512 or 4096 && mib is 192 or 512 or 1024 or 4096 or 16384 or 65536) &&
             DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"checkout test sizes");
         using var scratch=new InputPath(Path.GetFullPath(Path.Combine("artifacts","scratch")));
-        using var folder=new InputPath(ExistingScratch(sector!=0?"large-disk-":session?"large-session-":"large-copy-"));
+        string prefix=sector!=0?(session?"large-disk-session-":"large-disk-"):session?"large-session-":"large-copy-";
+        using var folder=new InputPath(ExistingScratch(prefix));
         Require(Path.GetDirectoryName(folder.Folder)==scratch.Folder &&
             !Directory.EnumerateFileSystemEntries(folder.Folder).Any(),"dedicated large test folder");
         Require(new DriveInfo(folder.Folder[..3]).AvailableFreeSpace>2L<<30,"space for two sparse copies");
         MountRuntime.Prepare();
         int before=count;
         WorkspaceCalls.LargeRevision(mib,folder.Folder,session,sector);
-        string kind=sector!=0?"disk":session?"session":"stored revision";
+        string kind=sector!=0?(session?"disk session":"disk"):session?"session":"stored revision";
         Console.WriteLine($"PASS  {count-before} large {kind} checks");
     }
 
@@ -106,9 +107,18 @@ internal static partial class Suite
             if(edit)
             {
                 string journal=NativeVolumes.WorkspacePath(output);
-                var end=EditLarge(path,output,digest,g.Length,patch,note);
+                var end=EditLarge(path,output,digest,g.Length,patch,note,disk,disk==null?null:whole);
                 VerifyLarge(g,root,digest,journal,end.WorkspaceSha256!,end.NativeSha256!,
-                    end.ContainerId,end.VolumeId,body,patch,note,true);
+                    end.ContainerId,end.VolumeId,body,patch,note,true,end.NativeDisk);
+                if(disk!=null)
+                {
+                    Require(NativeVolumes.HasDiskPublication(end) && end.NativeExistingDisk!.Layout==disk &&
+                        end.NativeDisk!.SectorBytes==sector && end.NativeDisk.DiskId!=disk.DiskId &&
+                        end.NativeDisk.PartitionId!=disk.PartitionId && end.NativeExistingDisk.PartitionSha256==digest &&
+                        end.NativeExistingSha256==whole && end.NativeDiskSha256==CopyHash(output),
+                        "published disk file, partition and original receipts");
+                    Console.WriteLine($"DISK  {sector} {whole} {end.NativeDiskSha256}");
+                }
                 return;
             }
             string check;

@@ -623,6 +623,15 @@ APFS partition. The Python check verifies the GPT tables, both disk hashes,
 both APFS hashes and the journal, then reads six APFS views. The smallest
 case wraps the checkpoint ring.
 
+Replace `existing-large-disk` with `existing-large-disk-session`
+to run the same profiles through the editable disk copy worker. Use
+a local, uncompressed NTFS folder with at least 5 GiB free for the
+largest profiles. The preview counts both GPT edges in the space
+estimate and reserves room for later edits and the journal. The worker
+saves once on flush and again on close. The same Python check verifies
+the estimate, both GPT frames, five digests and all six APFS views.
+These tests only use generated files and managed callbacks.
+
 Run `existing-tail --synthetic-only` to check a flat image ending
 one 4 KiB page into its last 4 MiB band. The test builds two controls
 of 1,069,551,616 bytes each. The second carries a marker at the final

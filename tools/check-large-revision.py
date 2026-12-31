@@ -26,14 +26,14 @@ def transcript():
         check(disk and disk[2] != disk[3], "Invalid disk report")
     check(6 <= len(lines) <= 32 and all(row.startswith(b"STEP  ") for row in lines[3:-2]),
           "Incomplete or mixed test output")
-    result = re.fullmatch(rb"LARGE  (large-(?:copy|session|disk)-[a-f0-9]{32}) ([0-9]{9,11}) ([0-9A-F]{64}) "
+    result = re.fullmatch(rb"LARGE  (large-(?:copy|session|disk|disk-session)-[a-f0-9]{32}) ([0-9]{9,11}) ([0-9A-F]{64}) "
                           rb"([0-9A-F]{64}) ([0-9A-F]{64}) ([1-9][0-9]{0,8})", lines[-2])
     offset = re.fullmatch(rb"OFFSET  ([1-9][0-9]{0,10})", lines[1])
     check(result and offset, "Invalid large save result")
     folder, length, source, journal, saved, allocated = result.groups()
-    session = folder.startswith(b"large-session-")
+    session = folder.startswith((b"large-session-", b"large-disk-session-"))
     check(folder.startswith(b"large-disk-") == bool(disk), "Missing or unexpected GPT hashes")
-    label = b"disk" if disk else b"session" if session else b"stored revision"
+    label = (b"disk session" if session else b"disk") if disk else b"session" if session else b"stored revision"
     check(re.fullmatch(rb"PASS  [1-9][0-9]* large " + label + b" checks", lines[-1]), "Missing completion")
     if session:
         phases = [b"CheckingSource", b"CheckingWorkspace", b"WritingImage", b"ReadingImage",
@@ -46,6 +46,16 @@ def transcript():
     allowed = tuple(mib << 20 for mib in LIMITS) if disk else SIZES
     check(size in allowed and size // 4 < start < size - 190017 and start % 4096 == 0 and
           int(allocated) < 256 << 20 and source != saved, "Unexpected size, offset or allocation")
+    if session and disk:
+        seed, minimum, edit = map(int, lines[3].split()[2:])
+        mib = 1 << 20
+        ceiling = {192: 128, 512: 128, 1024: 256, 4096: 512, 16384: 2048, 65536: 2048}
+        apfs_seed = seed - 2 * mib
+        growth = min(size - apfs_seed, edit + 8 * mib)
+        log = edit + 4096 * (2 + edit // 65536)
+        check(0 < apfs_seed <= size and apfs_seed % (4 * mib) == 0 and
+              int(lines[2].split()[-1]) <= seed and edit == ceiling[size // mib] * mib and
+              minimum == seed + growth + log + 146 * mib, "Unexpected disk session budget")
     return folder.decode("ascii"), size, start, (source, journal, saved), disk
 
 
@@ -213,9 +223,9 @@ def main():
         check(not part.lstat().st_file_attributes & 0x441400 and part.is_dir(), "Unexpected scratch directory")
         helpers["ordinary"](part)
     identities, guids = [], set()
-    session = folder.startswith("large-session-")
-    journal = "saved.apfs.apfswork" if session else "edits.apfswork"
+    session = folder.startswith(("large-session-", "large-disk-session-"))
     suffix = ".img" if disk else ".apfs"
+    journal = "saved" + suffix + ".apfswork" if session else "edits.apfswork"
     outputs = (("source" + suffix, 4), (journal, 0), ("saved" + suffix, 6 if session else 5))
     pad = 1 << 20
     stored = size + 2 * pad if disk else size
