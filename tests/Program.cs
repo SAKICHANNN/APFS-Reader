@@ -194,8 +194,7 @@ if(args is ["existing-host"]){Suite.ExistingHostTests();return 0;}
 if(args is ["existing-backing"]){Suite.ExistingBacking();return 0;}
 if(args is ["existing-session"]){Suite.ExistingSessionTests();return 0;}
 if(args is ["existing-payload" or "existing-cumulative","--synthetic-only"] or
-    ["existing-payload" or "existing-cumulative","--synthetic-only","4096"] or
-    ["existing-cumulative","--synthetic-only","16384"])
+    ["existing-payload" or "existing-cumulative","--synthetic-only","4096" or "16384"])
 {
     try
     {

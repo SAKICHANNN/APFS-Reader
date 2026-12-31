@@ -602,7 +602,7 @@ A second plan checks untouched zero bands, a band with a single nonzero
 byte and refusal of unexpected data in a planned hole. It leaves the
 original and edited copy in a new scratch folder.
 
-### Check a full 256 MiB or 512 MiB edit
+### Check stored edits and sparse growth
 
 Use the same offline checkout and Python environment with more than
 3 GiB free. This optional test generates a 1 GiB sparse image, fills
@@ -636,6 +636,14 @@ across saves, including the 4 KiB name allowance. Allow more than
 4 GiB of free space for the full data test. Use the same independent
 checker. It binds each test length to the expected image size, reads
 the complete data and checks that no bytes follow the last marker.
+
+To test a short final page, run `existing-payload --synthetic-only 16384`
+with more than 7 GiB free. This writes 1.5 GiB plus 12,345 bytes to a
+file in a generated 16 GiB volume. It checks the edit limit, then patches
+four bytes across a 128 MiB boundary. The journal and both copies retain
+the data. Allow about 4.7 GiB for the retained files. Use the same Python
+check to compare the original write, the edit and its replay. It also seeks
+to the last 17 bytes and requests 18 to catch stray padding after EOF.
 
 For a 64-bit size check, use `existing-cumulative --synthetic-only 16384`
 with more than 5 GiB free. This profile grows a file to 2 GiB, then to

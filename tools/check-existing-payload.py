@@ -12,6 +12,7 @@ history = runpy.run_path(str(here.with_name("check-large-revision.py")))
 check = helpers["require"]
 # Closed set of generated image sizes and independent change limits.
 PROFILES = ((1 << 30, 256 << 20), (4 << 30, 512 << 20), (16 << 30, 2 << 30))
+LONG_FILE = (1536 << 20) + 12345
 WINDOW = 1 << 16
 CROSSING = 128 << 20
 PATTERN = bytes((i * 73 + j) & 255 for j in range(256) for i in range(256)) * 2
@@ -47,7 +48,7 @@ def transcript():
     cumulative = len(lines) == 9 and lines[4] == b"STEP  Combined 0"
     if cumulative:
         del lines[4]
-    filled = rb"STEP  Filled [1-9][0-9]{5}" if cumulative else rb"STEP  Filled [1-9][0-9]{8}"
+    filled = rb"STEP  Filled [1-9][0-9]{5}" if cumulative else rb"STEP  Filled [1-9][0-9]{8,9}"
     check(len(raw) <= 1024 and len(lines) == 8 and lines[1] == b"STEP  Seeded" and
           re.fullmatch(filled, lines[2]) and
           lines[3:5] == [b"STEP  Flushed", b"STEP  Released"] and
@@ -57,11 +58,20 @@ def transcript():
     result = re.fullmatch(rb"PAYLOAD  (" + prefix + rb"-[0-9a-f]{32})((?: [0-9A-F]{64}){4})", lines[6])
     check(result, "Wrong payload case")
     for capacity, portion in PROFILES:
-        if not cumulative and capacity > 4 << 30:
-            continue
+        if not cumulative and capacity == 16 << 30:
+            portion = LONG_FILE
         final = 2 * portion - 4096 if cumulative else portion
         if lines[0] == b"START  " + result[1] + b" " + str(final).encode():
-            return helpers["SCRATCH"] / result[1].decode("ascii"), result[2].split(), cumulative, capacity, portion
+            stored = int(lines[2].split()[-1])
+            saved, replay, working = map(int, lines[5].split()[1:])
+            check(working > 0 and stored % 4096 == 0, "Invalid memory or journal usage")
+            if cumulative:
+                check(0 < saved < 48 << 20 and 0 < replay < 48 << 20 and 65536 < stored < 1 << 20,
+                      "Invalid sparse usage")
+            else:
+                check(portion < saved <= capacity and portion < replay <= capacity and portion < stored < portion * 2,
+                      "Missing stored payload")
+            return helpers["SCRATCH"] / result[1].decode("ascii"), result[2].split(), cumulative, capacity, portion, stored
     raise ValueError("Unsupported payload length")
 
 
@@ -86,7 +96,7 @@ def inspect(reader, stream, xid, full, patched, cumulative, capacity, portion):
             if full:
                 for at in range(0, length, WINDOW):
                     take = min(WINDOW, length - at)
-                    data = sparse_window(at, take, patched, portion) if cumulative else expected(at // WINDOW, patched)
+                    data = sparse_window(at, take, patched, portion) if cumulative else expected(at // WINDOW, patched)[:take]
                     check(entry.read(take) == data, f"Wrong data at byte {at}")
                 check(entry.get_offset() == length and not entry.read(1), "Unexpected data past EOF")
                 if cumulative:
@@ -98,6 +108,11 @@ def inspect(reader, stream, xid, full, patched, cumulative, capacity, portion):
                     right = expected(CROSSING // WINDOW, patched)
                     seam = left[-2:] + right[:2]
                 check(entry.read(4) == seam, "Wrong boundary after seek")
+                if not cumulative and portion == LONG_FILE:
+                    entry.seek(length - 17)
+                    tail = expected(length // WINDOW, patched)[:length % WINDOW]
+                    check(entry.read(18) == tail[-17:] and entry.get_offset() == length and not entry.read(1),
+                          "Unexpected bytes at the end of the short final journal window")
                 if cumulative and patched:
                     entry.seek(length - 1)
                     check(entry.get_offset() == length - 1 and entry.read(2) == bytes([251]) and
@@ -108,8 +123,8 @@ def inspect(reader, stream, xid, full, patched, cumulative, capacity, portion):
 
 
 def main():
-    directory, digests, cumulative, capacity, portion = transcript()
-    minimum, maximum = (1 << 16, 1 << 20) if cumulative else (portion, portion * 2)
+    directory, digests, cumulative, capacity, portion, stored = transcript()
+    maximum = (1 << 20) if cumulative else portion * 2
     helpers["ordinary"](directory)
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
@@ -121,7 +136,7 @@ def main():
         info = path.lstat()
         check(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
               (info.st_size == capacity and info.st_file_attributes & stat.FILE_ATTRIBUTE_SPARSE_FILE
-               if xid else minimum < info.st_size < maximum), "Unexpected payload file")
+               if xid else stored < info.st_size < maximum), "Unexpected payload file")
         with path.open("rb") as stream:
             check(hashlib.file_digest(stream, "sha256").hexdigest().upper().encode() == digest, "Digest mismatch")
             if xid:
