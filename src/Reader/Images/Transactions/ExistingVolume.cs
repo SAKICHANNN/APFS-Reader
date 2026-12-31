@@ -87,7 +87,7 @@ internal sealed partial class ExistingVolume
         var tree=View=selection.Read(Volume,cancel);
         var space=selection.CheckSpace(tree,cancel);
         Need(!tree.Partial && !tree.Faulted && tree.VolumeSpace.Consistent &&
-            tree.Allocations is {Complete:true,Conflicts:0,Shared:0} &&
+            tree.Allocations is {Complete:true,Conflicts:0,Shared:0,Unchecked:0} &&
             space is {Complete:true,Consistent:true,Chunks:1,Groups:1,AddressTables:0,Maps:1},
             "incomplete catalog or allocation review");
 
@@ -124,6 +124,7 @@ internal sealed partial class ExistingVolume
             DataPages+=(int)size;
         }
         Need((ulong)(DataPages+objects.Count-containerPages)==Volume.AllocatedBlocks,"volume ownership total");
+        ownership=ReadOwnership(extents,cancel);
         allocation=InspectAllocation(selection.Space.Pool!);
         if(!previous)
         {

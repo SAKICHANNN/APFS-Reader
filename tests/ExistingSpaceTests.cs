@@ -9,6 +9,7 @@ internal static partial class Suite
     {
         const int B=4096;
         int start=count;
+        CheckRetainedOwnership();
         foreach(bool fold in new[]{false,true})
         {
             var bytes=ExistingFixture(fold);

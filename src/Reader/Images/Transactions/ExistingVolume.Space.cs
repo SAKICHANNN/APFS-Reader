@@ -162,6 +162,7 @@ internal sealed partial class ExistingVolume
             before.U32(132)==nx.U32(144) && last.Slot!=current.Slot &&
             last.Internal.Oid==current.Internal.Oid && last.Main.Oid==current.Main.Oid,
             "nonconsecutive or incompatible predecessor");
+        CheckRetainedData(old);
         foreach(int index in new[]{last.Cib,last.Bitmap})
             Need(current.Internal.Runs.Any(r=>r.Xid==xid && r.Start<=index && r.Start+r.Count>index),
                 "unprotected predecessor pool");
