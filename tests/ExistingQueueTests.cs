@@ -83,6 +83,23 @@ internal static partial class Suite
         Fail(new DeferredRun(1,101,-1));
         Fail(new(3,89,1),new(3,88,1));
         Fail(new(3,89,2),new(7,90,1));
-        Console.WriteLine($"PASS  {count-start} free queue checks");
+        const int end=16_777_216;
+        DeferredRun[] distant=[new(4,end-12,12),new(5,1024,32768),new(5,60000,end-60012),new(7,33792,2)];
+        long baseline=GC.GetAllocatedBytesForCurrentThread();
+        var large=ImageTree.EncodeQueue(format,distant,7,1024,end);
+        var decoded=ImageTree.DecodeQueue(large.Root,large.Descriptor,1029,7,1024,end);
+        long used=GC.GetAllocatedBytesForCurrentThread()-baseline;
+        Require(used<1<<20 && decoded.Runs.SequenceEqual(distant),"bounded 64 GiB queue round trip");
+        foreach(int n in new[]{-1,0,1023,1024,32767,33791,33792,33793,33794,59999,60000,end-13,end-12,end-1,end})
+            Require(decoded.Released(n)==distant.SingleOrDefault(r=>r.Start<=n && r.Start+r.Count>n).Xid,
+                "physical lookup at "+n);
+        var external=decoded.Runs;
+        external[0]=new(5,1,1);
+        Require(decoded.Released(end-1)==4 && decoded.Runs[0]==distant[0],"queue owns its ordering");
+        Reject<InvalidDataException>(()=>ImageTree.EncodeQueue(format,
+            [new(5,70000,end-70000),new(7,1024,68977)],7,1024,end),"distant overlap across generations");
+        Reject<InvalidDataException>(()=>ImageTree.EncodeQueue(format,
+            [new(5,int.MaxValue-1,2)],7,1,int.MaxValue),"end overflow");
+        Console.WriteLine($"PASS  {count-start} free queue checks, 64 GiB index allocated {used} bytes");
     }
 }

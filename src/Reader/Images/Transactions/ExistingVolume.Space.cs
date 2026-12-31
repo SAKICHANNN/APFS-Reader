@@ -18,10 +18,11 @@ internal sealed partial class ExistingVolume
 
     sealed record Allocation(int Map,int Manager,int Reaper,int InternalRoot,int MainRoot,
         int Slot,int Pool,int Cib,int Bitmap,FreeQueue Internal,FreeQueue Main,
-        int Free,bool[] Held,ulong[] Deferred)
+        int Free,bool[] Held)
     {
         internal int First=>Pool+6;
         internal int PoolMap=>Pool-16;
+        internal bool Live(int page)=>Held[page] && Main.Released(page)==0;
     }
 
     // Require exactly the four known ephemeral objects. Their order and
@@ -98,7 +99,6 @@ internal sealed partial class ExistingVolume
         CompareBits(internalBits,Page(slot));
 
         var held=new bool[BlockCount];
-        var deferred=new ulong[BlockCount];
         Hold(held,0,first);
         foreach(int at in objects)Hold(held,at,1);
         foreach(var row in References.Records)
@@ -106,15 +106,11 @@ internal sealed partial class ExistingVolume
             ReadOnlySpan<byte> k=row.Key,v=row.Value;
             Hold(held,(int)(k.U64(0)&Mask),(int)(v.U64(0)&Mask));
         }
-        foreach(var run in main.Runs)
-        {
-            Hold(held,run.Start,run.Count);
-            deferred.AsSpan(run.Start,run.Count).Fill(run.Xid);
-        }
+        foreach(var run in main.Runs)Hold(held,run.Start,run.Count);
         int free=held.Count(b=>!b);
         Need((ulong)free==sm.U64(72),"unexplained allocation total");
         CompareBits(held,Page(bitmap));
-        return new(map,manager,reaper,internalRoot,mainRoot,slot,start,cib,bitmap,ip,main,free,held,deferred);
+        return new(map,manager,reaper,internalRoot,mainRoot,slot,start,cib,bitmap,ip,main,free,held);
     }
 
     static void Hold(bool[] used,int first,int count)
@@ -168,14 +164,13 @@ internal sealed partial class ExistingVolume
                 "unprotected predecessor pool");
         for(int i=current.First;i<BlockCount;i++)
         {
-            bool active=last.Held[i] && last.Deferred[i]==0;
-            bool live=current.Held[i] && current.Deferred[i]==0;
-            if(active)
-                Need(live?old.objects.Contains(i)==objects.Contains(i):current.Deferred[i]==xid,
+            if(!last.Held[i])continue;
+            ulong was=last.Main.Released(i),now=current.Main.Released(i);
+            if(was==0)
+                Need(now==0?current.Held[i] && old.objects.Contains(i)==objects.Contains(i):now==xid,
                     "predecessor page reused or unprotected");
-            else if(last.Deferred[i]!=0)
-                Need(!live && (current.Deferred[i]==0 || current.Deferred[i]==last.Deferred[i]),
-                    "deferred block reused or relabeled");
+            else
+                Need(!current.Held[i] || now==was,"deferred block reused or relabeled");
         }
     }
 }

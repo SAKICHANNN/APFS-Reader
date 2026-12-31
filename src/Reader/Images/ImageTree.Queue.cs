@@ -1,7 +1,30 @@
 namespace Apfs.Reader.Images;
 
 internal readonly record struct DeferredRun(ulong Xid,int Start,int Count);
-internal sealed record FreeQueue(ulong Oid,uint Flags,ushort Limit,DeferredRun[] Runs);
+internal sealed class FreeQueue(ulong oid,uint flags,ushort limit,DeferredRun[] records)
+{
+    internal ulong Oid=>oid;
+    internal uint Flags=>flags;
+    internal ushort Limit=>limit;
+    readonly DeferredRun[] ordered=records.ToArray();
+    readonly DeferredRun[] physical=records.OrderBy(r=>r.Start).ToArray();
+    internal DeferredRun[] Runs=>ordered.ToArray();
+
+    // One interval per queue record instead of a generation per disk page.
+    internal ulong Released(int page)
+    {
+        int lo=0,hi=physical.Length;
+        while(lo<hi)
+        {
+            int i=lo+(hi-lo)/2;
+            var run=physical[i];
+            if(page<run.Start)hi=i;
+            else if(page-run.Start>=run.Count)lo=i+1;
+            else return run.Xid;
+        }
+        return 0;
+    }
+}
 
 // Apple File System Reference, pp. 123 and 130. Free-queue keys sort by
 // transaction, then physical address. A missing value reserves one block.
@@ -12,20 +35,23 @@ internal sealed partial class ImageTree
 
     static int CheckRuns(ReadOnlySpan<DeferredRun> runs,ulong xid,int first,int end)
     {
-        Need(first>0 && end>first && end<=Size*8 && xid>0 && runs.Length<=QueueSlots,"queue domain");
-        var held=new bool[end-first];
-        int total=0;
+        Need(first>0 && end>first && xid>0 && runs.Length<=QueueSlots,"queue domain");
         DeferredRun last=default;
         foreach(var run in runs)
         {
             Need(run.Xid>0 && run.Xid<=xid && (run.Xid>last.Xid ||
                 run.Xid==last.Xid && run.Start>last.Start),"queue order or generation");
             Need(run.Start>=first && run.Start<end && run.Count>0 && run.Count<=end-run.Start,"queue extent");
-            var range=held.AsSpan(run.Start-first,run.Count);
-            Need(!range.Contains(true),"block deferred more than once");
-            range.Fill(true);
-            total+=run.Count;
             last=run;
+        }
+        var sorted=runs.ToArray();
+        Array.Sort(sorted,static (a,b)=>a.Start.CompareTo(b.Start));
+        int high=first,total=0;
+        foreach(var run in sorted)
+        {
+            Need(run.Start>=high,"block deferred more than once");
+            high=run.Start+run.Count;
+            total+=run.Count;
         }
         return total;
     }

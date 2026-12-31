@@ -41,7 +41,7 @@ internal sealed partial class ExistingVolume
         static bool Protected(ExistingVolume view,int at)
         {
             var a=view.allocation;
-            if(at>=a.First)return a.Held[at] && a.Deferred[at]==0;
+            if(at>=a.First)return a.Live(at);
             return at==view.Checkpoint.Block || at==a.Map || at==a.Manager || at==a.Reaper ||
                 at==a.InternalRoot || at==a.MainRoot || at==a.Slot || at==a.Cib || at==a.Bitmap;
         }
@@ -102,11 +102,11 @@ internal sealed partial class ExistingVolume
             SameTree(PlanCatalog(),next.Catalog);
             SameTree(PlanReferences(),next.References);
             foreach(var (index,data) in payload)Need(next.Page(index).SequenceEqual(data),"payload readback");
-            foreach(int n in released)Need(next.allocation.Deferred[n]==xid,"missing retirement");
+            foreach(int n in released)Need(next.allocation.Main.Released(n)==xid,"missing retirement");
             for(int n=source.ReservedPages;n<source.BlockCount;n++)
             {
-                bool live=next.allocation.Held[n] && next.allocation.Deferred[n]==0;
-                bool before=source.allocation.Held[n] && source.allocation.Deferred[n]==0;
+                bool live=next.allocation.Live(n);
+                bool before=source.allocation.Live(n);
                 Need(live==(allocated.Contains(n) || before && !released.Contains(n)),"unexpected live page");
             }
             cancel.ThrowIfCancellationRequested();
