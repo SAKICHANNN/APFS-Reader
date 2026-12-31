@@ -399,6 +399,15 @@ The stream writer can update both names of a supported hard link.
 Namespace operations reject linked files and special metadata. File
 numbers keep increasing across removals and identical-name recreations.
 
+The journal adapter resolves swaps, nested moves and replacement saves
+as one change set. It compares the committed replay to the live tree and
+checks every readable stream against the new image. The writer retains
+a page only at the same offset of the same owned stream, after comparing
+all 4 KiB including zero padding. A small patch can fit even if a second
+copy of the file would not. It still needs room for changed pages, trees
+and checkpoint metadata. The adapter currently reads the entire changed
+file from the journal view.
+
 These operations have no physical output path. The [independent reader
 test](../CONTRIBUTING.md#rewriting-files-on-existing-apfs-samples) checks
 both directory rules before and after the checkpoint becomes visible.

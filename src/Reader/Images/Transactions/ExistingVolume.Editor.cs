@@ -160,7 +160,9 @@ internal sealed partial class ExistingVolume
             var plan=new Revision(current,stamp,cancel);
             var names=plan.Reconcile(accepted,target,nodes);
             var changed=new HashSet<ulong>();
-            long budget=(long)current.FreePages*B;
+            // Bound the aggregate payload read from the journal. TakePage
+            // charges only pages that actually need new physical storage.
+            long budget=(long)(current.DataPages+current.FreePages)*B;
             foreach(var n in nodes)
             {
                 cancel.ThrowIfCancellationRequested();

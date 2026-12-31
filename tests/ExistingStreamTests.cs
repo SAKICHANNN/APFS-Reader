@@ -18,6 +18,7 @@ internal static partial class Suite
         foreach(bool fold in new[]{false,true})
         {
             var bytes=ExistingFixture(fold);
+            PatchExisting(bytes);
             var source=new ExistingVolume(bytes);
             var rows=source.Catalog.Records;
             bool Stable(ImageTreeRecord r)=>ExistingKey(r) is not

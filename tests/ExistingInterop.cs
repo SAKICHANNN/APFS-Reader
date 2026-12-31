@@ -61,5 +61,15 @@ internal static partial class Suite
         Commit(ExistingVolume.Revision.Delete(new(image),new(70,67,"result.raw"),Time(33)));
         Commit(ExistingVolume.Revision.Delete(new(image),new(67,2,"Final"),Time(34)));
         Commit(ExistingVolume.Revision.Delete(new(image),new(66,2,"相册"),Time(35)));
+
+        var large=ExistingBody(36,637*4096+173);
+        Commit(new(new(image),20,large,Time(36)));
+        large[302*4096-1]^=1;
+        large[302*4096]^=1;
+        Commit(new(new(image),20,large,Time(37)),true);
+        int shortened=636*4096+40;
+        Commit(new(new(image),20,large.AsSpan(0,shortened),Time(38)));
+        large.AsSpan(shortened).Clear();
+        Commit(new(new(image),20,large,Time(39)));
     }
 }

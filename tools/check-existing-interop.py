@@ -17,7 +17,8 @@ CASES = {
 VIEWS = ((4, 4), (4, 4), (4, 5), (5, 5), (7, 7), (8, 8), (15, 15),
          (20, 20), (20, 21), (21, 21), (26, 26), (27, 27),
          (28, 28), (29, 29), (29, 29), (29, 30), (30, 30), (31, 31), (32, 32),
-         (33, 33), (34, 34), (35, 35))
+         (33, 33), (34, 34), (35, 35), (36, 36), (36, 36), (36, 37), (37, 37),
+         (38, 38), (39, 39))
 LINKS = {"hardlink", "dir/file"}
 LZFSE = "dir/compressed-lzfse-fork"
 STAMP = 1_900_000_000_000_000_000
@@ -31,6 +32,16 @@ def check(ok, detail):
 def body(version):
     if version == 4:
         return "\uf8ff File System\n".encode()
+    if version >= 36:
+        size = 637 * 4096 + 173
+        cycle = bytes((73 * i + 41 * 36) & 255 for i in range(256))
+        data = bytearray((cycle * (size // 256 + 1))[:size])
+        if version >= 37:
+            data[302 * 4096 - 1] ^= 1
+            data[302 * 4096] ^= 1
+        if version >= 38:
+            del data[636 * 4096 + 40:]
+        return bytes(data).ljust(size, b"\0") if version == 39 else bytes(data)
     version = min(version, 26)
     size = (0, 1, 4095, 4096, 4097, 8193, 69743)[version % 7]
     return bytes((73 * i + 41 * version) & 255 for i in range(size))
@@ -140,7 +151,7 @@ def verify(reader, profile, frames):
             }, "Unexpected compressed fork")
         expected = baseline.copy()
         if visible > 4:
-            stamp = STAMP + min(visible, 26) * 1000
+            stamp = STAMP + (100_000 + visible * 1000 if visible >= 36 else min(visible, 26) * 1000)
             value = body(visible)
             for path in LINKS:
                 expected[path] = baseline[path][:6] + (stamp, stamp, len(value), value)

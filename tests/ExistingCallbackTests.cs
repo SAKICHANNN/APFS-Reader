@@ -119,6 +119,22 @@ internal static partial class Suite
                 Require(result.View.Find("B")==null && result.Volume.FileCount==source.Volume.FileCount &&
                     result.NextFileId==73 && result.DataPages==source.DataPages,"clean namespace after drain");
             }
+            using(var lab=Fresh("partial"))
+            {
+                var editor=new ExistingVolume.Editor(source,lab.Tree);
+                lab.Barrier=editor.Flush;
+                var file=lab.Open(@"\empty");
+                var first=ExistingBody(17,600*4096);
+                for(int i=0;i<first.Length;i+=65536)
+                    Require(lab.Put(file,first[i..Math.Min(i+65536,first.Length)],(ulong)i)==0,"large write");
+                Require(lab.Fs.Flush(null!,null!,out _)==0 && editor.Xid==5,"large checkpoint");
+                var next=first.ToArray();
+                next[850017]^=1;
+                Require(lab.Put(file,[next[850017]],850017)==0 && lab.Fs.Flush(null!,null!,out _)==0 &&
+                    editor.Xid==6 && lab.Stops==0,"one byte edit under space pressure "+lab.Counters.LastError);
+                PublishedHistory(editor.Snapshot(),6,new(){{5,first},{6,next}},["empty"]);
+                lab.Close(file);
+            }
             using(var lab=Fresh("failure"))
             {
                 var editor=new ExistingVolume.Editor(source,lab.Tree);
