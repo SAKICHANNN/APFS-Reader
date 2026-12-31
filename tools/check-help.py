@@ -42,6 +42,11 @@ def check(exe):
         syntax[language] = usage
         for command in sorted(commands):
             topic = run(exe, "help", command, "--lang", language)
+            if ("--preserve-volume" in topic) != (command == "save-image"):
+                raise RuntimeError(f"Unexpected private revision option in {command}")
+            if command == "save-image" and not all(item in topic for item in (
+                    "--preserve-volume --expected-workspace SHA256", "deleted files" if language == "en" else "已删除")):
+                raise RuntimeError("Missing workspace check or private-copy warning")
             if ("--fit" in topic) != (command == "save-image"):
                 raise RuntimeError(f"Unexpected automatic image sizing in {command}")
             if ("--sparse" in topic) != (command in ("create-image", "save-image")):

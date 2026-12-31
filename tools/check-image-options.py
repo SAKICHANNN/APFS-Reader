@@ -34,6 +34,12 @@ def invalid(folder):
     keep = ["continue-drive", *resume[1:]]
     history = ["--history-key", "A"*208]
     save = ["save-image", "--image", image, "--workspace", work, "--to", dest]
+    revision = save + ["--preserve-volume"]
+    yield revision
+    yield revision + ["--expected-workspace", "0" * 64]
+    for extra in (["--sparse"], ["--fit"], ["--size-mib", "4"], ["--preserve-volume"]):
+        yield revision + ["--expected-workspace", "a" * 64, *extra]
+    yield create + ["--preserve-volume"]
     detach = ["detach", "--drive", "T", "--session", str(uuid4()), "--save-image", dest]
     yield detach[:1] + detach[3:]
     yield detach[:3] + detach[5:]

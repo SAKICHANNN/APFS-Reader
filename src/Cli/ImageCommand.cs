@@ -36,7 +36,7 @@ internal static partial class Program
         string destination=opt.Get("to")!;
         int? size=(int?)opt.Number("size-mib");
         var progress=ImageProgress();
-        bool sparse=opt.Has("sparse"),fit=opt.Has("fit");
+        bool sparse=opt.Has("sparse"),fit=opt.Has("fit"),preserve=opt.Has("preserve-volume");
         ImageResult result;
         if(opt.Command=="create-image")
         {
@@ -48,21 +48,23 @@ internal static partial class Program
         {
             string image=opt.Get("image")!,workspace=opt.Get("workspace")!;
             string? expected=opt.Get("expected-workspace");
-            result=fit?NativeImages.SaveFitted(image,workspace,destination,sparse,expected,Token,progress):
+            result=preserve?NativeImages.SaveRevision(image,workspace,destination,expected!,Token,progress):
+                fit?NativeImages.SaveFitted(image,workspace,destination,sparse,expected,Token,progress):
                 sparse?NativeImages.SaveSparse(image,workspace,destination,size,expected,Token,progress):
                 NativeImages.Save(image,workspace,destination,size,expected,Token,progress);
         }
-        Emit(fit?new {type=opt.Command,result,fit,sparse}:
+        Emit(preserve?new {type=opt.Command,result,preserveVolume=true,mayContainDeletedData=true}:
+            fit?new {type=opt.Command,result,fit,sparse}:
             sparse?new {type=opt.Command,result,sparse}:new {type=opt.Command,result},
             $"已新建 APFS 镜像 {result.Path}  卷标 {result.Label}  {result.Bytes:N0} 字节，"+
             $"普通文件 {result.Files:N0} 个，文件夹 {result.Folders:N0} 个。");
-        ImageSummary(result);
+        ImageSummary(result,preserve);
         if(sparse && !opt.Json)
             Console.WriteLine("已采用 NTFS 稀疏存储。复制到其他位置时可能需要整个镜像的容量。");
         return 0;
     }
 
-    static void ImageSummary(ImageResult result)
+    static void ImageSummary(ImageResult result,bool preserve=false)
     {
         if(!opt.Json)
         {
@@ -70,7 +72,9 @@ internal static partial class Program
             if(result.WorkspaceSha256!=null)
             {
                 Console.WriteLine($"工作区第 {result.Generation:N0} 次提交  SHA-256  {result.WorkspaceSha256}");
-                Console.WriteLine("已保留源镜像和改动文件。新镜像可独立打开，容器和卷 UUID、文件编号及根目录时间已重建。");
+                Console.WriteLine(preserve?
+                    "原镜像和改动文件均已保留。新副本沿用原容器和卷标识，可能含有已删除的数据，请妥善保管。":
+                    "已保留源镜像和改动文件。新镜像可独立打开，容器和卷 UUID、文件编号及根目录时间已重建。");
             }
         }
     }

@@ -103,6 +103,13 @@ In File Explorer, **Local edits** identifies a drive that keeps changes on your 
 
 Encrypted volumes, encrypted DMGs, Fusion containers and sealed system volumes are outside the supported set. The native image writer has a narrower format and capacity range than the reader. It cannot update an arbitrary Mac disk. See [storage boundaries](docs/Architecture.md#storage-boundaries) before relying on a workspace or a new image.
 
+### Save a private copy with the original volume identity
+
+In a source build, `apfs save-image --preserve-volume` can apply a closed
+workspace to a new copy of a [supported 4 to 128 MiB flat image](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
+You need the workspace check you saved at disconnect. Both originals stay
+unchanged. **The copy may still contain deleted files.** Keep it private.
+
 ## What does a match prove?
 
 A matching SHA-256 shows that the bytes compared in that operation agreed. It cannot prove the source was complete before you started. Check the report for skipped paths, naming conflicts and missing streams. Compare against an independent original or a trusted digest when you have one. Keep both versions when they differ.

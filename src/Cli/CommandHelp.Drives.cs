@@ -237,6 +237,8 @@ internal static partial class CommandHelp
                 """
                 apfs save-image --image SOURCE.apfs --workspace EXISTING.apfswork --to NEW.apfs
                                 [--size-mib N | --fit] [--expected-workspace SHA256] [--sparse] [--json] [--quiet]
+                apfs save-image --image SOURCE.apfs --workspace EXISTING.apfswork --to PRIVATE.apfs
+                                --preserve-volume --expected-workspace SHA256 [--json] [--quiet]
                 """,
                 english?"""
                 After unmounting, export the latest committed files and folders of a
@@ -249,17 +251,24 @@ internal static partial class CommandHelp
                 root timestamps are generated. Windows archive flags are omitted.
                 --sparse saves space on NTFS. Use an uncompressed, unencrypted folder.
                 All bytes are checked. A copy can expand to the full size.
+                Use --preserve-volume for a private revision of a supported flat image
+                from 4 to 128 MiB. Supply the saved workspace check from disconnect.
+                The full-size copy keeps both IDs and can contain deleted files.
+                Do not share it as a clean export. Leave out --fit, --size-mib and --sparse.
                 Keep the original image and workspace. No physical disk is modified.
                 """:
                 """
-                save-image 仅支持本程序创建的标准卷。请先卸载工作区，再将最新已提交的普通文件和文件夹另存为独立镜像。
+                默认方式仅支持本程序创建的标准卷。请先卸载工作区，再将最新已提交的普通文件和文件夹另存为独立镜像。
                 默认沿用原镜像容量。--fit 自动选能装下文件、目录和预留空间的最小规格。若想多留空间，请改用 --size-mib。
                 --expected-workspace 核对整个 .apfswork 文件的 SHA-256。
                 若底本是多次提交的可写卷成品，须提供工作区摘要。只复制当前版本，另存为独立新卷，无需接续凭据。
                 新镜像会重新生成容器和卷 UUID、文件编号及根目录时间，Windows 归档标记不保留。
                 --sparse 可在未压缩、未加密的 NTFS 文件夹里节省空间。仍会校验完整镜像。
                 复制到其他位置时可能占用全部容量。
-                两个命令均须使用本机绝对路径，只新建 .apfs 文件，不覆盖已有文件。保留源镜像和改动文件，不写入物理盘。
+                --preserve-volume 适用于受支持的 4 到 128 MiB 平面镜像，须提供卸载时留存的工作区校验值。
+                新副本保留原容量、容器和卷标识，可能含有已删除的数据，请妥善保管。
+                此模式不能与 --fit、--size-mib 或 --sparse 同用。
+                两种方式都需要本机绝对路径。只新建 .apfs 文件，不覆盖已有文件。保留源镜像和改动文件，不写入物理盘。
                 """),
         ];
     }

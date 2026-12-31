@@ -416,6 +416,22 @@ the SHA-256 saved when the workspace was closed. Current limits include
 4 to 128 MiB, one allocation chunk and no snapshots, clones or unsupported
 volume features. Size alone does not establish eligibility.
 
+Run this from the folder containing the image and workspace. Use the
+saved disconnect value. Computing a new value from the file in front of
+you would also accept a rollback to an older journal.
+
+```powershell
+$check = Read-Host "Workspace SHA-256 saved at disconnect"
+apfs save-image --preserve-volume --expected-workspace $check `
+  --image (Resolve-Path .\Source.apfs).Path `
+  --workspace (Resolve-Path .\Edits.apfswork).Path `
+  --to (Join-Path $PWD "Private copy.apfs")
+```
+
+The command requires a new name. Leave out `--fit`, `--sparse` and
+`--size-mib`. The JSON result includes `preserveVolume` and
+`mayContainDeletedData` so a caller can identify this kind of copy.
+
 Both inputs stay read-only. The workspace must match the digest of all
 source bytes and the exact original Windows name mapping. Saving rebuilds
 the committed changes on that base in one transaction. It never adopts
