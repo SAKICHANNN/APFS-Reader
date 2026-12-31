@@ -169,6 +169,7 @@ internal static partial class Suite
                 {
                     PublishedHistory(File.ReadAllBytes(partial),5,new(){{5,[7,8,9]}},["empty"]);
                     var recovered=NativeImages.SaveRevision(input,log,PathFor("replayed.apfs"),Digest(log));
+                    ReviewAbandoned(input,log,journal,partial,PathFor("reviewed.apfs"),recovered);
                     using var saved=new ImageSource(recovered.Path);
                     Require(Contents(Open(saved),"empty") is [7,8,9],"journal survives abandoned image");
                 }

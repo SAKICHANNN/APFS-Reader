@@ -31,6 +31,7 @@ internal static partial class Suite
             file.WriteByte(42);
         }
         Reject<InvalidDataException>(()=>NativeImages.SaveRevision(flat,tail,other,expected),"uncommitted suffix");
+        NoRecovery(flat,journal,prefix,source,tail);
         Require(!File.Exists(other) && !File.Exists(saved),"preflight never publishes a file");
 
         foreach(string phase in new[]{"Writing the edited copy","Rechecking both originals"})

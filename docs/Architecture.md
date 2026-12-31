@@ -744,6 +744,27 @@ both inputs before assigning the requested name without replacement.
 An interrupted save can leave a private `.partial` file. Keep the original
 pair and retry with a new name.
 
+#### Recovery without a disconnect check
+
+If the app stopped before it could save a check, keep **both originals**
+and any unfinished output. `NativeImages.ReviewRevision` opens the source
+and the closed journal read-only. It verifies the binding, commit history
+and active contents, plans a full copy, then checks both inputs again.
+An empty journal, a damaged active record or an uncommitted suffix stops
+the review. No destination is required or created.
+
+The returned review ID binds the exact bytes of the source, journal and
+proposed copy. `NativeImages.RecoverRevision` repeats the review and
+rejects an ID mismatch before creating a staging file. It uses the same
+readback, allocation checks and no-replacement publication as a checked
+save. It never promotes a `.partial` file.
+
+**The latest version is unknown.** An older, internally consistent
+journal can pass this review. The ID only identifies the combination
+just reviewed. Keep the copy separate until you check its contents.
+When a disconnect check exists, use it with the normal save operation.
+Do not switch to recovery to ignore a mismatch.
+
 **Treat the result as a private disk copy.** It retains the original
 container and volume IDs, old file contents in retained checkpoints and
 bytes in free space. Keep the two images separate and do not distribute

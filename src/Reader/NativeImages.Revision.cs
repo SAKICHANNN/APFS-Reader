@@ -16,13 +16,26 @@ public static partial class NativeImages
         CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)
     {
         cancel.ThrowIfCancellationRequested();
+        ValidateRevisionTarget(image,destination);
+        string expected=ImageWorkspaceOpen.NormalizeDigest(expectedWorkspace);
+        return ReadRevision(image,workspace,expected,cancel,progress,
+            draft=>WriteRevision(draft,destination,cancel,progress));
+    }
+
+    static void ValidateRevisionTarget(string image,string destination)
+    {
         WorkspaceFileGuard.CheckImagePath(image);
-        WorkspaceFileGuard.CheckPath(workspace);
         WorkspaceFileGuard.CheckImagePath(destination);
         if(image.Equals(destination,StringComparison.OrdinalIgnoreCase))
             throw new IOException("Choose a new file for the edited copy.");
-        string expected=ImageWorkspaceOpen.NormalizeDigest(expectedWorkspace);
+    }
 
+    static T ReadRevision<T>(string image,string workspace,string? expected,
+        CancellationToken cancel,IProgress<ScanProgress>? progress,Func<Draft,T> use)
+    {
+        cancel.ThrowIfCancellationRequested();
+        WorkspaceFileGuard.CheckImagePath(image);
+        WorkspaceFileGuard.CheckPath(workspace);
         Report(progress,cancel,"Checking the original APFS image and saved edits");
         using var pin=WorkspaceFileGuard.Examine(workspace);
         using var input=new ImageSource(image,cancel);
@@ -34,6 +47,8 @@ public static partial class NativeImages
         string sourceHash=binding.Sha256,identity=binding.Identity;
         using var log=new WorkspaceLog(pin.Stream,identity,false,cancel);
         var receipt=WorkspaceReceipt.Capture(log,pin.Stream,identity,expected,cancel,progress);
+        if(expected==null && receipt.Generation==0)
+            throw new InvalidDataException("This journal has no committed edits to review.");
         pin.VerifyLocalHistory();
         Report(progress,cancel,"Applying the saved edits to a private copy");
         var next=ExistingVolume.Editor.BorrowReplay(binding,log,receipt,cancel);
@@ -43,6 +58,26 @@ public static partial class NativeImages
         if(!input.SameFile)throw new IOException("The original image changed during replay.");
         cancel.ThrowIfCancellationRequested();
 
+        void Recheck()
+        {
+            Report(progress,cancel,"Rechecking both originals");
+            pin.VerifyLocalHistory();
+            var verified=ImageVerification.Run(input,cancel,progress);
+            if(!verified.StoredSha256.Equals(sourceHash,StringComparison.OrdinalIgnoreCase) ||
+                WorkspaceReceipt.Capture(log,pin.Stream,identity,receipt.Sha256,cancel,progress)!=receipt)
+                throw new IOException("The original image or workspace changed during verification.");
+            pin.VerifyLocalHistory();
+            if(!input.SameFile)throw new IOException("The original image changed during verification.");
+            cancel.ThrowIfCancellationRequested();
+        }
+        return use(new(next,layout,receipt,sourceHash,outputHash,original.Checkpoint.Xid,Recheck));
+    }
+
+    static ImageResult WriteRevision(Draft draft,string destination,CancellationToken cancel,
+        IProgress<ScanProgress>? progress)
+    {
+        var (next,layout,receipt,sourceHash,outputHash,_,recheck)=draft;
+        cancel.ThrowIfCancellationRequested();
         using var stage=layout==null?FreshImageFile.Create(destination,next.Length):
             FreshImageFile.CreateCopy(destination,layout);
         var buffer=new byte[layout==null?MiB:ExistingVolume.CopyLayout.Unit];
@@ -65,14 +100,7 @@ public static partial class NativeImages
                 result=InspectRevision(file,next,destination,outputHash,sourceHash,receipt,cancel);
             }
 
-            Report(progress,cancel,"Rechecking both originals");
-            pin.VerifyLocalHistory();
-            var verified=ImageVerification.Run(input,cancel,progress);
-            if(!verified.StoredSha256.Equals(sourceHash,StringComparison.OrdinalIgnoreCase) ||
-                WorkspaceReceipt.Capture(log,pin.Stream,identity,expected,cancel,progress)!=receipt)
-                throw new IOException("The original image or workspace changed while saving.");
-            pin.VerifyLocalHistory();
-            if(!input.SameFile)throw new IOException("The original image changed while saving.");
+            recheck();
             stage.Commit(cancel);
             return result;
         }
@@ -102,6 +130,14 @@ public static partial class NativeImages
         if(review is not {Complete:true,Consistent:true} || review.CountedFreeBytes!=(long)next.FreePages*4096 ||
             catalog.NeedsAttention || !catalog.VolumeSpace.Consistent)
             throw new InvalidDataException("The saved volume did not pass its allocation check.");
+        var (files,folders,bytes)=RevisionTotals(catalog,cancel);
+        catalog.Verify(true,cancel);
+        return new(path,catalog.Volume.Name,file.Length,hash,box.Uuid,catalog.Volume.Uuid,files,folders,bytes,
+            review.ReportedFreeBytes,sourceHash,receipt?.Sha256,receipt?.Generation);
+    }
+
+    static (int Files,int Folders,long Bytes) RevisionTotals(Catalog catalog,CancellationToken cancel)
+    {
         int files=0,folders=0;
         long bytes=0;
         foreach(var entry in catalog.Root.Descendants())
@@ -110,8 +146,6 @@ public static partial class NativeImages
             if(entry.IsFolder)folders++;
             else if(entry.Kind==EntryKind.File){files++;bytes=checked(bytes+entry.Length);}
         }
-        catalog.Verify(true,cancel);
-        return new(path,catalog.Volume.Name,file.Length,hash,box.Uuid,catalog.Volume.Uuid,files,folders,bytes,
-            review.ReportedFreeBytes,sourceHash,receipt?.Sha256,receipt?.Generation);
+        return (files,folders,bytes);
     }
 }
