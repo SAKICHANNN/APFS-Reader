@@ -52,6 +52,10 @@ internal sealed partial class ExistingVolume
                     return;
                 }
                 if(More)Consume(1,false);
+                // Pending payloads are immutable private memory until the
+                // copy is sealed. Limit changed data across the entire batch.
+                if(plan.payload.Count>=32768)
+                    throw new NotSupportedException("One saved copy can change up to 128 MiB of data pages.");
                 int address=plan.TakePage();
                 plan.payload.Add(address,page.ToArray());
                 AppendRun(result,address,1);

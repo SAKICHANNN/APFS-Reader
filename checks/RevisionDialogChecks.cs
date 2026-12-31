@@ -75,6 +75,7 @@ internal static partial class Program
             Need(!save.Capacity.IsVisible && !save.SaveSpace.IsVisible &&
                 !save.Apply.IsEnabled && save.UseCheck.IsVisible && save.Expected.Text.Length==0 &&
                 save.Safety.Text.Contains(english?"deleted":"已删除") &&
+                AutomationProperties.GetHelpText(save.PreserveVolume).Contains("512 MiB") &&
                 AutomationProperties.GetHelpText(save.PreserveVolume).Contains("128 MiB"),"accessible disclosure");
             save.PreserveVolume.IsChecked=false;
             Need(save.Capacity.SelectedIndex==1 && save.SaveSpace.IsChecked==true &&

@@ -366,8 +366,9 @@ the source size as before.
 
 ### Locating metadata in an existing volume
 
-`ExistingVolume` operates on a detached byte copy. The inventory is limited
-to a 4 KiB block size, one allocation chunk and a single current volume.
+`ExistingVolume` reads a private byte copy, a generated page view or a
+regular image file held open read-only. It requires a 4 KiB block size
+and a single current volume.
 It checks the clean header against the latest checkpoint, resolves both
 object maps and verifies the allocation totals. Physical tree children
 come from checked parent pages. Virtual catalog pages require a unique
@@ -377,15 +378,18 @@ The inventory separates container metadata from volume allocations.
 It rejects unsupported features, snapshots, overlapping claims and shared
 physical extents. Two directory entries for a single inode can still share
 one owned stream. The inventory alone grants no write access and contains
-no disk handle. The `existing-volume` fixture check includes both public
+no physical disk handle. The `existing-volume` fixture check includes both public
 catalogs and a generated multi-page extent tree.
 
 ### Editing a detached existing volume
 
-The internal writer handles a single allocation chunk. All pages come
-from a private byte copy. It opens the current and prior checkpoints
-separately, checks both free queues and accounts for every allocation
-bit. Newly allocated file and tree pages must be free in both views.
+The writer opens the current and prior checkpoints separately, checks
+both free queues and accounts for every allocation bit. It validates each
+chunk index and compares its bitmaps with the allocation rebuilt from the
+trees. A missing bitmap is allowed only for a completely free chunk. The
+`existing-chunks` tests exercise generated layouts up to 64 GiB with
+512 chunks in five index groups. The file save limits below are smaller.
+New file and tree pages must be free in both retained views.
 The retired data and metadata remain available to the retained history.
 The writer rotates the pool bitmap and checkpoint map before publishing
 the new superblock. A clean copy of block zero comes last.
@@ -402,19 +406,30 @@ numbers keep increasing across removals and identical-name recreations.
 The journal adapter resolves swaps, nested moves and replacement saves
 as one change set. It compares the committed replay to the live tree and
 checks every readable stream against the new image. The writer retains
-a page only at the same offset of the same owned stream, after comparing
-all 4 KiB including zero padding. A small patch can fit even if a second
-copy of the file would not. It still needs room for changed pages, trees
-and checkpoint metadata. The adapter currently reads the entire changed
-file from the journal view.
+a page only at the same offset of the same owned stream. Unchanged
+journal windows retain their mappings. For a changed window the writer
+compares all 4 KiB of each affected page, including zero padding. A small
+patch can fit even if a second copy of the file would not. It still needs
+room for changed pages, trees and checkpoint metadata.
 
 ### Saving a private revision of a flat image
 
 `NativeImages.SaveRevision` writes a new, full-size file. It requires an
 unmounted, unencrypted single-volume image, its closed workspace, and
 the SHA-256 saved when the workspace was closed. Current limits include
-4 to 128 MiB, one allocation chunk and no snapshots, clones or unsupported
-volume features. Size alone does not establish eligibility.
+4 to 512 MiB, up to four allocation chunks and no snapshots, clones or
+unsupported volume features. Size alone does not establish eligibility.
+A save can stage up to 128 MiB of new or changed file data, measured in
+4 KiB pages. Free space for metadata and both retained generations can
+reduce this further. A few edits to a larger file can fit because unchanged
+pages keep their original addresses. The destination still needs room for
+a full copy, including free space and the existing history.
+
+The source stays open for reading throughout. A single initial pass binds
+its digest to the catalog and Windows name mapping. The editor compares
+journal windows and preserves old data only at the same logical offsets.
+Resizing a file also compares the limit on inherited data. After truncation,
+extending the file cannot bring back bytes from the old tail.
 
 Run this from the folder containing the image and workspace. Use the
 saved disconnect value. Computing a new value from the file in front of

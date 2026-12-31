@@ -26,16 +26,20 @@ public static partial class NativeImages
         Report(progress,cancel,"Checking the original APFS image and saved edits");
         using var pin=WorkspaceFileGuard.Examine(workspace);
         using var input=new ImageSource(image,cancel);
-        var original=ReadRevisionSource(input,cancel);
+        var original=ExistingVolume.BorrowFlat(input,cancel);
         RequireLabel(original.Volume.Name);
-        string sourceHash=original.DigestWithCancellation(cancel);
-        string identity=original.WorkspaceId(cancel);
+        var binding=new ExistingVolume.SourceBinding(original,cancel,
+            (at,total)=>Report(progress,cancel,"Checking original image bytes",at,total));
+        if(!input.SameFile)throw new IOException("The original image changed while reading.");
+        string sourceHash=binding.Sha256,identity=binding.Identity;
         using var log=new WorkspaceLog(pin.Stream,identity,false,cancel);
         var receipt=WorkspaceReceipt.Capture(log,pin.Stream,identity,expected,cancel,progress);
         pin.VerifyLocalHistory();
         Report(progress,cancel,"Applying the saved edits to a private copy");
-        var next=ExistingVolume.Editor.Rebuild(original,log,receipt,cancel);
-        string outputHash=next.DigestWithCancellation(cancel);
+        var next=ExistingVolume.Editor.Rebuild(binding,log,receipt,cancel);
+        string outputHash=next.DigestWithCancellation(cancel,
+            (at,total)=>Report(progress,cancel,"Checking planned copy bytes",at,total));
+        if(!input.SameFile)throw new IOException("The original image changed during replay.");
         cancel.ThrowIfCancellationRequested();
 
         using var stage=FreshImageFile.Create(destination,next.Length);
@@ -80,24 +84,6 @@ public static partial class NativeImages
             throw new IOException($"Save failed. Leave the unfinished file unused. {stage.PartialPath} {error.Message}",error);
         }
         finally{Array.Clear(buffer);}
-    }
-
-    static ExistingVolume ReadRevisionSource(ImageSource input,CancellationToken cancel)
-    {
-        if(input.Length is <(4L<<20) or >(128L<<20) || input.Length%4096!=0)
-            throw new NotSupportedException("This save mode requires a 4 to 128 MiB flat APFS image.");
-        var bytes=new byte[(int)input.Length];
-        try
-        {
-            for(int at=0;at<bytes.Length;at+=MiB)
-            {
-                cancel.ThrowIfCancellationRequested();
-                input.Read(at,bytes.AsSpan(at,Math.Min(MiB,bytes.Length-at)));
-            }
-            if(!input.SameFile)throw new IOException("The original image changed while reading.");
-            return new ExistingVolume(bytes,cancel);
-        }
-        finally{Array.Clear(bytes);}
     }
 
     static ImageResult InspectRevision(ISource file,ExistingVolume next,string path,string hash,string sourceHash,

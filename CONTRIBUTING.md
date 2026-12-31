@@ -137,6 +137,9 @@ interrupted rewrites of an existing file. The test reconstructs the same
 transaction from the original bytes. All unchanged bytes must match.
 Within one interrupted stage, each 512-byte sector must equal its old or
 new value. A complete retry must produce the same image as a clean run.
+The same group simulates 14 restarts in a generated 192 MiB layout
+with two occupied chunks. It also rejects an old allocation page behind
+a newer checkpoint, a half-written sector and a change in free space.
 The test also rejects unrelated changes, conflicting data, a missing
 earlier sector, truncation and cancellation. This in-memory retry needs
 the exact original input and edit. It cannot recover an unknown disk.
@@ -386,6 +389,15 @@ several minutes of CPU time. Every byte of the 11,318,484,975-byte test
 file is compared, including the markers crossing 2, 4 and 8 GiB. The
 generator and verifier leave their files under `artifacts/scratch`.
 No drive letters or administrator access are used.
+
+### Save an existing multi-chunk image
+
+Run `existing-flat` with the Release tests for an optional stored-file
+check. Allow 1.5 GiB of free space per run. Two 512 MiB regular images
+and their journal stay in a new folder under `artifacts/scratch`. The
+test edits a file in the second allocation chunk and adds a directory
+and a document. It checks cancellation, competing opens, both original
+digests, and all three checkpoints of the new copy without a mount.
 
 ### Large-file readback without reserving 64 GiB
 

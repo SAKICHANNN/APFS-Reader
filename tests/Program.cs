@@ -145,6 +145,7 @@ if(args is ["existing-interop","sensitive" or "folded"] && Console.IsOutputRedir
     Suite.ExistingInterop(args[1]=="folded");
     return 0;
 }
+if(args is ["existing-flat"]){Suite.ExistingFlat();return 0;}
 if(args is ["existing-callbacks"]){Suite.ExistingCallbacks();return 0;}
 if(args is ["existing-move"]){Suite.ExistingMoveTests();return 0;}
 if(args is ["existing-create"]){Suite.ExistingCreateTests();return 0;}

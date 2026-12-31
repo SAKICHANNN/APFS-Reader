@@ -4,7 +4,7 @@ using Apfs.Reader.Images;
 namespace Apfs.Reader.Transactions;
 
 // Read-only inventory for copy-on-write planning. Inspect a detached
-// image or a borrowed generated page view, never a writable handle.
+// image, generated page view or pinned regular file, never a writable handle.
 // Passing these checks does not authorize allocating a single block.
 internal sealed partial class ExistingVolume
 {
@@ -64,6 +64,19 @@ internal sealed partial class ExistingVolume
     // The caller must keep the immutable generated base alive for all revisions.
     internal static ExistingVolume InspectGenerated(ChunkPageView source,CancellationToken cancel=default)
         =>new(new Pages(source),false,cancel);
+
+    // A single open regular file, held read-only by the caller until
+    // publication. Never adopt a path or a device supplied as an ISource.
+    internal static ExistingVolume BorrowFlat(ImageSource input,CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        if(input.Length is <(4L<<20) or >(512L<<20) || input.Length%B!=0)
+            throw new NotSupportedException("This save mode requires a 4 to 512 MiB flat APFS image.");
+        Need(input.SameFile,"original image changed before inspection");
+        var result=new ExistingVolume(new Pages(input),false,cancel);
+        Need(input.SameFile,"original image changed during inspection");
+        return result;
+    }
 
     ExistingVolume(Pages bytes,bool previous,CancellationToken cancel)
     {

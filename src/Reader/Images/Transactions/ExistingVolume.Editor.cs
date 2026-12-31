@@ -7,15 +7,31 @@ namespace Apfs.Reader.Transactions;
 internal sealed partial class ExistingVolume
 {
     internal string Digest=>DigestWithCancellation(default);
-    internal string DigestWithCancellation(CancellationToken cancel)=>image.Hash(cancel);
+    internal string DigestWithCancellation(CancellationToken cancel,Action<long,long>? progress=null)
+        =>image.Hash(cancel,progress);
 
-    internal string WorkspaceId(CancellationToken cancel=default)
+    internal string WorkspaceId(CancellationToken cancel=default)=>new SourceBinding(this,cancel).Identity;
+
+    // One digest pass for this pinned input and this replay. The caller
+    // cannot substitute a digest or a different catalog. Publication still
+    // requires an independent readback of the original file.
+    internal sealed class SourceBinding
     {
-        cancel.ThrowIfCancellationRequested();
-        var part=DiskLayout.Read(image).Single();
-        var box=new Container(image,cancel);
-        Need(box.Latest.Xid==Checkpoint.Xid && box.Latest.Block==Checkpoint.Block,"workspace checkpoint");
-        return Session.FlatWorkspaceIdentity(part,box,View,DigestWithCancellation(cancel),cancel);
+        internal ExistingVolume Source {get;}
+        internal string Sha256 {get;}
+        internal string Identity {get;}
+
+        internal SourceBinding(ExistingVolume source,CancellationToken cancel,Action<long,long>? progress=null)
+        {
+            cancel.ThrowIfCancellationRequested();
+            Source=source;
+            var part=DiskLayout.Read(source.image).Single();
+            var box=new Container(source.image,cancel);
+            Need(box.Latest.Xid==source.Checkpoint.Xid && box.Latest.Block==source.Checkpoint.Block,
+                "workspace checkpoint");
+            Sha256=source.DigestWithCancellation(cancel,progress);
+            Identity=Session.FlatWorkspaceIdentity(part,box,source.View,Sha256,cancel);
+        }
     }
 
     // Keep the APFS identity independent of the workspace name key.
@@ -48,11 +64,16 @@ internal sealed partial class ExistingVolume
         // it were the input that assigned the workspace's name keys.
         internal static ExistingVolume Rebuild(ExistingVolume source,WorkspaceLog log,
             WorkspaceReceipt receipt,CancellationToken cancel=default)
+            =>Rebuild(new SourceBinding(source,cancel),log,receipt,cancel);
+
+        internal static ExistingVolume Rebuild(SourceBinding binding,WorkspaceLog log,
+            WorkspaceReceipt receipt,CancellationToken cancel)
         {
+            var source=binding.Source;
             cancel.ThrowIfCancellationRequested();
             Need(log.IsReadOnlyOriginal && log.RecoveredTailBytes==0 && receipt.SourceId==log.SourceIdentity &&
                 receipt.Generation==log.Generation && receipt.Bytes==log.FileBytes,"unbound journal receipt");
-            Need(log.SourceIdentity==source.WorkspaceId(cancel),"unbound source image");
+            Need(log.SourceIdentity==binding.Identity,"unbound source image");
             log.StartFingerprint(cancel);
             Need(log.Fingerprint==receipt.Sha256,"journal differs from saved check");
             log.VerifyCommitted(cancel,receipt.Sha256);

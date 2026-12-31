@@ -8,8 +8,8 @@ public static partial class SetupText
         "Save your edits in a new copy. The original image and changes file stay untouched.":
         "将改动保存到新副本，原镜像和工作区保持不变。";
     internal static string PrivateSize=>UiLanguage.English?
-        "For supported images from 4 to 128 MiB. The copy uses the full original size.":
-        "适用于受支持的 4 到 128 MiB 镜像。副本会占用原镜像的全部容量。";
+        "For 4 to 512 MiB images. Up to 128 MiB of changes. Allow space for a full copy.":
+        "支持 4 到 512 MiB 的部分镜像。单次改动上限为 128 MiB，请留出完整副本所需的空间。";
     internal static string PrivateWarning=>UiLanguage.English?
         "This copy keeps the same volume ID and may contain deleted files. Keep it private.":
         "副本沿用原卷标识，可能包含已删除的文件。请妥善保管，避免分享。";
