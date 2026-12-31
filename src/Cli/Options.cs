@@ -17,6 +17,9 @@ internal sealed class Options
     public DeviceWorkspaceReceipt? DeviceReceipt {get;}
     public bool Json=>Has("json");
     public bool Quiet=>Has("quiet");
+    // The suffix selects the parser only. It cannot establish GPT validity.
+    internal bool DiskRevision=>Command=="save-image" && Has("preserve-volume") &&
+        Get("image")?.EndsWith(".img",StringComparison.OrdinalIgnoreCase)==true;
     public bool Accept=>Has("allow-partial");
     public PathMode LookupMode {get;}
     static string NativeSizes=>string.Join("、",NativeVolumes.SizesMiB);
@@ -356,14 +359,14 @@ internal sealed class Options
             {
                 if(Has("to") || Has("review-id"))
                     throw new ArgumentException("Leave out --to and --review-id for a read-only review.");
-                FilePath("image",".apfs");
+                FilePath("image",DiskRevision?".img":".apfs");
                 FilePath("workspace",".apfswork");
                 return;
             }
             if(Get("review-id") is not {Length:64} id || !id.All(char.IsAsciiHexDigit) || id.All(c=>c=='0'))
                 throw new ArgumentException("Use the complete --review-id from the recovery preview.");
         }
-        string target=FilePath(Command=="detach"?"save-image":"to",Has("disk-image")?".img":".apfs");
+        string target=FilePath(Command=="detach"?"save-image":"to",Has("disk-image") || DiskRevision?".img":".apfs");
         if(Command=="edit-drive")
         {
             string source=FilePath("image",".apfs");
@@ -421,7 +424,7 @@ internal sealed class Options
             new UTF8Encoding(false,true).GetByteCount(label)>255))
             throw new ArgumentException("--label 需要有效卷标，不得含首尾空白、控制字符、路径分隔符或冒号，UTF-8 编码最多 255 字节。");
         if(Command is "create-image" or "detach" or "new-drive")return;
-        string image=FilePath("image",".apfs");
+        string image=FilePath("image",DiskRevision?".img":".apfs");
         FilePath("workspace",".apfswork");
         if(string.Equals(image,target,StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("请选择与原镜像不同的新文件名。");

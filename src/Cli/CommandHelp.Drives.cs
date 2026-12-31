@@ -268,6 +268,8 @@ internal static partial class CommandHelp
                                 --preserve-volume --preview [--json] [--quiet]
                 apfs save-image --image SOURCE.apfs --workspace EXISTING.apfswork --to REVIEW.apfs
                                 --preserve-volume --review-id ID [--json] [--quiet]
+                apfs save-image --image SOURCE.img --workspace EXISTING.apfswork --to PRIVATE.img
+                                --preserve-volume --expected-workspace SHA256 [--json] [--quiet]
                 """,
                 english?"""
                 After unmounting, export the latest committed files and folders of a
@@ -280,18 +282,21 @@ internal static partial class CommandHelp
                 root timestamps are generated. Windows archive flags are omitted.
                 --sparse saves space on NTFS. Use an uncompressed, unencrypted folder.
                 All bytes are checked. A copy can expand to the full size.
-                Use --preserve-volume for a private revision of a supported flat image
-                from 4 MiB to 64 GiB. Supply the saved workspace check from disconnect.
+                Use --preserve-volume for supported .apfs images from 4 MiB to 64 GiB
+                or a single APFS partition in a supported GPT .img. Use the same file
+                extension for both paths. Supply the saved check from disconnect.
                 If an interruption left no check, use --preview without --to. To save the
                 reviewed copy, replace --preview with --review-id ID and an absolute --to path.
                 The journal may be older than your last edits. Keep both originals.
                 Never use --review-id to ignore a mismatch with a saved check.
-                Above 512 MiB, use an uncompressed, unencrypted NTFS folder.
-                Sparse storage is automatic for these larger copies. They can expand.
+                Both recovery steps also work with .img files. The preview checks the
+                planned APFS bytes. Each disk copy gets new GPT IDs. Use uncompressed,
+                unencrypted NTFS for .apfs over 512 MiB and .img partitions from 192 MiB.
+                Larger copies use sparse storage and can expand to the full file size.
                 Recovery allows up to 256 MiB of changes on images below 1 GiB.
                 The limit rises to 512 MiB at 1 GiB, 1 GiB at 4 GiB and 4 GiB at 16 GiB.
                 File data is counted in 4 KiB pages.
-                The full-size copy keeps both IDs and can contain deleted files.
+                The full-size copy keeps both APFS IDs and can contain deleted files.
                 Do not share it as a clean export. Leave out --fit, --size-mib and --sparse.
                 Keep the original image and workspace. No physical disk is modified.
                 """:
@@ -303,16 +308,19 @@ internal static partial class CommandHelp
                 新镜像会重新生成容器和卷 UUID、文件编号及根目录时间，Windows 归档标记不保留。
                 --sparse 可在未压缩、未加密的 NTFS 文件夹里节省空间。仍会校验完整镜像。
                 复制到其他位置时可能占用全部容量。
-                --preserve-volume 适用于部分 4 MiB 至 64 GiB 的平面镜像。请提供卸载时留存的工作区校验值。
+                --preserve-volume 适用于部分 4 MiB 至 64 GiB 的 .apfs 镜像及单一 APFS 分区的 GPT .img 镜像。
+                源文件和副本的扩展名应一致。请提供卸载时留存的工作区校验值。
                 若意外中断前未能保存校验值，请先用 --preview 预览，不指定 --to。核对后将 --preview
                 换成 --review-id ID 和新的 --to 路径。无法确认是否为最新版本，请保留两份原件。
                 如果已有校验值但比对不符，请停止操作。
-                超过 512 MiB 时，请选未压缩、未加密的 NTFS 文件夹。副本自动节省空间，复制到别处可能占用全部容量。
+                .img 同样支持这两步恢复。预览核对计划保存的 APFS 分区，每份副本都采用新的 GPT 编号。
+                .apfs 超过 512 MiB 或 .img 的分区达到 192 MiB 时，请选未压缩、未加密的 NTFS 文件夹。
+                这些副本会自动节省空间，复制到别处可能占用全部容量。
                 镜像不足 1 GiB 时，重建最多改动 256 MiB。容量达到 1 GiB、4 GiB 和 16 GiB 时，
                 上限分别为 512 MiB、1 GiB 和 4 GiB。文件数据按 4 KiB 页计算。
                 新副本保留原容量、容器和卷标识，可能含有已删除的数据，请妥善保管。
                 此模式不能与 --fit、--size-mib 或 --sparse 同用。
-                两种方式都需要本机绝对路径。只新建 .apfs 文件，不覆盖已有文件。保留源镜像和改动文件，不写入物理盘。
+                请使用本机绝对路径。只新建文件，不覆盖已有文件。保留源镜像和改动文件，不写入物理盘。
                 """),
         ];
     }

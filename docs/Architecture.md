@@ -872,8 +872,22 @@ all bytes outside the partition, including alignment space, and verifies
 separate whole-file and APFS digests. Resuming creates new disk and
 partition IDs. See the [offline checks](../CONTRIBUTING.md#whole-disk-images).
 
-For an existing GPT image, the in-process revision tests require the
-same single APFS partition layout. The reader can list one APFS volume
+#### Saving a GPT disk copy
+
+Use the same save command with `.img` for the source and destination.
+The application checks the complete file before saving. A renamed flat
+image, a different disk or a missing journal cannot substitute for
+the originals.
+
+```powershell
+$source = (Resolve-Path -LiteralPath .\Source.img).Path
+$edits = (Resolve-Path -LiteralPath .\Edits.apfswork).Path
+$check = Read-Host "Workspace SHA-256 saved at disconnect"
+apfs save-image --preserve-volume --image $source --workspace $edits `
+  --expected-workspace $check --to (Join-Path $PWD "Private copy.img")
+```
+
+The GPT writer requires the same single APFS partition layout. The reader can list one APFS volume
 on a disk that also contains other partitions. Before reusing a journal,
 the writer reconstructs the expected headers, both tables, protective
 MBR and alignment gaps and compares every byte outside the APFS range.
@@ -900,6 +914,11 @@ identifiers and CRCs, so the preview reports the APFS partition digest.
 The save receipt adds the digest of the actual disk file. As with
 [flat image recovery](#recovery-without-a-disconnect-check), the journal
 may be older than the last edits. A retained check takes precedence.
+
+The same `--preview` and `--review-id` steps apply here. Use `.img`
+for both filenames. JSON output marks disk operations with `diskImage`.
+Compare `review.plannedPartitionSha256` with `result.partitionSha256`.
+`result.sha256` covers the whole disk, including the two new GPT IDs.
 
 From 192 MiB, the revision copy uses a sparse file on uncompressed,
 unencrypted NTFS. The full byte scan charges every 4 MiB APFS band

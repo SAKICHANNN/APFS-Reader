@@ -1,11 +1,14 @@
-"""Read only the existing-disk test's fixed files. No mounts or disk devices."""
+"""Check the fixed existing-disk fixtures and optionally save new CLI copies. No mounts."""
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import re
 import runpy
 import stat
+import subprocess
 import sys
+from uuid import uuid4
 
 
 HERE = Path(__file__).parent
@@ -74,7 +77,89 @@ def contents(reader, label, original, saved):
     return before[APFS["LZFSE"]][-1] is None
 
 
-def verify(reader, report):
+def commands(root, rows, ids):
+    """Optional real CLI run after independent validation of all four fixture pairs."""
+    cli = FILES["ROOT"] / "src/Cli/bin/Release/net10.0-windows/apfs.exe"
+    for path in (cli, cli.with_suffix(".dll")):
+        FILES["ordinary"](path)
+        check(path.is_file(), "Build the Release CLI first")
+    run_id = uuid4().hex
+    for _, pair, (source, inner, journal, edited, result, review, _) in rows:
+        image = root / (pair + ".img")
+        log = root / (pair + ".apfswork")
+        prefix = pair + "-" + run_id
+        output = root / (prefix + "-saved.img")
+        recovered = root / (prefix + "-review.img")
+        before = set(root.iterdir())
+        sector = int(pair.split("-")[1])
+
+        def command(*args, code=0, preserve=True):
+            flags = ["--preserve-volume"] if preserve else []
+            r = subprocess.run([cli, "save-image", *flags, "--image", image, "--workspace", log,
+                                "--json", "--quiet", *args], cwd=FILES["ROOT"], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+            check(r.returncode == code, f"Unexpected exit {r.returncode} for {args[0]}")
+            if code:
+                check(not r.stdout and r.stderr, "Failed save emitted a receipt")
+                return
+            row = json.loads(r.stdout)
+            check(row["type"] == "save-image" and row["diskImage"] and row["preserveVolume"] and
+                  row["mayContainDeletedData"], "Missing disk copy disclosures")
+            return row
+
+        preview = command("--preview")
+        plan = preview["review"]
+        check(preview["preview"] and preview["freshnessUnknown"] and plan["freshnessUnknown"] and
+              "result" not in preview and plan["reviewId"] == review and plan["imageBytes"] == DISK and
+              plan["partitionBytes"] == SIZE and plan["sectorBytes"] == sector and
+              plan["minimumFreeBytes"] == DISK + (128 << 20) and plan["sourceSha256"] == source and
+              plan["sourcePartitionSha256"] == inner and plan["workspaceSha256"] == journal and
+              plan["plannedPartitionSha256"] == edited and "plannedSha256" not in plan, "Wrong disk preview")
+        to = ["--to", output]
+        checked = ["--expected-workspace", journal.lower()]
+        approved = ["--review-id", review.lower()]
+        if pair == "exact-512":
+            for args in (to, approved, ["--preview", *to], ["--preview", *checked], ["--preview", *approved],
+                         [*to, *approved, *checked], [*to, *checked, "--sparse"], [*to, *checked, "--fit"],
+                         [*to, *checked, "--size-mib", "4"], [*to, "--review-id", "0" * 64],
+                         ["--to", output.with_suffix(".apfs"), *checked], ["--to", image, *checked]):
+                command(*args, code=2)
+            command(*to, *checked, preserve=False, code=2)
+            command(*to, "--review-id", journal, code=1)
+            command(*to, "--expected-workspace", review, code=1)
+        check(set(root.iterdir()) == before, "Preview or refusal created a file")
+        for target, flags in ((output, checked), (recovered, approved)):
+            row = command("--to", target, *flags)
+            if target == output:
+                check("recovery" not in row and "reviewId" not in row, "Lost checked provenance")
+                command("--to", target, *flags, code=1)
+            else:
+                check(row["recovery"] and row["reviewId"] == review and row["freshnessUnknown"],
+                      "Lost review provenance")
+            saved = row["result"]
+            layout = saved["layout"]
+            check(saved["path"] == str(target) and saved["bytes"] == DISK and saved["sourceSha256"] == source and
+                  saved["sourcePartitionSha256"] == inner and saved["partitionSha256"] == edited and
+                  saved["workspaceSha256"] == journal and saved["generation"] == plan["generation"] and
+                  saved["volumeId"] == plan["volumeId"] and saved["containerId"] == plan["containerId"],
+                  "Unbound disk receipt")
+            raw = read(target, saved["sha256"], DISK)
+            pair_ids = GPT["frame"](raw[:PAD], raw[-PAD:], sector, SIZE)
+            check(len(raw) == DISK and sha256(raw[PAD:-PAD]).hexdigest().upper() == edited and
+                  layout["sectorBytes"] == sector and layout["partitionBytes"] == SIZE and
+                  layout["partitionStart"] == PAD and layout["diskBytes"] == DISK and
+                  tuple(map(str, pair_ids)) == (layout["diskId"], layout["partitionId"]),
+                  "Published disk differs from the receipt")
+            ids.update(pair_ids)
+        check(set(root.iterdir()) == before | {output, recovered}, "Unexpected CLI output")
+        read(image, source, DISK)
+        read(log, journal, SIZE)
+        read(root / (pair + "-saved.img"), result, DISK)
+    check(len(ids) == 40, "CLI reused a GPT ID")
+    print("PASS  4 read-only previews, 8 CLI disk copies, 40 distinct GPT IDs and 19 refusals")
+
+
+def verify(reader, report, cli=False):
     rows = list(parse(report))
     check(len({row[0] for row in rows}) == 1, "Mixed test runs")
     root = FILES["SCRATCH"] / rows[0][0]
@@ -106,11 +191,13 @@ def verify(reader, report):
     if limited:
         print("LIMIT  libfmos cannot decode the original LZFSE fork. Compared both stored attributes.")
     print("PASS  12 GPT images, 24 distinct GPT IDs, 4 journals, 4 review IDs, 12 APFS views and 4 native inode maps")
+    if cli:
+        commands(root, rows, ids)
 
 
 if __name__ == "__main__":
-    if os.name != "nt" or not sys.flags.isolated or len(sys.argv) != 1 or sys.stdin.isatty():
-        raise SystemExit("Pipe the existing-disk test output to python -I -B -X utf8 tools/check-existing-disk.py")
+    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--cli"]) or sys.stdin.isatty():
+        raise SystemExit("Pipe the existing-disk test output to python -I -B -X utf8 tools/check-existing-disk.py [--cli]")
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
-    verify(pyfsapfs, sys.stdin.buffer.read(4097))
+    verify(pyfsapfs, sys.stdin.buffer.read(4097), cli=bool(sys.argv[1:]))

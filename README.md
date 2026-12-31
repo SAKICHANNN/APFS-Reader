@@ -168,6 +168,11 @@ across the entire session.
 Above 512 MiB, choose an uncompressed, unencrypted NTFS folder. Empty
 ranges can save space here. Copying the result elsewhere may use its full size.
 
+The command line also accepts [single-partition GPT disk images](docs/Architecture.md#saving-a-gpt-disk-copy).
+Use `.img` for both filenames and keep `--preserve-volume`. The copy has
+new disk and partition IDs but keeps the same APFS identities. Open one
+version at a time.
+
 ### Interrupted before you saved the check?
 
 Keep the original image, the `.apfswork` file and any unfinished copy.

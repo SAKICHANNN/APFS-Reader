@@ -518,6 +518,12 @@ partition in both results and checks for new GPT IDs in all 12 files.
 The 192 MiB case below also checks the sparse recovery space estimate
 against actual NTFS allocation and retries a canceled transfer.
 
+Build the Release CLI and append `--cli` to the Python command to run
+the same checks through `apfs save-image`. Allow an extra 50 MiB for
+eight additional disk copies. The verifier checks all four previews,
+both receipt types and each new GPT identifier, then rereads the
+originals. Invalid combinations and existing files must block the save.
+
 ### Save an existing multi-chunk image
 
 Run `existing-flat` with the Release tests for an optional stored-file

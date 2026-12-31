@@ -33,6 +33,7 @@ internal static partial class Program
 
     static int ImageCommand()
     {
+        if(opt.DiskRevision && !opt.Has("preview"))return DiskRevisionCommand();
         if(opt.Has("preview") || opt.Has("review-id"))return RecoveryCommand();
         string destination=opt.Get("to")!;
         int? size=(int?)opt.Number("size-mib");
@@ -65,6 +66,60 @@ internal static partial class Program
         return 0;
     }
 
+    static int DiskRevisionCommand()
+    {
+        bool en=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName!="zh";
+        string image=opt.Get("image")!,workspace=opt.Get("workspace")!,destination=opt.Get("to")!;
+        var reviewId=opt.Get("review-id")?.ToUpperInvariant();
+        var result=reviewId==null?
+            NativeImages.SaveDiskRevision(image,workspace,destination,opt.Get("expected-workspace")!,Token,ImageProgress()):
+            NativeImages.RecoverDiskRevision(image,workspace,destination,reviewId,Token,ImageProgress());
+        Emit(reviewId==null?
+            new {type=opt.Command,diskImage=true,preserveVolume=true,mayContainDeletedData=true,result}:
+            new {type=opt.Command,diskImage=true,preserveVolume=true,mayContainDeletedData=true,
+                recovery=true,freshnessUnknown=true,reviewId,result},
+            en?$"Saved a private disk image at {result.Path}.":$"已保存独立的磁盘镜像副本  {result.Path}");
+        if(!opt.Json)
+        {
+            Console.WriteLine(en?$"{result.Label}  {result.Files:N0} files, {result.Folders:N0} folders.":
+                $"{result.Label}  {result.Files:N0} 个文件，{result.Folders:N0} 个文件夹。");
+            Console.WriteLine((en?"Disk SHA-256  ":"整盘 SHA-256  ")+result.Sha256);
+            Console.WriteLine((en?"APFS partition SHA-256  ":"APFS 分区 SHA-256  ")+result.PartitionSha256);
+            Console.WriteLine((en?"Workspace SHA-256  ":"工作区 SHA-256  ")+result.WorkspaceSha256);
+            Console.WriteLine(en?
+                "The GPT IDs are new. APFS identities and possibly deleted data remain. Open one copy at a time.":
+                "磁盘和分区使用新编号。APFS 容器和卷标识保持不变，副本可能包含已删除的数据。请一次只打开一个版本。");
+            if(reviewId!=null)Console.WriteLine(en?"The edits may be out of date. Keep both originals.":
+                "无法确认工作区是否包含最后一次编辑。请保留两份原件。");
+        }
+        return 0;
+    }
+
+    static int ShowReview<T>(T review,string label,long version,int files,int folders,long minimum,string id,
+        bool en,string caution)
+    {
+        Emit(opt.DiskRevision?
+            new {type=opt.Command,diskImage=true,preview=true,preserveVolume=true,freshnessUnknown=true,
+                mayContainDeletedData=true,review}:
+            new {type=opt.Command,preview=true,preserveVolume=true,freshnessUnknown=true,
+                mayContainDeletedData=true,review},
+            en?$"Recovery preview of {label}. No file was created.":$"恢复预览  {label}。没有创建文件。");
+        if(!opt.Json)
+        {
+            Console.WriteLine(en?$"Journal version {version}, {files:N0} files, {folders:N0} folders.":
+                $"工作区版本 {version}，{files:N0} 个文件，{folders:N0} 个文件夹。");
+            Console.WriteLine(en?$"Allow {minimum:N0} bytes of free space.":$"本机需要预留 {minimum:N0} 字节可用空间。");
+            Console.WriteLine(caution);
+            string ext=opt.DiskRevision?".img":".apfs";
+            if(opt.DiskRevision)Console.WriteLine(en?"The preview covers the APFS partition. Each disk copy gets new GPT IDs.":
+                "预览核对完整 APFS 分区。每份副本会获得新的磁盘和分区编号。");
+            Console.WriteLine(en?$"After review, replace --preview with --to, a new absolute {ext} path and this option.":
+                $"核对后去掉 --preview，用 --to 指定新 {ext} 文件的绝对路径，并加上下面的选项。");
+            Console.WriteLine("--review-id "+id);
+        }
+        return 0;
+    }
+
     static int RecoveryCommand()
     {
         bool en=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName!="zh";
@@ -74,24 +129,15 @@ internal static partial class Program
             "无法确认工作区是否包含最后一次编辑。请保留两份原件，副本可能包含已删除的文件。";
         if(opt.Has("preview"))
         {
-            var review=NativeImages.ReviewRevision(image,workspace,Token,ImageProgress());
-            Emit(new {type=opt.Command,preview=true,preserveVolume=true,freshnessUnknown=true,
-                    mayContainDeletedData=true,review},
-                en?$"Recovery preview of {review.Label}. No file was created.":
-                    $"恢复预览  {review.Label}。没有创建文件。");
-            if(!opt.Json)
+            if(opt.DiskRevision)
             {
-                Console.WriteLine(en?
-                    $"Journal version {review.Generation}, {review.Files:N0} files, {review.Folders:N0} folders.":
-                    $"工作区版本 {review.Generation}，{review.Files:N0} 个文件，{review.Folders:N0} 个文件夹。");
-                Console.WriteLine(en?$"Allow {review.MinimumFreeBytes:N0} bytes of free space.":
-                    $"本机需要预留 {review.MinimumFreeBytes:N0} 字节可用空间。");
-                Console.WriteLine(caution);
-                Console.WriteLine(en?"After review, replace --preview with --to, a new absolute .apfs path and this option.":
-                    "核对后去掉 --preview，用 --to 指定新 .apfs 文件的绝对路径，并加上下面的选项。");
-                Console.WriteLine("--review-id "+review.ReviewId);
+                var disk=NativeImages.ReviewDiskRevision(image,workspace,Token,ImageProgress());
+                return ShowReview(disk,disk.Label,disk.Generation,disk.Files,disk.Folders,disk.MinimumFreeBytes,
+                    disk.ReviewId,en,caution);
             }
-            return 0;
+            var review=NativeImages.ReviewRevision(image,workspace,Token,ImageProgress());
+            return ShowReview(review,review.Label,review.Generation,review.Files,review.Folders,review.MinimumFreeBytes,
+                review.ReviewId,en,caution);
         }
         string reviewId=opt.Get("review-id")!.ToUpperInvariant();
         var result=NativeImages.RecoverRevision(image,workspace,opt.Get("to")!,reviewId,Token,ImageProgress());

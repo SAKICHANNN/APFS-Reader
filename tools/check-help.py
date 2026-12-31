@@ -51,6 +51,9 @@ def check(exe):
             if command == "save-image" and not all(item in topic for item in (
                     "--preserve-volume --expected-workspace SHA256", "deleted files" if language == "en" else "已删除")):
                 raise RuntimeError("Missing workspace check or private-copy warning")
+            if command == "save-image" and not all(item in topic for item in (
+                    "SOURCE.img", "PRIVATE.img", "192 MiB", "new GPT IDs" if language == "en" else "新的 GPT 编号")):
+                raise RuntimeError("Missing GPT copy usage or identity change")
             if ("--review-id" in topic) != (command == "save-image"):
                 raise RuntimeError(f"Unexpected recovery option in {command}")
             if command == "save-image" and not all(item in topic for item in (
