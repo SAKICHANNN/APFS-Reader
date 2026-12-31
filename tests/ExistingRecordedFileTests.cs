@@ -59,7 +59,7 @@ internal static partial class Suite
 
         // Stop after a complete checkpoint, or persist one new sector
         // of the primary and report that short transfer to the writer.
-        static void RecordToFile(InputPath folder,byte[] seed,Publication op,string mode)
+        static void RecordToFile(InputPath folder,byte[] seed,Publication op,string mode,string? exit=null)
         {
             Require(mode is "complete" or "checkpoint" or "torn","fixed transfer case");
             using var file=CreateRecorded(folder,mode+".bin");
@@ -75,6 +75,14 @@ internal static partial class Suite
             {
                 Require(!cut && at>=0 && at<=seed.Length-bytes.Length && RandomAccess.GetLength(file)==seed.Length,
                     "write within generated file");
+                if(exit=="Ready")Environment.Exit(73);
+                if((exit=="PayloadSector" && stage==Stage.Payload) ||
+                    (exit=="PrimarySector" && stage==Stage.Clean))
+                {
+                    RandomAccess.Write(file,bytes[..512],at);
+                    RandomAccess.FlushToDisk(file);
+                    Environment.Exit(73);
+                }
                 if(mode=="torn" && stage==Stage.Clean)
                 {
                     Require(at==0 && bytes.Length==Bs,"one primary header");
@@ -90,6 +98,7 @@ internal static partial class Suite
             {
                 Require(!cut,"no flush after interruption");
                 RandomAccess.FlushToDisk(file);
+                if(exit==stage.ToString())Environment.Exit(73);
                 barriers.Add(stage);
                 if(mode=="checkpoint" && stage==Stage.Checkpoint)
                 {
@@ -114,6 +123,41 @@ internal static partial class Suite
             }
             Require(barriers.SequenceEqual(Enum.GetValues<Stage>().Skip(1).Take(mode=="complete"?7:6)) &&
                 RandomAccess.GetLength(file)==seed.Length,"durable stages and fixed size");
+        }
+
+        internal static void RecordedExit(string stop)
+        {
+            using var folder=RecordedDirectory();
+            var (seed,op)=RecordedCase();
+            // Transmit the independent anchor before the first file write.
+            Console.WriteLine($"RECORDEXIT  {stop} {Path.GetFileName(folder.Folder)} {op.Capture().Sha256} "+
+                $"{RecordHash(seed)} {RecordHash(op.Snapshot(Stage.Clean))}");
+            Console.Out.Flush();
+            // The child exits from inside the callback. No Dispose or
+            // finally block in this chain can finish the transaction.
+            RecordToFile(folder,seed,op,"complete",stop);
+            throw new InvalidOperationException("Expected a deliberate exit.");
+        }
+
+        internal static void RecordedRead()
+        {
+            string project=Environment.CurrentDirectory;
+            Require(DriverLabLocation.Allowed(project,dedicated:true),"offline read test");
+            // Exactly one binary id and one independently supplied hash.
+            // No user path or variable filename is accepted.
+            using var input=Console.OpenStandardInput();
+            Span<byte> request=stackalloc byte[48];
+            input.ReadExactly(request);
+            Require(input.ReadByte()==-1,"fixed reopen request");
+            string name="recorded-"+new Guid(request[..16]).ToString("N");
+            using var folder=new InputPath(Path.Combine(project,"artifacts","scratch",name));
+            byte[] pin=ReadRecorded(folder,"complete.pin",32);
+            Require(pin.AsSpan().SequenceEqual(request[16..]),"independent digest mismatch");
+            byte[] record=ReadRecorded(folder,"complete.changes",Bs+160*(8+2*Bs));
+            byte[] image=ReadRecorded(folder,"complete.bin",4*MiB);
+            var result=Publication.Recover(image,record,Convert.ToHexString(pin));
+            Console.WriteLine($"REOPENED  {RecordHash(image)} {RecordHash(RecordImage(result.Original))} "+
+                $"{RecordHash(RecordImage(result.Revised))} {result.AtOriginal} {result.AtRevised}");
         }
 
         internal static void RecordedFiles()
@@ -158,5 +202,7 @@ internal static partial class Suite
         }
     }
 
+    public static void ExistingRecordedExit(string stop)=>CycleCases.RecordedExit(stop);
+    public static void ExistingRecordedRead()=>CycleCases.RecordedRead();
     public static void ExistingRecordedFiles()=>CycleCases.RecordedFiles();
 }

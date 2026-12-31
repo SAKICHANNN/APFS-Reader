@@ -512,6 +512,20 @@ against the intended cut, checks every page pair and reads six APFS
 views. These are application-level failures on a running Windows host.
 They do not establish hardware power-loss behavior.
 
+To interrupt the writer with its handles still open, run the independent
+check directly in the same offline checkout.
+
+```powershell
+& $python -I -B -X utf8 tools/check-existing-record.py --exits
+```
+
+The test starts ten short-lived child writers. Each sends its expected
+hashes to the parent before creating the files and exits with code 73
+from a transfer or flush callback. A separate read-only process receives
+only a generated ID and a record hash. It must reject an incorrect hash.
+The parent compares the original observation with the files after both
+read attempts and independently reconstructs and checks the two images.
+
 ### Check physical ownership across extent boundaries
 
 Run this test in the same offline checkout. The two files occupy

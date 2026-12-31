@@ -178,6 +178,18 @@ if(args is ["existing-flat"]){Suite.ExistingFlat();return 0;}
 if(args is ["existing-callbacks"]){Suite.ExistingCallbacks();return 0;}
 if(args is ["existing-move"]){Suite.ExistingMoveTests();return 0;}
 if(args is ["existing-create"]){Suite.ExistingCreateTests();return 0;}
+if(args is ["existing-recorded-exit","--synthetic-only","Ready" or "Retired" or "PayloadSector" or
+    "Payload" or "Objects" or "Space" or "Map" or "Checkpoint" or "PrimarySector" or "Clean"] &&
+    Console.IsOutputRedirected)
+{
+    try{Suite.ExistingRecordedExit(args[2]);return 1;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
+if(args is ["existing-recorded-read","--synthetic-only"] && Console.IsInputRedirected && Console.IsOutputRedirected)
+{
+    try{Suite.ExistingRecordedRead();return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-recorded-file","--synthetic-only"])
 {
     try{Suite.ExistingRecordedFiles();return 0;}

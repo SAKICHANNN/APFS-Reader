@@ -4,6 +4,7 @@ import io
 from pathlib import Path
 import re
 import runpy
+import stat
 import struct
 import sys
 import uuid
@@ -98,7 +99,109 @@ def transaction(record, pin, old, new):
     check(rebuilt == new and restored == old, "Unrecorded bytes")
 
 
+STOPS = ("Ready", "Retired", "PayloadSector", "Payload", "Objects", "Space", "Map", "Checkpoint",
+         "PrimarySector", "Clean")
+
+
+def hex_digest(data):
+    return digest(data).hex().upper().encode("ascii")
+
+
+def rebuild(record, observed, stop):
+    check(len(record) == PAGE + 160 * ROW and len(observed) == SIZE, "Incomplete persisted transfer")
+    old, new = bytearray(observed), bytearray(observed)
+    changes = []
+    for pos in range(PAGE, len(record), ROW):
+        stage, page = struct.unpack_from("<II", record, pos)
+        at = page * PAGE
+        check(at <= SIZE - PAGE, "Page outside file")
+        old[at:at + PAGE] = record[pos + 8:pos + 8 + PAGE]
+        new[at:at + PAGE] = record[pos + 8 + PAGE:pos + ROW]
+        changes.append((stage, at))
+    # The expected observation is computed separately from the endpoints.
+    # An incomplete transfer affects only the first sector of its first page.
+    expected = bytearray(old)
+    last = ("Ready", "Retired", "Payload", "Objects", "Space", "Map", "Checkpoint", "Clean")
+    partial = {"PayloadSector": 2, "PrimarySector": 7}.get(stop)
+    full = last.index(stop) if partial is None else partial - 1
+    for stage, at in changes:
+        if stage <= full:
+            expected[at:at + PAGE] = new[at:at + PAGE]
+        elif stage == partial:
+            expected[at:at + 512] = new[at:at + 512]
+            break
+    check(expected == observed, "Unexpected exit point")
+    return bytes(old), bytes(new)
+
+
+def exits():
+    check(sys.flags.isolated, "Run the exit test with python -I")
+    import os
+    import subprocess
+    import pyfsapfs
+    check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
+    root, scratch, exe = base["ROOT"], base["SCRATCH"], base["TESTS"]
+    for path in (scratch, exe, exe.with_suffix(".dll")):
+        base["ordinary"](path)
+        check(path.exists(), "Build the Release tests first")
+    env = dict(os.environ, APFS_LAB_CHECKOUT=str(root), APFS_BUILD_OFFLINE="1")
+
+    def child(command, *args, request=b""):
+        return subprocess.run([exe, command, "--synthetic-only", *args], input=request, cwd=root, env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+
+    names = set()
+    for stop in STOPS:
+        run = child("existing-recorded-exit", stop)
+        match = re.fullmatch(rb"RECORDEXIT  " + stop.encode("ascii") + rb" (recorded-[0-9a-f]{32}) "
+                             rb"([0-9A-F]{64}) ([0-9A-F]{64}) ([0-9A-F]{64})\r?\n", run.stdout)
+        check(run.returncode == 73 and match and not run.stderr, "Missing deliberate exit at " + stop)
+        name, anchor, before, after = match.groups()
+        check(name not in names, "Reused test folder")
+        names.add(name)
+        folder = scratch / name.decode("ascii")
+        base["ordinary"](folder)
+        leaves = {"complete." + suffix for suffix in ("pin", "changes", "bin")}
+        check({p.name for p in folder.iterdir()} == leaves, "Unexpected files after exit")
+        receipt = bytes.fromhex(anchor.decode("ascii"))
+        pin = load(folder, "complete.pin", hex_digest(receipt))
+        record = load(folder, "complete.changes", anchor)
+        check(pin == receipt, "Missing independent digest")
+        path = folder / "complete.bin"
+        base["ordinary"](path)
+        info = path.lstat()
+        check(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size == SIZE, "Invalid observation")
+        with path.open("rb") as stream:
+            snapshot = stream.read(SIZE + 1)
+        check(len(snapshot) == SIZE, "Unexpected observation length")
+        request = uuid.UUID(hex=name[9:].decode("ascii")).bytes_le + receipt
+        bad = child("existing-recorded-read", request=request[:-1] + bytes([request[-1] ^ 1]))
+        check(bad.returncode == 1 and not bad.stdout and b"independent digest mismatch" in bad.stderr,
+              "Invalid restart anchor accepted")
+        read = child("existing-recorded-read", request=request)
+        status = re.fullmatch(rb"REOPENED  ([0-9A-F]{64}) ([0-9A-F]{64}) ([0-9A-F]{64}) "
+                              rb"(True|False) (True|False)\r?\n", read.stdout)
+        check(read.returncode == 0 and status and not read.stderr, "Fresh reader failed at " + stop)
+        actual, prior, revised, first, last = status.groups()
+        observed = load(folder, "complete.bin", actual)
+        check(observed == snapshot, "Observation changed during recovery")
+        old, new = rebuild(record, observed, stop)
+        check(prior == before == hex_digest(old) and revised == after == hex_digest(new), "Wrong recovery hashes")
+        check((first == b"True") == (observed == old) == (stop == "Ready") and
+              (last == b"True") == (observed == new) == (stop == "Clean"), "Wrong restart state")
+        transaction(record, pin, old, new)
+        views(pyfsapfs, old, 3)
+        views(pyfsapfs, new, 4)
+        check(load(folder, "complete.pin", hex_digest(pin)) == pin and
+              load(folder, "complete.changes", anchor) == record and {p.name for p in folder.iterdir()} == leaves,
+              "Changed recovery inputs")
+        print("EXIT", stop, name.decode("ascii"), actual.decode("ascii"), anchor.decode("ascii"), flush=True)
+    print("PASS  10 process exits, 10 rejected anchors, 20 reconstructed images and 60 independent views")
+
+
 def main():
+    if sys.argv[1:] == ["--exits"]:
+        return exits()
     folder, digests = transcript()
     base["ordinary"](folder)
     import pyfsapfs
