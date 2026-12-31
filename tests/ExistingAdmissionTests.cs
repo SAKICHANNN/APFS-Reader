@@ -12,6 +12,7 @@ internal static partial class Suite
     {
         MountRuntime.Prepare();
         int start=count;
+        CheckWindowCharges();
         string root=ExistingScratch("admission-");
         foreach(bool fold in new[]{false,true})WorkspaceCalls.ExistingAdmission(root,fold);
         WorkspaceCalls.ExistingAttributeCases(root);

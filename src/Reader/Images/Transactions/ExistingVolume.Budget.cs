@@ -105,27 +105,9 @@ internal sealed partial class ExistingVolume
                     var data=item.Data!;
                     var prior=priorNames.GetValueOrDefault(item.Key)?.Info.Data;
                     if(changed==0 && size==data.Length && ReferenceEquals(prior,data))return;
-                    const int unit=WorkspaceData.Page;
-                    for(long at=0;at<size;at+=unit)
-                    {
-                        int n=(int)Math.Min(unit,size-at);
-                        if((changed==0 || start>=at+n || start+changed<=at) &&
-                            Same(prior,data,at,n,size))continue;
-                        left-=((n+B-1)/B)*B;
-                        if(left<0)throw WorkspaceRefused.Full();
-                    }
+                    left-=WindowCharge(prior,data,size,start,changed);
+                    if(left<0)throw WorkspaceRefused.Full();
                 }
-            }
-
-            static bool Same(WorkspaceData? before,WorkspaceData data,long at,int n,long size)
-            {
-                if(before==null || at>before.Length-n ||
-                    n%B!=0 && (before.Length!=size || data.Length!=size))return false;
-                long index=at/WorkspaceData.Page;
-                bool a=before.PageIndex.TryGetValue(index,out var left);
-                bool b=data.PageIndex.TryGetValue(index,out var right);
-                if(a || b)return a && b && left==right;
-                return Math.Clamp(before.SourceLimit-at,0,n)==Math.Clamp(data.SourceLimit-at,0,n);
             }
         }
     }

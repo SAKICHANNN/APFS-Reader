@@ -648,8 +648,13 @@ to 4 KiB pages, with allowances for names and inline hints. Shared data
 counts once. A flush resets the first comparison only. The smaller
 remaining budget is reported even after an idle flush. A rewrite within
 a previously changed window can still fit at the combined limit.
-This bounds recovery data. Fragmentation or an unsupported metadata
-layout can still prevent publication.
+For a proposed write, the estimate counts complete inherited windows
+as ranges, then compares stored overrides in logical order. It charges
+the pending write once even where it overlaps a changed range. A short
+last window is checked separately and rounded up to an APFS page.
+Only the estimate uses this shortcut. Publication still checks the actual
+pages and compares the saved files with the journal. Fragmentation or
+an unsupported metadata layout can still prevent publication.
 
 Free space for metadata and both retained generations can
 reduce this further. A few edits to a larger file can fit because unchanged
