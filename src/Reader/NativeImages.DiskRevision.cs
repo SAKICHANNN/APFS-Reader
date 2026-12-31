@@ -23,12 +23,26 @@ public static partial class NativeImages
         string expectedWorkspace,CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)
     {
         cancel.ThrowIfCancellationRequested();
+        ValidateDiskTarget(image,destination);
+        string expected=ImageWorkspaceOpen.NormalizeDigest(expectedWorkspace);
+        return ReadDiskRevision(image,workspace,expected,cancel,progress,
+            disk=>WriteDiskRevision(disk,destination,cancel,progress));
+    }
+
+    static void ValidateDiskTarget(string image,string destination)
+    {
         WorkspaceFileGuard.CheckDiskPath(image);
         WorkspaceFileGuard.CheckDiskPath(destination);
-        WorkspaceFileGuard.CheckPath(workspace);
         if(image.Equals(destination,StringComparison.OrdinalIgnoreCase))
             throw new IOException("Choose a new file for the edited disk.");
-        string expected=ImageWorkspaceOpen.NormalizeDigest(expectedWorkspace);
+    }
+
+    static T ReadDiskRevision<T>(string image,string workspace,string? expected,
+        CancellationToken cancel,IProgress<ScanProgress>? progress,Func<DiskDraft,T> use)
+    {
+        cancel.ThrowIfCancellationRequested();
+        WorkspaceFileGuard.CheckDiskPath(image);
+        WorkspaceFileGuard.CheckPath(workspace);
         Report(progress,cancel,"Checking the original GPT disk and saved edits");
         using var pin=WorkspaceFileGuard.Examine(workspace);
         using var input=new ImageSource(image,cancel);
@@ -37,6 +51,8 @@ public static partial class NativeImages
         RequireLabel(binding.Source.Volume.Name);
         using var log=new WorkspaceLog(pin.Stream,binding.Identity,false,cancel);
         var receipt=WorkspaceReceipt.Capture(log,pin.Stream,binding.Identity,expected,cancel,progress);
+        if(expected==null && receipt.Generation==0)
+            throw new InvalidDataException("This journal has no committed edits to review.");
         pin.VerifyLocalHistory();
         Report(progress,cancel,"Applying the saved edits to the APFS partition");
         var next=ExistingVolume.Editor.BorrowReplay(binding,log,receipt,cancel);
@@ -47,6 +63,15 @@ public static partial class NativeImages
         void Recheck()=>RecheckOriginals(pin,input,log,receipt,binding.DiskSha256,cancel,progress);
         var draft=new Draft(next,copy,receipt,binding.PartitionSha256,partition,binding.Source.Checkpoint.Xid,Recheck);
         cancel.ThrowIfCancellationRequested();
+        return use(new(draft,plan,binding.DiskSha256,whole));
+    }
+
+    static DiskRevisionResult WriteDiskRevision(DiskDraft disk,string destination,CancellationToken cancel,
+        IProgress<ScanProgress>? progress)
+    {
+        var (draft,plan,source,whole)=disk;
+        var copy=draft.Layout;
+        cancel.ThrowIfCancellationRequested();
         using var stage=copy==null?FreshImageFile.CreatePartition(destination,plan):
             FreshImageFile.CreateDiskCopy(destination,plan,copy);
         return PublishRevision<DiskRevisionResult>(draft,destination,stage,cancel,progress,result=>
@@ -55,8 +80,8 @@ public static partial class NativeImages
             if(stage.FinalDiskDigest(cancel)!=whole)
                 throw new InvalidDataException("The complete disk differs from the planned revision.");
             return new(destination,result.Label,plan.DiskBytes,whole,plan,result.ContainerId,result.VolumeId,
-                result.Files,result.Folders,result.DataBytes,result.FreeBytes,binding.DiskSha256,
-                binding.PartitionSha256,partition,receipt.Sha256,receipt.Generation);
+                result.Files,result.Folders,result.DataBytes,result.FreeBytes,source,
+                draft.OriginalHash,draft.PlannedHash,draft.Receipt.Sha256,draft.Receipt.Generation);
         });
     }
 

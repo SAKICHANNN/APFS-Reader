@@ -891,6 +891,16 @@ private. It preserves the APFS identities, old checkpoints and unused
 bytes, which may include deleted data. Keep it separate from the
 original when opening volumes by UUID.
 
+If an interruption left no saved check, `NativeImages.ReviewDiskRevision`
+returns a read-only preview. Its ID binds the full source disk, journal
+and planned APFS partition. The source fixes the sector size and partition
+geometry. `NativeImages.RecoverDiskRevision` repeats the checks and refuses
+a changed input or plan before creating a file. Each copy has fresh GPT
+identifiers and CRCs, so the preview reports the APFS partition digest.
+The save receipt adds the digest of the actual disk file. As with
+[flat image recovery](#recovery-without-a-disconnect-check), the journal
+may be older than the last edits. A retained check takes precedence.
+
 From 192 MiB, the revision copy uses a sparse file on uncompressed,
 unencrypted NTFS. The full byte scan charges every 4 MiB APFS band
 containing even one nonzero byte. The reservation includes both 1 MiB

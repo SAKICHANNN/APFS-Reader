@@ -163,6 +163,19 @@ internal static partial class Suite
                     written==g.Length-CopyLayout.Unit && layout.SectorBytes==sector && layout.DiskId!=disk.DiskId &&
                     layout.PartitionId!=disk.PartitionId && Allocated(path)>0 && Allocated(path)<256L*MiB,
                     "large disk revision and receipt");
+                if(mib==192)
+                {
+                    var review=NativeImages.ReviewDiskRevision(path,edits);
+                    string recovered=Path.Combine(root,"recovered.img");
+                    Require(review.MinimumFreeBytes==Allocated(output)+FreshImageFile.ReserveBytes &&
+                        review.SourceSha256==whole && review.WorkspaceSha256==check &&
+                        review.PlannedPartitionSha256==resultDisk.PartitionSha256 && !File.Exists(recovered),
+                        "sparse preview includes both GPT edges and the reserve");
+                    var saved=NativeImages.RecoverDiskRevision(path,edits,recovered,review.ReviewId);
+                    Require(saved==resultDisk with{Path=recovered,Layout=saved.Layout,Sha256=saved.Sha256} &&
+                        saved.Sha256!=resultDisk.Sha256 && CopyHash(recovered)==saved.Sha256 &&
+                        Allocated(recovered)==Allocated(output),"sparse review copy published with fresh IDs");
+                }
                 VerifyLarge(g,root,digest,edits,check,resultDisk.PartitionSha256,resultDisk.ContainerId,
                     resultDisk.VolumeId,body,patch,note,false,layout);
                 Console.WriteLine($"DISK  {sector} {whole} {resultDisk.Sha256}");

@@ -108,7 +108,9 @@ internal static partial class Suite
             }
             var (digest,generation)=CheckDiskReplay(prefix,plan,disk,inner,identity,expected,payload);
             var result=SaveEditedDisk(prefix,plan,disk,inner,expected,digest,generation,payload,sector==512 && !fold);
-            Console.WriteLine($"DISK-INPUT  {Path.GetFileName(root)} {label} {result.SourceSha256} {result.SourcePartitionSha256} {expected} {digest} {result.Sha256}");
+            var (review,recovered)=DiskRecovery(prefix,result,identity);
+            Console.WriteLine($"DISK-INPUT  {Path.GetFileName(root)} {label} {result.SourceSha256} "+
+                $"{result.SourcePartitionSha256} {expected} {digest} {result.Sha256} {review} {recovered}");
         }
 
         static (string Digest,long Generation) CheckDiskReplay(string prefix,NativeDiskLayout plan,byte[] disk,

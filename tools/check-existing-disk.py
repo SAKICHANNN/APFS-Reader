@@ -23,7 +23,7 @@ def parse(report):
     check(len(lines) == 5 and re.fullmatch(r"PASS  [1-9][0-9]* closed GPT revision checks", lines[-1]),
           "Expected the complete existing-disk transcript")
     for line, pair in zip(lines[:4], ("exact-512", "fold-512", "exact-4096", "fold-4096"), strict=True):
-        row = re.fullmatch(r"DISK-INPUT  (existing-disk-[0-9a-f]{32}) " + pair + DIGEST * 5, line)
+        row = re.fullmatch(r"DISK-INPUT  (existing-disk-[0-9a-f]{32}) " + pair + DIGEST * 7, line)
         check(row, "Invalid test row")
         yield row[1], pair, row.groups()[1:]
 
@@ -83,13 +83,16 @@ def verify(reader, report):
         check(folder.is_dir(), "Expected test folder")
     ids = set()
     limited = False
-    for _, pair, (source, inner, journal, edited, result) in rows:
+    for _, pair, (source, inner, journal, edited, result, review, recovered) in rows:
         sector = int(pair.split("-")[1])
         label, baseline = APFS["CASES"]["folded" if pair.startswith("fold") else "sensitive"]
         check(inner.lower() == baseline, "Unknown APFS fixture")
         read(root / (pair + ".apfswork"), journal, SIZE)
         views = []
-        for suffix, whole, partition in ((".img", source, inner), ("-saved.img", result, edited)):
+        material = f"APFS Reader disk recovery v1\n{source}\n{journal}\n{edited}\n".encode("ascii")
+        check(sha256(material).hexdigest().upper() == review, "Wrong review ID")
+        for suffix, whole, partition in ((".img", source, inner), ("-saved.img", result, edited),
+                                         ("-review.img", recovered, edited)):
             raw = read(root / (pair + suffix), whole, DISK)
             check(len(raw) == DISK, "Wrong disk size")
             ids.update(GPT["frame"](raw[:PAD], raw[-PAD:], sector, SIZE))
@@ -97,11 +100,12 @@ def verify(reader, report):
             check(sha256(data).hexdigest() == partition.lower(), "Wrong APFS digest")
             views.append(data)
         check(views[0][72:88] == views[1][72:88], "APFS container UUID changed")
-        limited |= contents(reader, label, *views)
-    check(len(ids) == 16, "Repeated disk or partition ID")
+        check(views[1] == views[2] and result != recovered, "Reviewed partition or GPT identity changed")
+        limited |= contents(reader, label, views[0], views[1])
+    check(len(ids) == 24, "Repeated disk or partition ID")
     if limited:
         print("LIMIT  libfmos cannot decode the original LZFSE fork. Compared both stored attributes.")
-    print("PASS  8 GPT images, 16 distinct GPT IDs, 4 journals, 12 APFS views and 4 native inode maps")
+    print("PASS  12 GPT images, 24 distinct GPT IDs, 4 journals, 4 review IDs, 12 APFS views and 4 native inode maps")
 
 
 if __name__ == "__main__":

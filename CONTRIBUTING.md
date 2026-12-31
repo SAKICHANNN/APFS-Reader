@@ -490,7 +490,7 @@ No drive letters or administrator access are used.
 
 Build the Release tests and prepare both public APFS fixtures. Use
 the pinned libfsapfs environment above for independent readback.
-Allow 300 MiB of free space including the safety reserve. The files
+Allow 350 MiB of free space including the safety reserve. The files
 stay under `artifacts/scratch`. No drive is mounted.
 
 ```powershell
@@ -511,6 +511,12 @@ Refusal cases include a second disk with identical APFS bytes, a stale
 journal check, altered alignment space and a valid unrelated partition
 with correct GPT CRCs. The tests cancel at three stages and check that
 a competing file arriving during publication is preserved.
+
+The same test reviews and saves a second copy without a disconnect
+check. The verifier recomputes the review ID, compares the entire APFS
+partition in both results and checks for new GPT IDs in all 12 files.
+The 192 MiB case below also checks the sparse recovery space estimate
+against actual NTFS allocation and retries a canceled transfer.
 
 ### Save an existing multi-chunk image
 
