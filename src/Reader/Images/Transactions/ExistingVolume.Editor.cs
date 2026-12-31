@@ -40,7 +40,7 @@ internal sealed partial class ExistingVolume
         bool Folder,int Links,WorkspaceContent Info);
 
     // Called under the workspace dispatcher's barrier after the log was
-    // flushed. The only output of this adapter is a detached APFS image.
+    // flushed. An attached session can also persist the verified plan.
     internal sealed partial class Editor
     {
         readonly object gate=new();
@@ -84,13 +84,15 @@ internal sealed partial class ExistingVolume
             return editor.current;
         }
 
-        Editor(ExistingVolume source,WorkspaceTree tree,WorkspaceReceipt? receipt,CancellationToken cancel)
+        Editor(ExistingVolume source,WorkspaceTree tree,WorkspaceReceipt? receipt,CancellationToken cancel,
+            SourceBinding? binding=null)
         {
             original=current=source;
             live=tree;
             log=tree.CommittedLog;
             Need(ReferenceEquals(tree.Catalog,original.View) && !tree.Failed && log.RecoveredTailBytes==0 &&
-                (receipt!=null || log.Generation==0 && log.SourceIdentity==original.WorkspaceId(cancel)),
+                (binding==null || ReferenceEquals(binding.Source,original) && receipt==null) &&
+                (receipt!=null || log.Generation==0 && log.SourceIdentity==(binding?.Identity??original.WorkspaceId(cancel))),
                 "unbound starting workspace");
             if(receipt==null)log.StartFingerprint(cancel);
             seal=log.Fingerprint??throw new InvalidDataException("Missing opening journal fingerprint.");
@@ -139,7 +141,9 @@ internal sealed partial class ExistingVolume
 
         public void Flush(bool final)=>Flush(final,default);
 
-        internal void Flush(bool final,CancellationToken cancel)
+        internal void Flush(bool final,CancellationToken cancel)=>Apply(final,cancel,null);
+
+        void Apply(bool final,CancellationToken cancel,FreshImageFile.ExistingStage? target)
         {
             lock(gate)
             {
@@ -151,7 +155,11 @@ internal sealed partial class ExistingVolume
                 log.VerifyCommitted(cancel,digest);
                 var saved=live.Replay(original.View,cancel);
                 var nodes=Compare(saved,final,cancel);
-                if(revision==generation)return;
+                if(revision==generation)
+                {
+                    if(target!=null)Persist(target,null,current,final,revision,digest,cancel);
+                    return;
+                }
                 var state=BindNames(nodes);
                 var header=current.Page((int)current.Volume.Block);
                 ulong stamp=Math.Max(header.U64(64),header.U64(256));
@@ -165,11 +173,13 @@ internal sealed partial class ExistingVolume
                     stamp=Math.Max(stamp,WorkspaceProjection.Time(n.Info.Write,old?.Modified));
                 }
                 var next=Revision.Project(current,accepted,state,saved,nodes,stamp,cancel);
-                var updated=next==null?current:new Revision.Publication(next).Verified;
+                var publication=next==null?null:new Revision.Publication(next);
+                var updated=publication?.Verified??current;
                 Validate(updated,saved,nodes,state,cancel);
                 log.VerifyCommitted(cancel,digest);
                 Need(!live.Failed && revision==log.Generation && digest==log.Fingerprint,"unstable journal");
                 cancel.ThrowIfCancellationRequested();
+                if(target!=null)Persist(target,publication,updated,final,revision,digest,cancel);
                 current=updated;
                 accepted=state;
                 generation=revision;

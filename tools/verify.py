@@ -264,6 +264,7 @@ def main():
             test("existing-chunks")
             test("existing-target")
             test("existing-stage")
+            test("existing-session")
             test("existing-stream")
             test("existing-publish")
             test("existing-cuts")

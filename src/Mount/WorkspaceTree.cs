@@ -44,6 +44,13 @@ internal sealed partial class WorkspaceTree
     ulong next=FirstNew;
     internal readonly Node Root;
     internal long Generation=>log.Generation;
+    // A successful final publish callback alone cannot prove that the
+    // dispatcher's last source check and closure of admission succeeded.
+    long publicationDrain=-1;
+    internal void ConfirmPublicationDrain()=>Volatile.Write(ref publicationDrain,Generation);
+    internal bool PublicationDrained(long generation)=>generation>=0 &&
+        Volatile.Read(ref publicationDrain)==generation && generation==Generation &&
+        !Failed && !Catalog.Faulted;
     // The final allocation unit must still be available when the manifest
     // is sealed. Count it only for publication, never as writable file data.
     // Reserve two extra MiB above the maximum encoded snapshot for

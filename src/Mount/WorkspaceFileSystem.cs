@@ -136,6 +136,7 @@ internal sealed partial class WorkspaceFileSystem:FileSystemBase
             // late cleanup metadata and deletions before issuing any receipt.
             if(active && Barrier(final:true)!=STATUS_SUCCESS)throw new IOException("无法确认卸载时的最终保存。");
             failed=true; // No callbacks starting after the barrier may change metadata.
+            if(active && publish!=null)tree.ConfirmPublicationDrain();
             return true;
         }
     }

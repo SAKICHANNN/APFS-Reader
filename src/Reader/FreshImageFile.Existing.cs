@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Apfs.Core;
+using Apfs.Mount;
 using Apfs.Reader.Transactions;
 using Publication=Apfs.Reader.Transactions.ExistingVolume.Revision.Publication;
 
@@ -172,9 +173,23 @@ internal sealed partial class FreshImageFile
                 phase=Phase.Ready;
             },cancel);
 
+        internal sealed record Journal(WorkspaceTree Tree,FileStream Stream,WorkspaceReceipt Receipt)
+        {
+            internal void Verify(ExistingVolume.SourceBinding binding,CancellationToken cancel)
+            {
+                CheckRevision(ReferenceEquals(binding.Source.View,Tree.Catalog) &&
+                    Tree.PublicationDrained(Receipt.Generation) && Receipt.SourceId==binding.Identity);
+                var log=Tree.CommittedLog;
+                CheckRevision(log.Fingerprint==Receipt.Sha256 &&
+                    WorkspaceReceipt.Capture(log,Stream,binding.Identity,Receipt.Sha256,cancel)==Receipt &&
+                    Tree.PublicationDrained(Receipt.Generation));
+                Tree.Catalog.Verify(true,cancel);
+            }
+        }
+
         // Drain and release are separate. A later workspace or dispatcher
         // failure may still discard this attempt without assigning a name.
-        internal ImageResult Commit(ExistingVolume expected,CancellationToken cancel=default)
+        internal ImageResult Commit(ExistingVolume expected,CancellationToken cancel=default,Journal? journal=null)
         {
             lock(file.gate)
             {
@@ -185,6 +200,7 @@ internal sealed partial class FreshImageFile
                     CheckRevision(phase==Phase.Ready);
                     file.CheckStage();
                     CheckInput();
+                    journal?.Verify(Binding,cancel);
                     target.VerifyFinished(expected,cancel);
                     string digest=expected.DigestWithCancellation(cancel);
                     file.stage=Stage.Sealed;
@@ -194,10 +210,12 @@ internal sealed partial class FreshImageFile
                     {
                         CheckDigest(saved,digest,cancel);
                         result=NativeImages.InspectRevision(saved,expected,destination,digest,
-                            Binding.Sha256,null,cancel);
+                            Binding.Sha256,journal?.Receipt,cancel);
                     }
                     var source=ImageVerification.Run(original,cancel,null);
                     CheckRevision(source.StoredSha256.Equals(Binding.Sha256,StringComparison.OrdinalIgnoreCase));
+                    journal?.Verify(Binding,cancel);
+                    file.Require(Stage.Sealed);
                     CheckInput();
                     file.Commit(cancel);
                     return result;
@@ -222,6 +240,11 @@ internal sealed partial class FreshImageFile
                 CheckRevision(Matches(digest,hash.GetHashAndReset()));
             }
             finally{Array.Clear(buffer);}
+        }
+
+        internal void Abort()
+        {
+            lock(file.gate)file.Fail();
         }
 
         public void Dispose()

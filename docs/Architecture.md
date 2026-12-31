@@ -430,6 +430,18 @@ also rechecks the original digest and refuses to replace an existing
 name. Leaving the session without publishing keeps the partial file
 private. These tests do not emulate loss of power to a drive cache.
 
+The `existing-session` test attaches that owner to the managed Windows
+file and volume flush callbacks. Each flush first checks the committed
+journal against the live tree. A changed transaction reaches the private
+APFS file and passes readback before the callback succeeds. Another
+flush at the same generation verifies the copy without adding a version.
+During close, the dispatcher must complete the final callback and shut
+off further changes. The owner checks that acknowledgement, the journal
+handle, generation and complete digest again before releasing the file.
+A failure after the last checkpoint still blocks release. The journal
+can be checked separately against the original image. This internal
+path has no mount command and the tests assign no drive letter.
+
 ### Saving a private revision of a flat image
 
 `NativeImages.SaveRevision` writes a new, full-size file. It requires an
