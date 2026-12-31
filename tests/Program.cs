@@ -174,6 +174,7 @@ if(args is ["existing-exit","--synthetic-only","sensitive" or "folded","pending"
     && Console.IsOutputRedirected)
     return Suite.ExistingExit(args[2]=="folded",args[3]);
 if(args is ["existing-pressure"]){Suite.ExistingPressureTests();return 0;}
+if(args is ["existing-tags"]){Suite.ExistingTagTests();return 0;}
 if(args is ["existing-hints"]){Suite.ExistingHintTests();return 0;}
 if(args is ["existing-admission"]){Suite.ExistingAdmissionTests();return 0;}
 if(args is ["existing-request"]){Suite.ExistingRequestTests();return 0;}

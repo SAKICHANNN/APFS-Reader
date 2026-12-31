@@ -112,6 +112,7 @@ internal sealed partial class ExistingVolume
                     (ulong)(allocated.Count-next.containerPages)-(ulong)(ReleaseCount-source.containerPages),
                 "published volume identity or allocation delta");
             SameTree(PlanCatalog(),next.Catalog);
+            VerifyTags(next);
             SameTree(PlanReferences(),next.References);
             foreach(var (index,data) in payload)Need(next.Page(index).SequenceEqual(data),"payload readback");
             Need(next.allocation.Main.Runs.Where(r=>r.Xid==xid).SequenceEqual(released),"incorrect retirement");

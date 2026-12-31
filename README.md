@@ -132,7 +132,11 @@ from 4 to 512 MiB and at exactly 1, 4 or 16 GiB. Above 512 MiB, choose
 an uncompressed, unencrypted NTFS folder. Empty areas can save space.
 Moving the copy elsewhere may require its full size. The local space
 estimate includes room for the journal and some growth during edits.
-Some entries stay read-only. **Open one image at a time.** The copy
+A file with supported Finder tags keeps its labels when edited or
+renamed. If your app saves by replacing a tagged file, use **Save As**
+with a new name. Some entries stay read-only.
+
+**Open one image at a time.** The copy
 shares the original APFS identifiers and may contain deleted data.
 Physical drives remain read-only. The worker and file operations have
 been tested without a live Explorer mount.

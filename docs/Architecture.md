@@ -426,10 +426,21 @@ Regular files and non-root directories can use the same
 [Windows file hints](#windows-file-and-folder-attributes) as a standalone
 image. The prior projection must match the entire inline record, including
 the flag word, length and marker. A new attribute on an existing item
-reserves an extra page. An unrelated attribute or invalid marker blocks
-editing that item. The `existing-hints` test writes and reopens a temporary
+reserves an extra page. An unrecognized attribute or invalid marker
+blocks editing that item. The `existing-hints` test writes and reopens a temporary
 draft, changes bytes across a journal window and saves it over a different
 file. A temporary file only disappears on an explicit removal or replacement.
+
+An otherwise eligible item can keep one inline Finder tag list
+(`com.apple.metadata:_kMDItemUserTags`). The writer requires the
+[embedded flag alone and a bounded value](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=95).
+It parses the existing XML or binary property list and checks the entire
+stored key and value after publication. It never encodes new tags.
+Editing the data, renaming an item and adding children to a tagged
+folder keep the original tag bytes and file ID. Deletion, replacing
+a tagged destination and adding Windows hints to a tagged item are
+refused. Applications that save by replacing the original may need
+**Save As** with a new name. Other metadata can still prevent edits.
 
 The journal adapter resolves swaps, nested moves and replacement saves
 as one change set. It compares the committed replay to the live tree and

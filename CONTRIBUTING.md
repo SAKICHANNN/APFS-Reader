@@ -381,6 +381,22 @@ maps checks visibility, file modes and removal of the correct inode.
 The four children need about 64 MiB of scratch space. They use managed
 callbacks without attaching a drive.
 
+### Check Finder tags on an edited file
+
+Run the Release test with the same Python environment. It generates its
+own small tagged files and folders. No file picker or drive is involved.
+
+```powershell
+$report = & .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-tags
+if ($LASTEXITCODE -ne 0) { throw "Tagged copy failed" }
+$report | & $python -I -B -X utf8 tools/check-tagged-edit.py
+```
+
+The independent check compares the original, both retained views, the
+edited copy and a separate journal replay. It reads the attribute bytes
+with libfsapfs and checks the labels with Python's `plistlib`. Both XML
+and binary lists must remain unchanged across data and name changes.
+
 ### Independent readback after an interrupted session
 
 Use the same optional Python environment on a checkout with at least

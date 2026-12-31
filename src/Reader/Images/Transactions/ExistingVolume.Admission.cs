@@ -99,6 +99,7 @@ internal sealed partial class ExistingVolume
             var probe=new Revision(source,long.MaxValue-2,default);
             probe.BindAttributes(b);
             probe.BindAttributes(parent);
+            probe.RequireRemovable(b.File);
             _=probe.Resolve(new(b.File,parent.File,b.Raw));
             probe.TouchDirectory(parent.File,0);
         }

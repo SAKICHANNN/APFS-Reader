@@ -186,7 +186,7 @@ internal sealed partial class ExistingVolume
         {
             var previous=new List<Extent>();
             var owned=rows.Where(r=>Id(r)==id).ToArray();
-            Need(owned.All(r=>Type(r) is 3 or 5 or 6 or 8 || BoundHint(r)),"file has additional records");
+            Need(owned.All(r=>Type(r) is 3 or 5 or 6 or 8 || KeepAttribute(r)),"file has additional records");
             var link=owned.SingleOrDefault(r=>Type(r)==6);
             var extents=owned.Where(r=>Type(r)==8).ToArray();
             if(stream.IsEmpty)
@@ -236,7 +236,7 @@ internal sealed partial class ExistingVolume
                 "protected or unsupported inode");
             var (name,stream)=Split(inode);
             Links(id,inode.U64(0),name,inode.U32(56));
-            Need(rows.All(r=>Id(r)!=id || Type(r) is 3 or 5 or 6 or 8 || BoundHint(r)),"file has additional records");
+            Need(rows.All(r=>Id(r)!=id || Type(r) is 3 or 5 or 6 or 8 || KeepAttribute(r)),"file has additional records");
             return (record,name,stream);
         }
 

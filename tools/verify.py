@@ -279,6 +279,7 @@ def main():
                 check("copy-dialog-"+language,"--copy-dialog",language,generated[0].removeprefix("existing-request-"))
             test("existing-admission")
             test("existing-hints")
+            test("existing-tags")
             test("existing-pressure")
             test("existing-stream")
             test("existing-publish")

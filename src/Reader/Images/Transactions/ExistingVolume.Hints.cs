@@ -21,19 +21,19 @@ internal sealed partial class ExistingVolume
             var row=FreshCatalog.Hint(binding.File,bits,binding.Folder);
             hintRows??=[];
             if(!hintRows.TryAdd(binding.File,row))
-                Need(SameHint(row,hintRows[binding.File]),"aliases disagree about file hints");
+                Need(SameAttribute(row,hintRows[binding.File]),"aliases disagree about file hints");
         }
 
-        static bool SameHint(ImageTreeRecord a,ImageTreeRecord b)=>
+        static bool SameAttribute(ImageTreeRecord a,ImageTreeRecord b)=>
             a.Key.AsSpan().SequenceEqual(b.Key) && a.Value.AsSpan().SequenceEqual(b.Value);
 
         bool BoundHint(ImageTreeRecord row)=>Type(row)==4 && hintRows!=null &&
-            hintRows.TryGetValue(Id(row),out var expected) && SameHint(row,expected);
+            hintRows.TryGetValue(Id(row),out var expected) && SameAttribute(row,expected);
 
         void RemoveHint(ulong id)
         {
             if(hintRows==null || !hintRows.Remove(id,out var expected))return;
-            Need(rows.RemoveAll(r=>SameHint(r,expected))==1,"missing or repeated file hint");
+            Need(rows.RemoveAll(r=>SameAttribute(r,expected))==1,"missing or repeated file hint");
         }
 
         void CopyHints(ulong id,WorkspaceContent next,Binding? before)
