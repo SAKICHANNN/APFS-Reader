@@ -310,6 +310,29 @@ volume capacity is outside the test because the pinned reader's
 is unfinished. This test does not establish macOS mount compatibility,
 allocation correctness or durability after a power failure.
 
+### Rewriting files on existing APFS samples
+
+With both public case fixtures available, run the same Release tests
+and independent Python reader against detached copies.
+
+```powershell
+.\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-publish
+& $python -I -B -X utf8 tools/check-existing-interop.py
+```
+
+The writer advances each 4 MiB sample from transaction 4 through 27.
+It updates a hard-linked file, truncates and regrows its data, then fills
+an empty file. No path parameter, device handle or mounted volume is
+involved. The Python test reads 12 views per sample from a binary pipe.
+It checks all 44 paths, stored attributes and both names for the changed
+inode, including checkpoints published before block zero changes.
+
+The pinned libfmos decoder cannot expand one LZFSE resource fork even in
+the original images. The test reports this limitation, checks the exact
+compressed bytes and metadata with libfsapfs, and checks the decoded
+SHA-256 separately with the project reader. This exercises a bounded
+single-chunk layout. Physical write-back remains disabled.
+
 ### Independent readback after an interrupted session
 
 Use the same optional Python environment on a checkout with at least

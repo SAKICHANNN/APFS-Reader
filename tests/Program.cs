@@ -140,6 +140,11 @@ if(args is ["workspace-native-wide"]){Suite.WideImportTests(native:true);return 
 if(args is ["workspace-import-wide"]){Suite.WideImportTests();return 0;}
 if(args is ["workspace-import"]){Suite.LabWorkspaceImportTests("artifacts");return 0;}
 if(args is ["checkpoint-exit","--synthetic-only"])return Suite.CheckpointExit();
+if(args is ["existing-interop","sensitive" or "folded"] && Console.IsOutputRedirected)
+{
+    Suite.ExistingInterop(args[1]=="folded");
+    return 0;
+}
 if(args is ["existing-publish"]){Suite.ExistingPublishTests();return 0;}
 if(args is ["existing-stream"]){Suite.ExistingStreamTests();return 0;}
 if(args is ["existing-space"]){Suite.ExistingSpaceTests();return 0;}

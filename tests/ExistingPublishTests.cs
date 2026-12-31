@@ -27,6 +27,9 @@ internal static partial class Suite
         }
     }
 
+    static int ExistingLength(int i)=>(i%7) switch
+        {0=>0,1=>1,2=>4095,3=>4096,4=>4097,5=>8193,_=>17*4096+111};
+
     public static void ExistingPublishTests()
     {
         const int B=4096;
@@ -45,7 +48,7 @@ internal static partial class Suite
                 ulong xid=(ulong)i;
                 var view=new ExistingVolume(image);
                 minFree=Math.Min(view.FreePages,minFree);
-                int size=(i%7) switch {0=>0,1=>1,2=>4095,3=>4096,4=>4097,5=>8193,_=>17*B+111};
+                int size=ExistingLength(i);
                 byte[] data=ExistingBody(i,size);
                 var write=new ExistingVolume.Revision(view,20,data,ExistingStamp+xid*1000);
                 history[xid]=data.ToArray();

@@ -1,0 +1,139 @@
+"""Read detached revisions of both pinned public APFS cases without a mount."""
+import hashlib
+import io
+import os
+from pathlib import Path
+import runpy
+import stat
+import subprocess
+import sys
+
+SIZE = 4 << 20
+CASES = {
+    "sensitive": ("Case Sensitive", "8e7ae7cb2b6d27c48f465635d000aa4a5004cbc21cf5777b681f7369c414ccc2"),
+    "folded": ("Case Insensitive", "2e4275103da21cd40777c16679ce66d55ecc7d7ebce3a3a5edd873415860bb34"),
+}
+# (block-zero XID, visible XID). The ring advances before the clean primary.
+VIEWS = ((4, 4), (4, 4), (4, 5), (5, 5), (7, 7), (8, 8), (15, 15),
+         (20, 20), (20, 21), (21, 21), (26, 26), (27, 27))
+LINKS = {"hardlink", "dir/file"}
+LZFSE = "dir/compressed-lzfse-fork"
+STAMP = 1_900_000_000_000_000_000
+
+
+def check(ok, detail):
+    if not ok:
+        raise ValueError(detail)
+
+
+def body(version):
+    if version == 4:
+        return "\uf8ff File System\n".encode()
+    version = min(version, 26)
+    size = (0, 1, 4095, 4096, 4097, 8193, 69743)[version % 7]
+    return bytes((73 * i + 41 * version) & 255 for i in range(size))
+
+
+def content(entry, path):
+    if not entry.size or not stat.S_ISREG(entry.file_mode):
+        return b""
+    try:
+        value = entry.read(entry.size)
+    except OSError as error:
+        # This specific libfmos failure also occurs on both original samples.
+        # Compare both stored attributes and check the decoded digest in C#.
+        if path != LZFSE or "libfmos_lzfse_decompress: invalid compressed data size" not in str(error):
+            raise
+        return None
+    check(len(value) == entry.size, f"Short read for {path}")
+    return value
+
+
+def inventory(reader, data, label):
+    image = reader.container()
+    records = {}
+    with io.BytesIO(data) as stream:
+        image.open_file_object(stream)
+        try:
+            check(image.size == SIZE and image.number_of_volumes == 1, "Wrong container")
+            volume = image.volumes[0]
+            check(volume.name == label and volume.root_directory.identifier == 2, "Wrong volume")
+            pending = [("", volume.root_directory)]
+            while pending:
+                prefix, parent = pending.pop()
+                for entry in parent.sub_file_entries:
+                    path = prefix + entry.name
+                    check(path not in records and len(records) < 44 and entry.size < SIZE, "Unexpected entry")
+                    attrs = {}
+                    for attr in entry.extended_attributes:
+                        check(attr.name not in attrs and attr.size < SIZE, "Unexpected attribute")
+                        attrs[attr.name] = attr.read(attr.size) if attr.size else b""
+                        check(len(attrs[attr.name]) == attr.size, "Short attribute")
+                    check(len(attrs) == entry.number_of_extended_attributes, "Missing attribute")
+                    records[path] = (
+                        entry.identifier, entry.parent_identifier, entry.file_mode, attrs,
+                        entry.get_creation_time_as_integer(), entry.get_access_time_as_integer(),
+                        entry.get_modification_time_as_integer(), entry.get_inode_change_time_as_integer(),
+                        entry.size, content(entry, path))
+                    if stat.S_ISDIR(entry.file_mode):
+                        pending.append((path + "/", entry))
+                    if path in LINKS or path == "empty":
+                        found = parent.get_sub_file_entry_by_name(entry.name)
+                        check(found is not None and found.identifier == entry.identifier and
+                              content(found, path) == records[path][-1], f"Lookup failed for {path}")
+        finally:
+            image.close()
+    check(len(records) == 44, "Missing paths")
+    return records
+
+
+def verify(reader, profile, frames):
+    label, digest = CASES[profile]
+    check(len(frames) == len(VIEWS) * SIZE, "Unexpected binary output size")
+    check(hashlib.sha256(frames[:SIZE]).hexdigest() == digest, "Unexpected baseline")
+    for i, (primary, visible) in enumerate(VIEWS):
+        data = frames[i * SIZE:(i + 1) * SIZE]
+        check(int.from_bytes(data[16:24], "little") == primary, "Unexpected primary version")
+        observed = inventory(reader, data, label)
+        if not i:
+            baseline = observed
+            check(all(baseline[path][0] == 20 and baseline[path][-1] == body(4) for path in LINKS)
+                  and baseline["empty"][0] == 18 and baseline["empty"][-1] == b"", "Invalid controls")
+            check({k: hashlib.sha256(v).hexdigest() for k, v in observed[LZFSE][3].items()} == {
+                "com.apple.ResourceFork": "c66f3112bd94ddd07537bff622d90e357491b54b1b051be7c8570374d9e9e4e3",
+                "com.apple.decmpfs": "38358d6149de2760cc0e562cc903ccb6736f266e5fb97cc12b31a86b97004079",
+            }, "Unexpected compressed fork")
+        expected = baseline.copy()
+        if visible > 4:
+            stamp = STAMP + min(visible, 26) * 1000
+            value = body(visible)
+            for path in LINKS:
+                expected[path] = baseline[path][:6] + (stamp, stamp, len(value), value)
+        if visible == 27:
+            stamp = STAMP + 50_000
+            expected["empty"] = baseline["empty"][:6] + (stamp, stamp, 3, bytes((2, 4, 6)))
+        check(expected.keys() == observed.keys(), "Paths changed")
+        for path, want in expected.items():
+            check(observed[path] == want, f"Frame {i} at XID {visible} differs for {path}")
+    if baseline[LZFSE][-1] is None:
+        print("LIMIT  libfmos cannot decode the original LZFSE fork. Stored bytes and project decode checked.")
+    print(f"PASS  {label}, {len(VIEWS)} views, {len(baseline)} paths, both aliases, all stored attributes")
+
+
+def main():
+    if os.name != "nt" or not sys.flags.isolated or len(sys.argv) != 1:
+        raise SystemExit("Run python -I -B -X utf8 tools/check-existing-interop.py")
+    import pyfsapfs
+    check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
+    helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
+    root, tests = helpers["ROOT"], helpers["TESTS"]
+    for path in (tests, tests.with_suffix(".dll"), root / "artifacts/fixtures"):
+        helpers["ordinary"](path)
+    for profile in CASES:
+        run = subprocess.run([tests, "existing-interop", profile], cwd=root, check=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=180)
+        verify(pyfsapfs, profile, run.stdout)
+
+
+if __name__ == "__main__":
+    main()
