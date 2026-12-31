@@ -403,6 +403,15 @@ The stream writer can update both names of a supported hard link.
 Namespace operations reject linked files and special metadata. File
 numbers keep increasing across removals and identical-name recreations.
 
+On a detached copy, Windows Hidden maps to the
+[Darwin visibility flag](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/stat.h)
+in the inode's BSD flags. The separate internal flags remain unchanged.
+The editor checks the prior value before changing it and compares the
+reopened flag with the journal for each name, including hard links.
+An ordinary hidden directory can contain editable files. Dot-prefixed
+names, additional BSD flags and ambiguous ancestors still block changes.
+The volume root has no editable visibility setting.
+
 The journal adapter resolves swaps, nested moves and replacement saves
 as one change set. It compares the committed replay to the live tree and
 checks every readable stream against the new image. The writer retains

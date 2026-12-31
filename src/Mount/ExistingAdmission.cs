@@ -15,6 +15,12 @@ internal interface IExistingAdmission:IWorkspaceAdmission
 
 internal sealed partial class WorkspaceTree
 {
+    internal static bool ExistingAttributes(uint attrs,bool folder)
+    {
+        if(folder)return (attrs&~(Archive|Hidden))==Directory;
+        return attrs is Normal or Archive or Hidden || attrs==(Archive|Hidden);
+    }
+
     internal void BindExisting(IExistingAdmission policy)
     {
         ArgumentNullException.ThrowIfNull(policy);

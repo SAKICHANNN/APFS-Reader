@@ -72,7 +72,7 @@ internal sealed partial class ExistingVolume
             public long CheckWrite(WorkspaceManifest current,WorkspaceContent update,long length,long offset,int count)
             {
                 CheckFile(update.Key);
-                if(update.Data==null || update.Attributes is not (WorkspaceTree.Normal or WorkspaceTree.Archive))
+                if(update.Data==null || !WorkspaceTree.ExistingAttributes(update.Attributes,false))
                     throw WorkspaceRefused.Unsupported();
                 return Remaining(current,update,length,offset,count);
             }

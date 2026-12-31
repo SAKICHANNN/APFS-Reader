@@ -108,8 +108,13 @@ internal sealed partial class ExistingVolume
             return inode;
         }
 
-        // Only visible user paths. Never edit a descendant of a hidden,
-        // synthetic or ambiguous directory by supplying its numeric ID.
+        // Only the Finder visibility hint is editable. Refuse every
+        // other BSD flag, including one combined with this hint.
+        static bool EditableFlags(ReadOnlySpan<byte> inode)
+            =>inode.U32(68) is 0 or InodeInfo.HiddenFlag;
+
+        // Never edit descendants of dot-prefixed, flagged, synthetic
+        // or ambiguous directories by supplying a numeric ID.
         void Directory(ulong parent,ulong forbidden=0)
         {
             var visited=new HashSet<ulong>();
@@ -120,7 +125,7 @@ internal sealed partial class ExistingVolume
                 Need(entry is {Value.Length:>=100} && entry.Key.Length==8,"missing directory");
                 ReadOnlySpan<byte> p=entry!.Value;
                 var (name,stream)=Split(p);
-                Need(p.U16(80)>>12==4 && p.U64(8)==parent && p.U32(68)==0 && name[0]!='.' &&
+                Need(p.U16(80)>>12==4 && p.U64(8)==parent && EditableFlags(p) && name[0]!='.' &&
                     stream.Length==0,"protected directory");
                 CheckEntry(parent,p.U64(0),name,true);
                 parent=p.U64(0);
@@ -197,7 +202,7 @@ internal sealed partial class ExistingVolume
             Need(id>=16 && id<nextFile,"invalid file");
             var record=Inode(id);
             ReadOnlySpan<byte> inode=record.Value;
-            Need(inode.U64(8)==id && inode.U64(48)==0x8000 && inode.U32(68)==0 &&
+            Need(inode.U64(8)==id && inode.U64(48)==0x8000 && EditableFlags(inode) &&
                 inode.U16(80)>>12==8 && (inode.U16(80)&0xe80)==0x80 &&
                 inode.U64(84)==0 && stamp>=inode.U64(24) && stamp>=inode.U64(32),
                 "protected or unsupported inode");

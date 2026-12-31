@@ -14,6 +14,7 @@ internal static partial class Suite
         int start=count;
         string root=ExistingScratch("admission-");
         foreach(bool fold in new[]{false,true})WorkspaceCalls.ExistingAdmission(root,fold);
+        WorkspaceCalls.ExistingAttributeCases(root);
         Console.WriteLine($"PASS  {count-start} existing-volume admission checks");
     }
 
@@ -57,9 +58,9 @@ internal static partial class Suite
                 int Create(string name,uint attributes=0,ulong allocation=0)=>
                     lab.Fs.Create(name,0,Edit,attributes,[],allocation,out _,out _,out _,out _);
                 Deny(()=>Create(@"\.private"),STATUS_NOT_SUPPORTED,"protected name");
-                Deny(()=>Create(@"\hidden",WorkspaceTree.Hidden),STATUS_NOT_SUPPORTED,"unsupported attribute");
+                Deny(()=>Create(@"\offline",WorkspaceTree.Offline),STATUS_NOT_SUPPORTED,"unsupported attribute");
                 Deny(()=>Create(@"\huge",allocation:(ulong)free),STATUS_DISK_FULL,"dense allocation with metadata");
-                Require(lab.Tree.Find(@"\.private")==null && lab.Tree.Find(@"\hidden")==null &&
+                Require(lab.Tree.Find(@"\.private")==null && lab.Tree.Find(@"\offline")==null &&
                     lab.Tree.Find(@"\huge")==null,"no rejected name linked");
                 var one=lab.Open(@"\hardlink");
                 var other=lab.Open(@"\dir\file");

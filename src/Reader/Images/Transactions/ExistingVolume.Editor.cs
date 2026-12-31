@@ -221,6 +221,9 @@ internal sealed partial class ExistingVolume
                 Need(e!=null && e.ObjectId==binding.File && e.OriginalName==binding.Raw && e.IsFolder==n.Folder &&
                     (n.Parent==null || e.Parent?.ObjectId==state[binding.Parent].File) &&
                     (n.Folder || e.Length==n.Length && e.Readable==n.Body.Available),"published path or size");
+                if(saved.ImageAttributes && n.Parent!=null)
+                    Need((e!.Inode?.IsHidden==true)==((n.Info.Attributes&WorkspaceTree.Hidden)!=0),
+                        "published visibility differs from journal");
                 if(n.Folder || !e!.Readable || !seen.Add(e.ObjectId))continue;
                 for(long offset=0;offset<n.Length;offset+=actual.Length)
                 {
@@ -254,8 +257,7 @@ internal sealed partial class ExistingVolume
                 accepted.TryGetValue(n.Key,out var before);
                 if(!names.Contains(n.Key) && before!=null && WorkspaceProjection.Same(before.Info,n.Info))continue;
                 if(!changed.Add(b.File))continue;
-                Need(n.Folder?(n.Info.Attributes&~WorkspaceTree.Archive)==WorkspaceTree.Directory:
-                    n.Info.Attributes is WorkspaceTree.Archive or WorkspaceTree.Normal,"unsupported attribute change");
+                Need(WorkspaceTree.ExistingAttributes(n.Info.Attributes,n.Folder),"unsupported attribute change");
                 bool data=before==null?n.Length!=0:!WorkspaceProjection.Same(n.Info with{Data=before.Info.Data},n.Info);
                 if(n.Folder)
                 {
@@ -270,14 +272,23 @@ internal sealed partial class ExistingVolume
                         (at,buffer)=>saved.Read(n,at,buffer)));
                 }
                 else if(!names.Contains(n.Key))plan.TouchFile(b.File);
-                plan.CopyTimes(b.File,n);
+                plan.CopyMetadata(b.File,n,before);
             }
             return changed.Count==0 && names.Count==0?null:plan;
         }
 
-        void CopyTimes(ulong id,Node n)
+        void CopyMetadata(ulong id,Node n,Binding? before)
         {
             var inode=Inode(id).Value;
+            // Do not clear a source hint which the opening view never
+            // exposed. Hidden is a BSD flag, separate from internal_flags.
+            static uint Visibility(WorkspaceContent info)=>
+                (info.Attributes&WorkspaceTree.Hidden)!=0?InodeInfo.HiddenFlag:0;
+            ReadOnlySpan<byte> disk=inode;
+            uint flags=Visibility(n.Info);
+            Need(disk.U32(68)==(before==null?0:Visibility(before.Info)) && (id!=2 || flags==0),
+                "unbound visibility change");
+            W32(inode,68,flags);
             var old=n.Body.Source?.Inode;
             W64(inode,16,WorkspaceProjection.Time(n.Info.Creation,old?.Created));
             W64(inode,24,WorkspaceProjection.Time(n.Info.Write,old?.Modified));

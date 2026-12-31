@@ -80,7 +80,8 @@ internal sealed partial class ExistingVolume
             var (name,stream)=Split(p);
             int children=rows.Count(r=>Type(r)==9 && Id(r)==id);
             Need(p.U64(8)==id && p.U16(80)>>12==4 && (p.U16(80)&0xec0)==0xc0 &&
-                p.U64(48)==0x8000 && p.U32(68)==0 && stream.Length==0 && p.U64(84)==0 &&
+                p.U64(48)==0x8000 && (id==2?p.U32(68)==0:EditableFlags(p)) &&
+                stream.Length==0 && p.U64(84)==0 &&
                 stamp>=p.U64(24) && stamp>=p.U64(32) && p.U32(56)==children && children+delta>=0 &&
                 rows.All(r=>Id(r)!=id || Type(r) is 3 or 9),"unsupported parent attributes or child count");
             CheckEntry(id,p.U64(0),name,true);
