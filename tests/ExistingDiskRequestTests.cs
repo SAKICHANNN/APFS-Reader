@@ -30,7 +30,24 @@ internal static partial class Suite
             Require(sparse.Growth==Math.Min(n-12*m,ExistingVolume.JournalLimit(n)+8*m) &&
                 sparse.Minimum==full.Minimum-n+12*m+sparse.Growth,"disk growth ignores both GPT edges");
         }
-        Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(193*m,14*m,true),"unknown disk size");
+        foreach(long n in new[]{4*m+Bs,17*m,193*m,1020*m+Bs,(64L<<30)-Bs})
+        {
+            long rounded=ExistingVolume.CopyLayout.ChargeCeiling(n);
+            var disk=new NativeDiskLayout(512,n,Guid.NewGuid(),Guid.NewGuid());
+            Require(disk.CopyValid && !disk.Valid && NativeDiskLayout.SparseCopy(n) && disk.ForCopy().CopyValid &&
+                NativeVolumes.CopyBudget(n,rounded+2*m,true).Growth==0,"exact existing partition size");
+            Reject<ArgumentException>(disk.Check,"not a new blank template");
+            Reject<ArgumentException>(()=>NativeDiskLayout.New(512,n),"no creation profile");
+            Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(n,n+2*m,true),"unrounded final band");
+            Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(n,6*m,true),"missing last band");
+            Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(n,rounded+6*m,true),"beyond last band");
+        }
+        foreach(long n in new[]{4*m-Bs,193*m+1,(64L<<30)+Bs,long.MaxValue})
+        {
+            var disk=new NativeDiskLayout(4096,n,Guid.NewGuid(),Guid.NewGuid());
+            Reject<ArgumentException>(disk.CheckCopy,"unsupported partition length");
+            Reject<InvalidDataException>(()=>NativeVolumes.CopyBudget(n,14*m,true),"invalid disk size");
+        }
         string root=ExistingScratch("disk-request-");
         foreach(int sector in new[]{512,4096})
             foreach(bool fold in new[]{false,true})

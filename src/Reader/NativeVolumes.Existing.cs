@@ -10,7 +10,7 @@ public static partial class NativeVolumes
 
     internal static bool FreshDiskPair(NativeDiskLayout? source,NativeDiskLayout? target,long bytes,
         Guid? container,Guid? volume)=>
-        source is {Valid:true} && target is {Valid:true} && source.PartitionBytes==bytes &&
+        source is {CopyValid:true} && target is {CopyValid:true} && source.PartitionBytes==bytes &&
         target.PartitionBytes==bytes && source.SectorBytes==target.SectorBytes &&
         Separate(source,container,volume) && Separate(target,container,volume) &&
         Separate(target,source.DiskId,source.PartitionId);
@@ -82,19 +82,20 @@ public static partial class NativeVolumes
     // The seed comes from the full source scan, never from the manager's
     // request. Leave room for a sequential edit plus two band edges. The
     // publication guard still charges every actual band for scattered writes.
-    static bool SparseCopy(long bytes,bool disk)=>disk?ChunkActiveImage.Supports(bytes):!ExistingVolume.FlatSize(bytes);
+    static bool SparseCopy(long bytes,bool disk)=>disk?NativeDiskLayout.SparseCopy(bytes):!ExistingVolume.FlatSize(bytes);
 
     internal static (long Minimum,long Growth) CopyBudget(long bytes,long seed,bool disk=false)
     {
         const int unit=ExistingVolume.CopyLayout.Unit;
         long edges=disk?2L*NativeDiskLayout.Padding:0;
-        if(!ExistingVolume.RevisionSize(bytes) || disk && !NativeDiskLayout.Supported(bytes) || seed<=edges)
+        if(!ExistingVolume.RevisionSize(bytes) || seed<=edges)
             throw new InvalidDataException("Unsupported APFS image size or allocation.");
         // A single byte in a short final band reserves the same space as
         // a full band. Use the same upper bound for empty bands and growth.
         bool dense=!SparseCopy(bytes,disk);
         long ceiling=edges+(dense?bytes:ExistingVolume.CopyLayout.ChargeCeiling(bytes));
-        if(seed>ceiling || (dense?seed!=ceiling:(seed-edges)%unit!=0))
+        if(seed>ceiling || (dense?seed!=ceiling:(seed-edges)%unit!=0) ||
+            disk && bytes%unit!=0 && seed-edges<2L*unit)
             throw new InvalidDataException("Unexpected initial copy allocation.");
         long payload=Math.Min(bytes,ExistingVolume.JournalLimit(bytes));
         long growth=Math.Min(ceiling-seed,payload+2*unit);

@@ -267,7 +267,7 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
 
     internal static WorkspaceFileGuard StageDisk(string path,NativeDiskLayout layout,CopyLayout? copy=null)
     {
-        layout.Check();
+        if(copy==null)layout.Check();else layout.CheckCopy();
         return new(path,true,layout.DiskBytes,disk:layout,sparse:FreshImageFile.DiskAllocation(layout,copy),copy:copy);
     }
 
@@ -339,7 +339,7 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
         bool receipt=receiptKind!=null;
         if(disk!=null)
         {
-            disk.Check();
+            if(copy==null)disk.Check();else disk.CheckCopy();
             if(!create || inspect || recovery || receipt || indexPartitionBytes!=null || exclude!=null ||
                 sparse!=FreshImageFile.DiskAllocation(disk,copy) || imageBytes!=disk.DiskBytes)
                 throw new InvalidOperationException("GPT 输出只允许新建独立的本机磁盘镜像。");

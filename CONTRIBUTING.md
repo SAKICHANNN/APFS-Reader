@@ -664,6 +664,19 @@ callbacks and replays the journal into another file. It verifies the
 logical lengths, last page, contents and sparse allocation. Allow
 2 GiB of free space on uncompressed local NTFS for this optional test.
 
+Use `existing-disk-tail --synthetic-only 512` and repeat with `4096`
+for the same controls inside GPT images. Each disk includes exactly
+1 MiB on either side of the APFS partition. Both sources reserve the
+short last band in full so the allocation check cannot cross into the
+backup GPT. The test submits a copy request, writes three checkpoints,
+saves another copy from the journal and verifies the original, both
+outputs, the last APFS byte and the two tables of each image. New
+blank disk images still use the fixed set of creation profiles.
+Pipe the complete output from each successful run to
+`python -I -B -X utf8 tools/check-disk-tail.py` in the pinned reader
+environment. It verifies all seven digests per case, the GPT checksums,
+the final APFS page and three current and three historical views.
+
 The optional `existing-growth --synthetic-only` case uses a 1 GiB
 sparse file in the same offline environment. It checks exact space
 and one byte short, a repeated allocation in a partly used band,

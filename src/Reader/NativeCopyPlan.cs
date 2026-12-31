@@ -55,7 +55,7 @@ public sealed class NativeCopyPlan
     {
         Images=[Image],NativeBaseSha256=SourceSha256,NativeExistingBytes=PartitionBytes,
         NativeExistingDisk=DiskReference,
-        NativeDisk=SourceDisk is {} disk?NativeDiskLayout.New(disk.SectorBytes,disk.PartitionBytes):null,
+        NativeDisk=SourceDisk?.ForCopy(),
         Volume=VolumeId,ExpectedContainer=ContainerId,Partition=1,Letter=letter,
         Checkpoint=Checkpoint,ExpectedVolumeXid=Checkpoint,
         Workspace=Workspace,NativeTarget=Destination,CreateWorkspace=true,CheckSpace=true

@@ -21,10 +21,11 @@ internal sealed partial class FreshImageFile:IDisposable
     internal static bool SparseStage(long bytes)=>bytes is (16L<<30) or (64L<<30);
     internal static ImageAllocation DiskAllocation(NativeDiskLayout disk,CopyLayout? copy=null)
     {
-        bool large=ChunkActiveImage.Supports(disk.PartitionBytes);
-        if(copy==null)return large?ImageAllocation.SparseStage:ImageAllocation.Dense;
-        if(!large || copy.Length!=disk.PartitionBytes || copy.RequiredBytes<=0 ||
-            copy.RequiredBytes>disk.PartitionBytes)
+        if(copy==null)return ChunkActiveImage.Supports(disk.PartitionBytes)?
+            ImageAllocation.SparseStage:ImageAllocation.Dense;
+        if(!copy.Framed || !NativeDiskLayout.SparseCopy(disk.PartitionBytes) ||
+            copy.Length!=disk.PartitionBytes || copy.RequiredBytes<=0 ||
+            copy.RequiredBytes>CopyLayout.ChargeCeiling(disk.PartitionBytes))
             throw new InvalidOperationException("The sparse copy must describe the complete GPT partition.");
         return ImageAllocation.SparseCopy;
     }
@@ -78,7 +79,7 @@ internal sealed partial class FreshImageFile:IDisposable
         {
             if(disk!=null)
             {
-                if(revisable==ChunkActiveImage.Supports(bytes) || allocation!=DiskAllocation(disk,copy) ||
+                if(revisable==(copy!=null || ChunkActiveImage.Supports(bytes)) || allocation!=DiskAllocation(disk,copy) ||
                     bytes!=disk.PartitionBytes || export!=null)
                     throw new InvalidOperationException("分区容量与新建 GPT 镜像不符。");
                 layout=disk;

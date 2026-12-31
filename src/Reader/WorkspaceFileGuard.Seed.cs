@@ -68,7 +68,7 @@ internal sealed partial class WorkspaceFileGuard
             diskPlan.DiskBytes==bytes && FreshImageFile.DiskAllocation(diskPlan)==policy &&
             target.EndsWith(".img",StringComparison.OrdinalIgnoreCase),
         ImageAllocation.SparseCopy=>copy!=null && copy.RequiredBytes>0 && (diskPlan==null?
-            copy.Length==bytes && target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase):
+            !copy.Framed && copy.Length==bytes && target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase):
             diskPlan.DiskBytes==bytes && FreshImageFile.DiskAllocation(diskPlan,copy)==policy &&
             target.EndsWith(".img",StringComparison.OrdinalIgnoreCase)),
         ImageAllocation.SparseExport=>export!=null && export.Length==bytes && export.Prefix<=bytes &&

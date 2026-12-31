@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Apfs.Core;
+using Apfs.Reader.Transactions;
 using static System.Buffers.Binary.BinaryPrimitives;
 
 namespace Apfs.Reader;
@@ -17,9 +18,25 @@ public sealed record NativeDiskLayout(int SectorBytes,long PartitionBytes,Guid D
 
     internal static bool Supported(long bytes)=>bytes>0 && (bytes&((1L<<20)-1))==0 &&
         (bytes>>20)<=int.MaxValue && NativeVolumes.DiskSizesMiB.Contains((int)(bytes>>20));
-    internal bool Valid=>SectorBytes is 512 or 4096 && Supported(PartitionBytes) &&
+    // Editing an existing volume does not run the blank image formatter.
+    // The APFS writer still verifies the complete volume at its exact size.
+    internal static bool SparseCopy(long bytes)=>ExistingVolume.RevisionSize(bytes) &&
+        (!Supported(bytes) || ChunkActiveImage.Supports(bytes));
+    internal bool Valid=>CopyValid && Supported(PartitionBytes);
+    internal bool CopyValid=>SectorBytes is 512 or 4096 && ExistingVolume.RevisionSize(PartitionBytes) &&
         DiskId!=Guid.Empty && PartitionId!=Guid.Empty && DiskId!=PartitionId &&
         DiskId!=Partition.ApfsType && PartitionId!=Partition.ApfsType;
+
+    internal void CheckCopy()
+    {
+        if(!CopyValid)throw new ArgumentException("Unsupported APFS partition size, identifiers or sector size.");
+    }
+
+    internal NativeDiskLayout ForCopy()
+    {
+        CheckCopy();
+        return new(SectorBytes,PartitionBytes,Guid.NewGuid(),Guid.NewGuid());
+    }
 
     internal void Check()
     {
@@ -46,7 +63,7 @@ internal sealed class GptEnvelope
     internal ReadOnlySpan<byte> Trailing=>back;
     internal GptEnvelope(NativeDiskLayout plan)
     {
-        plan.Check();
+        plan.CheckCopy();
         this.plan=plan;
         int sector=plan.SectorBytes;
         long end=plan.DiskBytes/sector-1,first=Pad/sector;
@@ -100,7 +117,7 @@ internal sealed class GptEnvelope
     // data. Match the complete envelope before admitting a private edit.
     internal static (NativeDiskLayout Layout,Partition Partition,GptEnvelope Envelope) Inspect(ISource disk)
     {
-        if(disk.Length<2L*Pad || !NativeDiskLayout.Supported(disk.Length-2L*Pad))
+        if(disk.Length<2L*Pad || !ExistingVolume.RevisionSize(disk.Length-2L*Pad))
             throw new NotSupportedException("Unsupported GPT image size.");
         if(DiskLayout.Read(disk) is not [var part] || part.SectorSize is not (512 or 4096) ||
             part.Start!=Pad || part.Length!=disk.Length-2L*Pad)
@@ -108,7 +125,7 @@ internal sealed class GptEnvelope
         Span<byte> id=stackalloc byte[16];
         disk.Read(part.SectorSize+56,id);
         var layout=new NativeDiskLayout(part.SectorSize,part.Length,new(id),part.Id);
-        if(!layout.Valid)throw Invalid();
+        if(!layout.CopyValid)throw Invalid();
         var envelope=new GptEnvelope(layout);
         envelope.Verify(disk);
         return (layout,part,envelope);
@@ -178,18 +195,23 @@ internal sealed class GptEnvelope
         try
         {
             Report(0);
-            for(long pos=0;pos<plan.DiskBytes;pos+=buf.Length)
+            long trailer=plan.DiskBytes-Pad;
+            for(long pos=0;pos<plan.DiskBytes;)
             {
                 cancel.ThrowIfCancellationRequested();
-                file.ReadExactly(buf);
-                if(pos==0 || pos==plan.DiskBytes-Pad)
+                // Never mix even one sector of the backup GPT into the
+                // partition digest when its size is not a whole MiB.
+                int count=pos==trailer?Pad:(int)Math.Min(Pad,trailer-pos);
+                var bytes=buf.AsSpan(0,count);
+                file.ReadExactly(bytes);
+                if(pos==0 || pos==trailer)
                 {
-                    if(!buf.AsSpan().SequenceEqual(pos==0?front:back))throw Invalid();
+                    if(!bytes.SequenceEqual(pos==0?front:back))throw Invalid();
                 }
-                else part.AppendData(buf);
-                whole.AppendData(buf);
-                long end=pos+buf.Length;
-                if(end<plan.DiskBytes && end%(16*Pad)==0)Report(end);
+                else part.AppendData(bytes);
+                whole.AppendData(bytes);
+                pos+=count;
+                if(pos<plan.DiskBytes && pos%(16*Pad)==0)Report(pos);
             }
             if(file.Position!=plan.DiskBytes || file.Length!=plan.DiskBytes ||
                 Convert.ToHexString(part.GetHashAndReset())!=partitionSha256)throw Invalid();

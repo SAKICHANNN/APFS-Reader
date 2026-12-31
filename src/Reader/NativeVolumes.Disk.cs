@@ -87,7 +87,8 @@ public static partial class NativeVolumes
     {
         if(s.NativeDisk is not {} disk)
             return s.NativeDiskSha256==null && name.Length>5 && name.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase);
-        if(!disk.Valid || disk.PartitionBytes!=s.Capacity || !name.EndsWith(".img",StringComparison.OrdinalIgnoreCase) ||
+        if(!(s.NativeExistingSha256==null?disk.Valid:disk.CopyValid) ||
+            disk.PartitionBytes!=s.Capacity || !name.EndsWith(".img",StringComparison.OrdinalIgnoreCase) ||
             s.NativeHistoryStartXid!=null || s.NativeHistoryKey!=null ||
             !Separate(disk,s.ContainerId,s.VolumeId) || !Separate(disk,s.NativeContainerId,s.NativeVolumeId))
             return false;

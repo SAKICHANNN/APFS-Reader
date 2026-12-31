@@ -14,6 +14,7 @@ internal sealed partial class ExistingVolume
         readonly byte[]?[] hashes;
         readonly long[] remaining;
         internal long Length {get;}
+        internal bool Framed {get;}
         internal string Digest {get;}
         internal long RequiredBytes=>remaining[0];
         internal static long ChargeCeiling(long bytes)=>checked((bytes+Unit-1)/Unit*Unit);
@@ -22,6 +23,7 @@ internal sealed partial class ExistingVolume
             IncrementalHash? diskHash=null)
         {
             cancel.ThrowIfCancellationRequested();
+            Framed=diskHash!=null;
             source=view;
             Length=view.Length;
             int count=checked((int)(ChargeCeiling(Length)/Unit));
@@ -32,7 +34,11 @@ internal sealed partial class ExistingVolume
             {
                 Need(Index(at,part.Length)==seen,"out-of-order copy plan");
                 diskHash?.AppendData(part);
-                if(part.ContainsAnyExcept((byte)0))hashes[seen]=SHA256.HashData(part);
+                // NTFS can round allocation queries across the beginning
+                // of the trailing GPT. Reserve and verify a short disk band
+                // even when every APFS byte in it is zero.
+                if(Framed && part.Length<Unit || part.ContainsAnyExcept((byte)0))
+                    hashes[seen]=SHA256.HashData(part);
                 seen++;
             });
             Need(seen==count && hashes[0]!=null,"incomplete copy plan");

@@ -72,13 +72,14 @@ internal static partial class Suite
         internal static int RunFormatter(NativeCopyPlan plan,string root,bool interrupt)
         {
             string input=plan.Image,output=plan.Destination,journal=plan.Workspace,original=plan.SourceSha256;
-            string replay=Path.Combine(root,"replay.apfs");
+            var disk=plan.SourceDisk;
+            string replay=Path.Combine(root,disk==null?"replay.apfs":"replay.img");
             var first=new byte[131089];
             for(int i=0;i<first.Length;i++)first[i]=(byte)((i*73+31)&255);
             var second=first.ToArray();
             "done"u8.CopyTo(second.AsSpan(65534));
             const string draft=@"\draft.bin",final=@"\result.bin";
-            string digest,saved;
+            string digest,saved,partition;
             var request=Wire(new("open",Request:plan.Request('q'))).Request!.Validate(true);
             Require(unfinishedControl==null,"one interruption per test process");
             var host=Session.Image(input);
@@ -93,6 +94,18 @@ internal static partial class Suite
                 {
                     var counters=new MountCounters();
                     var fs=new WorkspaceFileSystem(tree,123,counters,counters.Fail,pending:true,publish:image.Flush);
+                    var initial=new DriveStatus
+                    {
+                        SessionId=Guid.NewGuid(),HostPid=Environment.ProcessId,Letter='Q',StartedUtc=DateTimeOffset.UtcNow,
+                        SourceKind="image",SourceName=Path.GetFileName(input),VolumeName=volume.Name,
+                        ContainerId=plan.ContainerId,VolumeId=volume.Uuid,VolumeSerialNumber=123,VolumeXid=volume.Xid,
+                        Checkpoint=volume.Xid,Partition=1,Capacity=catalog.Capacity,ReadOnly=false,
+                        WorkspaceName=Path.GetFileName(journal)
+                    };
+                    DriveStatus Sample(bool ending)=>Wire(new("state",Status:NativeVolumes.Describe(
+                        initial.SampleWorkspace(counters,log,tree.ReportedFreeBytes,ending),image,tree,ending))).Status!;
+                    var ready=Sample(false);
+                    Require(NativeVolumes.Ready(request,ready),"formatter ready");
                     fs.Activate();
                     Require(fs.Create(draft,0,Edit,0,[],0,out var n,out var h,out _,out _)==0,"create draft");
                     PutControl(fs,n,h,first,0);
@@ -118,7 +131,13 @@ internal static partial class Suite
                     Require(fs.Drain() && image.State.Xid==4 && !File.Exists(output),
                         "publish rename "+counters.LastError);
                     digest=log.Fingerprint!;
-                    saved=image.State.Sha256!;
+                    partition=image.State.Sha256;
+                    saved=image.DiskSha256??partition;
+                    Require((disk==null)==(partition==saved),"whole-file digest scope");
+                    var ended=Sample(true);
+                    Require(NativeVolumes.HasPublicationReceipt(ended) && DriveController.SameDrive(ready,ended) &&
+                        ended.NativeSha256==partition && ended.NativeDiskSha256==image.DiskSha256 &&
+                        NativeVolumes.HasDiskPublication(ended)==(disk!=null),"formatter publication");
                     image.Commit();
                 }
                 finally
@@ -136,7 +155,17 @@ internal static partial class Suite
             void Check(string path,ulong[] versions)
             {
                 using var file=new ImageSource(path);
-                var box=new Container(file);
+                ISource data=file;
+                if(disk!=null)
+                {
+                    var inspected=GptEnvelope.Inspect(file);
+                    Require(inspected.Layout.SectorBytes==disk.SectorBytes &&
+                        inspected.Layout.PartitionBytes==disk.PartitionBytes &&
+                        inspected.Layout.DiskId!=disk.DiskId && inspected.Layout.PartitionId!=disk.PartitionId &&
+                        (path!=output || inspected.Layout==request.NativeDisk),"exact GPT geometry and new IDs");
+                    data=inspected.Partition.Open(file);
+                }
+                var box=new Container(data);
                 Require(box.Log.IsEmpty && box.Checkpoints.Select(p=>p.Xid).SequenceEqual(versions),"formatter history");
                 foreach(var point in box.Checkpoints)
                 {
@@ -155,6 +184,18 @@ internal static partial class Suite
             }
 
             Check(output,[4,3,2]);
+            if(disk!=null)
+            {
+                var copy=NativeImages.SaveDiskRevision(input,journal,replay,digest);
+                Check(replay,[2,1]);
+                Require(copy.SourceSha256==original && copy.WorkspaceSha256==digest &&
+                    CopyHash(input)==original && CopyHash(journal)==digest && CopyHash(output)==saved &&
+                    CopyHash(replay)==copy.Sha256 && copy.Layout.DiskId!=request.NativeDisk!.DiskId &&
+                    copy.Layout.PartitionId!=request.NativeDisk.PartitionId,"formatter disk receipts");
+                Console.WriteLine($"FORMATTED-DISK  {Path.GetFileName(root)} {disk.SectorBytes} {disk.PartitionBytes} "+
+                    $"{original} {plan.SourcePartitionSha256} {digest} {saved} {partition} {copy.Sha256} {copy.PartitionSha256}");
+                return 0;
+            }
             var result=NativeImages.SaveRevision(input,journal,replay,digest);
             Check(replay,[2,1]);
             Require(result.SourceSha256==original && result.WorkspaceSha256==digest &&

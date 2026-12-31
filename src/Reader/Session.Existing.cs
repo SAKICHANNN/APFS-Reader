@@ -38,7 +38,7 @@ public sealed partial class Session
     internal static string DiskWorkspaceIdentity(NativeDiskLayout layout,Partition part,Container container,
         Catalog tree,string diskSha256,CancellationToken cancel)
     {
-        if(!layout.Valid || part!=new Partition(layout.PartitionStart,layout.PartitionBytes,layout.PartitionId,
+        if(!layout.CopyValid || part!=new Partition(layout.PartitionStart,layout.PartitionBytes,layout.PartitionId,
             "APFS",layout.SectorBytes) || part.Length!=container.Capacity || tree.Historical || tree.Snapshot!=null ||
             container.Latest.Xid!=tree.Volume.Xid || tree.NeedsAttention ||
             tree.SpaceReview is not {Complete:true,Consistent:true} || !tree.VolumeSpace.Consistent)

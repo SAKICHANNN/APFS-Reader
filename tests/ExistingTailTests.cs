@@ -13,9 +13,9 @@ internal static partial class Suite
 {
     // Keep the original chunk and index counts, but shorten the last
     // empty chunk so that the last copy band contains one page.
-    public static void ExistingTail()
+    public static void ExistingTail(int sector=0)
     {
-        Require(DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"offline tail tests");
+        Require(sector is 0 or 512 or 4096 && DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"offline tail tests");
         using var scratch=new InputPath(Path.GetFullPath(Path.Combine("artifacts","scratch")));
         Require(new DriveInfo(scratch.Folder[..3]).AvailableFreeSpace>2L<<30,"sparse test headroom");
         MountRuntime.Prepare();
@@ -55,8 +55,11 @@ internal static partial class Suite
 
         foreach(byte marker in new byte[]{0,0xC7})
         {
-            using var folder=new InputPath(ExistingScratch("tail-"));
-            string root=folder.Folder,input=Path.Combine(root,"source.apfs"),output=Path.Combine(root,"saved.apfs");
+            var disk=sector==0?null:new NativeDiskLayout(sector,length,Guid.NewGuid(),Guid.NewGuid());
+            string suffix=disk==null?".apfs":".img";
+            long startAt=disk?.PartitionStart??0,stored=disk?.DiskBytes??length;
+            using var folder=new InputPath(ExistingScratch(disk==null?"tail-":"disk-tail-"));
+            string root=folder.Folder,input=Path.Combine(root,"source"+suffix),output=Path.Combine(root,"saved"+suffix);
             Require(Path.GetDirectoryName(root)==scratch.Folder && !Directory.EnumerateFileSystemEntries(root).Any(),
                 "private synthetic directory");
             using(var handle=File.OpenHandle(input,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
@@ -65,23 +68,31 @@ internal static partial class Suite
                 if(!DeviceIoControl(handle,setSparse,IntPtr.Zero,0,IntPtr.Zero,0,out _,IntPtr.Zero))
                     throw new Win32Exception(Marshal.GetLastWin32Error());
                 Require(File.GetAttributes(handle).HasFlag(FileAttributes.SparseFile),"sparse test input");
-                RandomAccess.SetLength(handle,length);
-                RandomAccess.Write(handle,prefix,0);
-                if(marker!=0)RandomAccess.Write(handle,[marker],length-1);
+                RandomAccess.SetLength(handle,stored);
+                if(disk!=null)
+                {
+                    var frame=new GptEnvelope(disk);
+                    RandomAccess.Write(handle,frame.Leading,0);
+                    RandomAccess.Write(handle,frame.Trailing,startAt+length);
+                }
+                RandomAccess.Write(handle,prefix,startAt);
+                if(marker!=0)RandomAccess.Write(handle,[marker],startAt+length-1);
                 RandomAccess.FlushToDisk(handle);
             }
             string digest=CopyHash(input);
             var plan=NativeVolumes.PreviewCopy(input,output,digest);
-            Require(plan.ImageBytes==length && plan.UsesSparseStorage && plan.EditBytes==128L<<20 &&
-                plan.SeedBytes==(marker==0?2:3)*Layout.Unit && plan.MinimumFreeBytes<length &&
+            long bands=marker==0 && disk==null?2:3;
+            Require(plan.SourceDisk==disk && plan.ImageBytes==stored && plan.PartitionBytes==length &&
+                plan.UsesSparseStorage && plan.EditBytes==128L<<20 &&
+                plan.SeedBytes==bands*Layout.Unit+stored-length && plan.MinimumFreeBytes<length &&
                 plan.Request('q').Validate(true).NativeExistingBytes==length,"one-page tail budget");
-            WorkspaceCalls.Formatted(root,input,digest);
-            foreach(string path in new[]{input,output,Path.Combine(root,"replay.apfs")})
+            Require(WorkspaceCalls.RunFormatter(plan,root,false)==0,"tail test publication");
+            foreach(string path in new[]{input,output,Path.Combine(root,"replay"+suffix)})
             {
                 using var file=new ImageSource(path);
                 var tail=new byte[Bs];
-                file.Read(length-Bs,tail);
-                Require(file.Length==length && tail[^1]==marker && !tail.AsSpan(0,Bs-1).ContainsAnyExcept((byte)0) &&
+                file.Read(startAt+length-Bs,tail);
+                Require(file.Length==stored && tail[^1]==marker && !tail.AsSpan(0,Bs-1).ContainsAnyExcept((byte)0) &&
                     Allocated(path)<32L<<20,"exact last page without expansion");
             }
         }

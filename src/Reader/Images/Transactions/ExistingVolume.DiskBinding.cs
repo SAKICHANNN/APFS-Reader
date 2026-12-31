@@ -54,7 +54,7 @@ internal sealed partial class ExistingVolume
         progress?.Invoke(0,layout.DiskBytes);
         hash.AppendData(envelope.Leading);
         void Report(long at,long total)=>progress?.Invoke(layout.PartitionStart+at,layout.DiskBytes);
-        var copy=planCopy && ChunkActiveImage.Supports(Length)?new CopyLayout(this,cancel,Report,hash):null;
+        var copy=planCopy && NativeDiskLayout.SparseCopy(Length)?new CopyLayout(this,cancel,Report,hash):null;
         string partition=copy?.Digest??image.Hash(cancel,Report,(_,data)=>hash.AppendData(data));
         hash.AppendData(envelope.Trailing);
         progress?.Invoke(layout.DiskBytes,layout.DiskBytes);

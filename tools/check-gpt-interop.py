@@ -25,7 +25,7 @@ def check(ok, message):
 def frame(front, back, sec, size):
     """Verify both complete padding regions and return the disk and partition IDs."""
     check(len(front) == len(back) == PAD and sec in (512, 4096) and
-          0 < size <= 64 << 30 and size % PAD == 0, "Unexpected disk geometry")
+          4 << 20 <= size <= 64 << 30 and size % 4096 == 0, "Unexpected disk geometry")
     last, tables = (size + 2 * PAD) // sec - 1, 16384 // sec
     cylinder, track = divmod(last, 255 * 63)
     head, index = divmod(track, 63)

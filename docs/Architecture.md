@@ -918,9 +918,10 @@ selected APFS view. A journal for the extracted partition or for another
 disk containing the same APFS bytes cannot be replayed here.
 
 `NativeImages.SaveDiskRevision` requires a closed journal and the saved
-workspace digest. It accepts regular `.img` files with a supported APFS
-partition size of 4, 16, 64, 128, 192 or 512 MiB, or 1, 4, 16 or
-64 GiB. Sectors can be 512 or 4096 bytes. It creates a separate file with new
+workspace digest. For an existing regular `.img` file, the APFS partition
+can be any multiple of 4096 bytes from 4 MiB to 64 GiB. It must fill the
+space between the two standard 1 MiB GPT regions and pass the full APFS
+checks. Sectors can be 512 or 4096 bytes. The writer creates a separate file with new
 disk and partition IDs, verifies the complete disk and the APFS bytes
 separately and rechecks both inputs before publication. Keep this copy
 private. It preserves the APFS identities, old checkpoints and unused
@@ -949,9 +950,14 @@ for both filenames. JSON output marks disk operations with `diskImage`.
 Compare `review.plannedPartitionSha256` with `result.partitionSha256`.
 `result.sha256` covers the whole disk, including the two new GPT IDs.
 
-From 192 MiB, the revision copy uses a sparse file on uncompressed,
-unencrypted NTFS. The full byte scan charges every 4 MiB APFS band
-containing even one nonzero byte. The reservation includes both 1 MiB
+The 4, 16, 64 and 128 MiB profiles use a dense copy. Other partition
+sizes use a sparse file on uncompressed, unencrypted NTFS. The full
+scan charges every 4 MiB APFS band containing even one nonzero byte.
+A short last band always counts in full, even when empty. This keeps
+[NTFS allocation queries](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_query_allocated_ranges)
+away from the backup GPT when the filesystem rounds a requested range.
+The last write and both digests stop at the exact partition boundary
+before handling the backup table. The reservation includes both 1 MiB
 GPT edges and the 128 MiB free-space reserve. Empty bands are checked
 again during transfer. Allocation queries on the exclusive staging
 handle add the partition start to each gap. This is specific to copying

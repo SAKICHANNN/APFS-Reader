@@ -87,7 +87,7 @@ public static partial class NativeImages
     internal static NativeDiskLayout NewDiskLayout(NativeDiskLayout original,ExistingVolume volume,
         NativeDiskLayout? requested=null)
     {
-        var plan=requested??NativeDiskLayout.New(original.SectorBytes,original.PartitionBytes);
+        var plan=requested??original.ForCopy();
         if(!NativeVolumes.FreshDiskPair(original,plan,volume.Length,volume.ContainerId,volume.Volume.Uuid))
             throw new InvalidDataException("The new disk must have two distinct new GPT identifiers.");
         return plan;

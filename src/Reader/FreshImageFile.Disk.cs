@@ -18,7 +18,7 @@ internal sealed partial class FreshImageFile
     internal static FreshImageFile CreateDiskCopy(string path,NativeDiskLayout plan,CopyLayout copy)
     {
         ArgumentNullException.ThrowIfNull(copy);
-        plan.Check();
+        plan.CheckCopy();
         return new(path,plan.PartitionBytes,allocation:ImageAllocation.SparseCopy,disk:plan,copy:copy);
     }
 
