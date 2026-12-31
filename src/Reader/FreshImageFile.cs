@@ -19,8 +19,15 @@ internal sealed partial class FreshImageFile:IDisposable
     // An empty starter has a bounded prefix. A writable stage can change
     // any slot, so the whole file still counts against host free space.
     internal static bool SparseStage(long bytes)=>bytes is (16L<<30) or (64L<<30);
-    internal static ImageAllocation DiskAllocation(NativeDiskLayout disk)=>
-        ChunkActiveImage.Supports(disk.PartitionBytes)?ImageAllocation.SparseStage:ImageAllocation.Dense;
+    internal static ImageAllocation DiskAllocation(NativeDiskLayout disk,CopyLayout? copy=null)
+    {
+        bool large=ChunkActiveImage.Supports(disk.PartitionBytes);
+        if(copy==null)return large?ImageAllocation.SparseStage:ImageAllocation.Dense;
+        if(!large || copy.Length!=disk.PartitionBytes || copy.RequiredBytes<=0 ||
+            copy.RequiredBytes>disk.PartitionBytes)
+            throw new InvalidOperationException("The sparse copy must describe the complete GPT partition.");
+        return ImageAllocation.SparseCopy;
+    }
 
     internal static long SeedAllowance(long bytes)=>bytes switch
     {
@@ -71,12 +78,12 @@ internal sealed partial class FreshImageFile:IDisposable
         {
             if(disk!=null)
             {
-                if(revisable==ChunkActiveImage.Supports(bytes) || allocation!=DiskAllocation(disk) ||
-                    bytes!=disk.PartitionBytes)
+                if(revisable==ChunkActiveImage.Supports(bytes) || allocation!=DiskAllocation(disk,copy) ||
+                    bytes!=disk.PartitionBytes || export!=null)
                     throw new InvalidOperationException("分区容量与新建 GPT 镜像不符。");
                 layout=disk;
                 envelope=new GptEnvelope(disk);
-                guard=WorkspaceFileGuard.StageDisk(target,disk);
+                guard=WorkspaceFileGuard.StageDisk(target,disk,copy);
                 try{envelope.Initialize(guard);}
                 catch{guard.Dispose();throw;}
                 return;

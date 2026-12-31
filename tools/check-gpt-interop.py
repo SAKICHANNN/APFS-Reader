@@ -97,6 +97,11 @@ class Partition:
         check(len(data) == length, "Short partition read")
         return data
 
+    def readinto(self, dest):
+        data = self.read(len(dest))
+        dest[:len(data)] = data
+        return len(data)
+
 
 def payload(root, mib):
     if mib == 192:

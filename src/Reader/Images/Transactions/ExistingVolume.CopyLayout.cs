@@ -18,7 +18,8 @@ internal sealed partial class ExistingVolume
         internal long RequiredBytes=>remaining[0];
         internal static long ChargeCeiling(long bytes)=>checked((bytes+Unit-1)/Unit*Unit);
 
-        internal CopyLayout(ExistingVolume view,CancellationToken cancel=default,Action<long,long>? progress=null)
+        internal CopyLayout(ExistingVolume view,CancellationToken cancel=default,Action<long,long>? progress=null,
+            IncrementalHash? diskHash=null)
         {
             cancel.ThrowIfCancellationRequested();
             source=view;
@@ -30,6 +31,7 @@ internal sealed partial class ExistingVolume
             Digest=view.image.Hash(cancel,progress,(at,part)=>
             {
                 Need(Index(at,part.Length)==seen,"out-of-order copy plan");
+                diskHash?.AppendData(part);
                 if(part.ContainsAnyExcept((byte)0))hashes[seen]=SHA256.HashData(part);
                 seen++;
             });

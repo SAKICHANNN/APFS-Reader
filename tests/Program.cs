@@ -160,6 +160,17 @@ if(args is ["existing-large" or "existing-large-session","--synthetic-only","102
     }
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
+if(args is ["existing-large-disk","--synthetic-only","192" or "512" or "1024" or "4096" or "16384" or "65536",
+    "512" or "4096"])
+{
+    try
+    {
+        Suite.LargeRevision(int.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture),false,
+            int.Parse(args[3],System.Globalization.CultureInfo.InvariantCulture));
+        return 0;
+    }
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-disk"]){try{Suite.ExistingDiskTests();return 0;}catch(Exception ex){Console.Error.WriteLine(ex);return 1;}}
 if(args is ["existing-flat"]){Suite.ExistingFlat();return 0;}
 if(args is ["existing-callbacks"]){Suite.ExistingCallbacks();return 0;}

@@ -883,13 +883,22 @@ selected APFS view. A journal for the extracted partition or for another
 disk containing the same APFS bytes cannot be replayed here.
 
 `NativeImages.SaveDiskRevision` requires a closed journal and the saved
-workspace digest. The initial API supports 4, 16, 64 and 128 MiB APFS
-partitions in regular `.img` files. It creates a separate file with new
+workspace digest. It accepts regular `.img` files with a supported APFS
+partition size from 4 MiB to 64 GiB. It creates a separate file with new
 disk and partition IDs, verifies the complete disk and the APFS bytes
 separately and rechecks both inputs before publication. Keep this copy
 private. It preserves the APFS identities, old checkpoints and unused
 bytes, which may include deleted data. Keep it separate from the
 original when opening volumes by UUID.
+
+From 192 MiB, the revision copy uses a sparse file on uncompressed,
+unencrypted NTFS. The full byte scan charges every 4 MiB APFS band
+containing even one nonzero byte. The reservation includes both 1 MiB
+GPT edges and the 128 MiB free-space reserve. Empty bands are checked
+again during transfer. Allocation queries on the exclusive staging
+handle add the partition start to each gap. This is specific to copying
+a verified existing image. A new blank GPT editing session still budgets
+for arbitrary future writes across the entire partition.
 
 The [managed edit test](../CONTRIBUTING.md#rewriting-a-large-recording)
 rewrites data across 4 GiB and 8 GiB and reads both versions back. The

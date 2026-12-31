@@ -12,6 +12,7 @@ helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
 check = helpers["require"]
 checksum = runpy.run_path(str(Path(__file__).with_name("native-apfs-cow.py")))["checksum"]
 SIZES = (1 << 30, 4 << 30, 16 << 30, 64 << 30)
+LIMITS = {192: 8, 512: 12, 1024: 20, 4096: 35, 16384: 98, 65536: 280}
 
 
 def transcript():
@@ -19,15 +20,20 @@ def transcript():
     report = sys.stdin.buffer.read(4097)
     check(len(report) <= 4096, "Test report too large")
     lines = report.removeprefix(b"\xef\xbb\xbf").splitlines()
+    disk = None
+    if len(lines) >= 7 and lines[-2].startswith(b"DISK  "):
+        disk = re.fullmatch(rb"DISK  (512|4096) ([A-F0-9]{64}) ([A-F0-9]{64})", lines.pop(-2))
+        check(disk and disk[2] != disk[3], "Invalid disk report")
     check(6 <= len(lines) <= 32 and all(row.startswith(b"STEP  ") for row in lines[3:-2]),
           "Incomplete or mixed test output")
-    result = re.fullmatch(rb"LARGE  (large-(?:copy|session)-[a-f0-9]{32}) ([0-9]{10,11}) ([0-9A-F]{64}) "
+    result = re.fullmatch(rb"LARGE  (large-(?:copy|session|disk)-[a-f0-9]{32}) ([0-9]{9,11}) ([0-9A-F]{64}) "
                           rb"([0-9A-F]{64}) ([0-9A-F]{64}) ([1-9][0-9]{0,8})", lines[-2])
     offset = re.fullmatch(rb"OFFSET  ([1-9][0-9]{0,10})", lines[1])
     check(result and offset, "Invalid large save result")
     folder, length, source, journal, saved, allocated = result.groups()
     session = folder.startswith(b"large-session-")
-    label = b"session" if session else b"stored revision"
+    check(folder.startswith(b"large-disk-") == bool(disk), "Missing or unexpected GPT hashes")
+    label = b"disk" if disk else b"session" if session else b"stored revision"
     check(re.fullmatch(rb"PASS  [1-9][0-9]* large " + label + b" checks", lines[-1]), "Missing completion")
     if session:
         phases = [b"CheckingSource", b"CheckingWorkspace", b"WritingImage", b"ReadingImage",
@@ -37,9 +43,10 @@ def transcript():
     check(lines[0] == b"START  " + folder + b" " + length and
           re.fullmatch(b"ORIGINAL  " + source + rb" [1-9][0-9]{0,8}", lines[2]), "Mismatched source")
     size, start = int(length), int(offset[1])
-    check(size in SIZES and size // 4 < start < size - 190017 and start % 4096 == 0 and
+    allowed = tuple(mib << 20 for mib in LIMITS) if disk else SIZES
+    check(size in allowed and size // 4 < start < size - 190017 and start % 4096 == 0 and
           int(allocated) < 256 << 20 and source != saved, "Unexpected size, offset or allocation")
-    return folder.decode("ascii"), size, start, (source, journal, saved)
+    return folder.decode("ascii"), size, start, (source, journal, saved), disk
 
 
 def body(seed, size):
@@ -87,23 +94,24 @@ def checkpoints(stream, size, last):
     # here implements a general APFS recovery or checkpoint selection policy.
     stream.seek(0)
     primary = stream.read(4096)
-    limit = {1: 20, 4: 35, 16: 98, 64: 280}[size >> 30]
+    limit = LIMITS[size >> 20]
     check(len(primary) == 4096 and checksum(primary) == int.from_bytes(primary[:8], "little") and
           primary[32:36] == b"NXSB" and int.from_bytes(primary[16:24], "little") == last and
           struct.unpack_from("<I4xQ", primary, 104) == (limit, 1), "Unexpected primary or descriptor area")
     pages = [primary] + [stream.read(4096) for _ in range(limit)]
     versions = range(last - 2, last + 1)
+    slots = {xid: 2 + (2 * xid - 2) % limit for xid in versions}
     check([i for i, page in enumerate(pages) if i and page[32:36] == b"NXSB"] ==
-          [2 * xid for xid in versions], "Unexpected retained checkpoints")
+          sorted(slots.values()), "Unexpected retained checkpoints")
     for xid in versions:
-        slot = xid * 2
+        slot = slots[xid]
         nx, mapping = pages[slot], pages[slot - 1]
         for page, oid, kind in ((nx, 1, 0x80000001), (mapping, slot - 1, 0x4000000c)):
             check(len(page) == 4096 and checksum(page) == int.from_bytes(page[:8], "little") and
                   struct.unpack_from("<QQII", page, 8) == (oid, xid, kind, 0), "Invalid descriptor pair")
         check(nx[72:88] == primary[72:88] and nx[104:128] == primary[104:128] and
               struct.unpack_from("<II", nx, 136) == (slot - 2, 2), "Mismatched descriptor identity or position")
-    return {xid: pages[xid * 2] for xid in versions}
+    return {xid: (slot, pages[slot]) for xid, slot in slots.items()}
 
 
 def read_history(reader, stream, size, start, last):
@@ -111,15 +119,16 @@ def read_history(reader, stream, size, start, last):
     # Check the unmodified file first. A redirected read cannot establish
     # whether the independent library opens the current version directly.
     current = inspect(reader, stream, size, start, last, last)
-    for xid, header in headers.items():
+    for xid, (_, header) in headers.items():
         if xid < last:
-            with Earlier(stream, header, range(2 * xid + 1, 2 * last + 1)) as view:
+            newer = [n for version, (slot, _) in headers.items() if version > xid for n in (slot - 1, slot)]
+            with Earlier(stream, header, newer) as view:
                 check(inspect(reader, view, size, start, xid, last) == current, "Changed historical identity")
     print("HISTORY  " + ", ".join(map(str, headers)))
     return current
 
 
-def placement(entry, start, xid):
+def placement(entry, start, xid, size):
     # 190017 bytes occupy 47 pages. The edit starts on the last byte of
     # page 15 and ends four bytes into page 32, counting from zero.
     page, band = 4096, 4 << 20
@@ -135,8 +144,11 @@ def placement(entry, start, xid):
     check(entry.number_of_extents == 3 and entry.get_extent(0) == (start, 15 * page, 0) and
           entry.get_extent(2) == (start + 33 * page, 14 * page, 0), "Moved or lost unchanged neighbors")
     offset, length, flags = entry.get_extent(1)
-    check(length == 18 * page and flags == 0 and offset % page == 0 and
-          offset // band == start // band == (offset + length - 1) // band and
+    # The small, lightly populated profiles allocate from the first
+    # available pages. Only images over 512 MiB prefer the old data band.
+    expected_band = start // band if size > 512 << 20 else 0
+    check(length == 18 * page and flags == 0 and offset > 0 and offset % page == 0 and
+          offset // band == expected_band == (offset + length - 1) // band and
           (offset + length <= start or offset >= start + 47 * page), "Unexpected replacement extent")
     print(f"EXTENT  {length} replacement bytes at {offset}, both original neighbors retained")
 
@@ -173,7 +185,7 @@ def inspect(reader, stream, size, start, xid, last):
             check(found and found.identifier == identifier and found.read(len(data)) == data, "Lookup mismatch")
             check(entry.number_of_extended_attributes == int(identifier == 17), "Wrong attribute count")
             if identifier == 16:
-                placement(entry, start, xid)
+                placement(entry, start, xid, size)
             else:
                 hint = entry.get_extended_attribute_by_name("APFSReader.WindowsFileHints")
                 check(hint and hint.size == 12 and hint.read(12) == b"APFSWIN1\x00\x20\x00\x00",
@@ -186,30 +198,55 @@ def inspect(reader, stream, size, start, xid, last):
 
 def main():
     check(len(sys.argv) == 1, "Only accepts test output on stdin")
-    folder, size, start, digests = transcript()
+    folder, size, start, digests, disk = transcript()
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
     directory = helpers["SCRATCH"] / folder
     for part in (directory.parent.parent, directory.parent, directory):
         check(not part.lstat().st_file_attributes & 0x441400 and part.is_dir(), "Unexpected scratch directory")
         helpers["ordinary"](part)
-    identities = []
+    identities, guids = [], set()
     session = folder.startswith("large-session-")
     journal = "saved.apfs.apfswork" if session else "edits.apfswork"
-    outputs = (("source.apfs", 4), (journal, 0), ("saved.apfs", 6 if session else 5))
+    suffix = ".img" if disk else ".apfs"
+    outputs = (("source" + suffix, 4), (journal, 0), ("saved" + suffix, 6 if session else 5))
+    pad = 1 << 20
+    stored = size + 2 * pad if disk else size
     for (name, xid), digest in zip(outputs, digests, strict=True):
         path = directory / name
         info = path.lstat()
         check(stat.S_ISREG(info.st_mode) and not info.st_file_attributes & 0x441400 and info.st_nlink == 1 and
-              (info.st_size == size and info.st_file_attributes & stat.FILE_ATTRIBUTE_SPARSE_FILE
+              (info.st_size == stored and info.st_file_attributes & stat.FILE_ATTRIBUTE_SPARSE_FILE
                if xid else 0 < info.st_size < 1 << 20), "Unexpected output file")
         helpers["ordinary"](path)
         with path.open("rb") as stream:
-            check(hashlib.file_digest(stream, "sha256").hexdigest().upper().encode() == digest, f"Wrong digest for {name}")
+            view = stream
+            if disk and xid:
+                gpt = runpy.run_path(str(Path(__file__).with_name("check-gpt-interop.py")))
+                whole, part = hashlib.sha256(), hashlib.sha256()
+                front = stream.read(pad)
+                whole.update(front)
+                for _ in range(size // pad):
+                    band = stream.read(pad)
+                    check(len(band) == pad, "Short partition read")
+                    whole.update(band)
+                    part.update(band)
+                back = stream.read(pad)
+                whole.update(back)
+                guids.update(gpt["frame"](front, back, int(disk[1]), size))
+                check(whole.hexdigest().upper().encode() == disk[2 if xid == 4 else 3], "Wrong disk digest")
+                view = gpt["Partition"](stream, size)
+            else:
+                part = hashlib.file_digest(stream, "sha256")
+            check(part.hexdigest().upper().encode() == digest, f"Wrong digest for {name}")
             if xid:
-                identities.append(read_history(pyfsapfs, stream, size, start, xid))
+                identities.append(read_history(pyfsapfs, view, size, start, xid))
     check(identities[0] == identities[1], "Changed container or volume UUID")
-    print(f"PASS  {size >> 30} GiB, three digests, data at byte {start}, six views, IDs, lookups and hints")
+    if disk:
+        check(len(guids) == 4, "Reused GPT identity")
+        print(f"PASS  {size >> 20} MiB, five digests, both GPT frames, six views, IDs, lookups and hints")
+    else:
+        print(f"PASS  {size >> 30} GiB, three digests, data at byte {start}, six views, IDs, lookups and hints")
 
 
 if __name__ == "__main__":

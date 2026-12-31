@@ -556,6 +556,23 @@ both unchanged neighbors around the 18 newly allocated pages. Neither
 step mounts a drive. For a separate in-memory test of high-offset
 transfers, run the Release tests with `existing-wide-audit`.
 
+For an existing GPT disk image, use the same environment and pass
+a sector size of `512` or `4096`. This also supports the smaller
+`192` and `512` MiB APFS profiles.
+
+```powershell
+$report = & .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-large-disk --synthetic-only 1024 4096
+if ($LASTEXITCODE -ne 0) { throw "Disk revision failed" }
+$report | & $python -I -B -X utf8 tools/check-large-revision.py
+```
+
+This test checks the partition offset in NTFS allocation queries by
+placing an unexpected byte at the end of a gap in a separate unfinished
+file. The saved disk must retain a nonzero byte at the very end of the
+APFS partition. The Python check verifies the GPT tables, both disk hashes,
+both APFS hashes and the journal, then reads six APFS views. The smallest
+case wraps the checkpoint ring.
+
 Run `existing-tail --synthetic-only` to check a flat image ending
 one 4 KiB page into its last 4 MiB band. The test builds two controls
 of 1,069,551,616 bytes each. The second carries a marker at the final

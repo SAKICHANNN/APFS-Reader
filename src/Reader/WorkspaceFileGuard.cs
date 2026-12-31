@@ -248,7 +248,7 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
     bool diskStarted;
     internal void BeginDisk(NativeDiskLayout layout)
     {
-        if(diskStarted || !IsNewDisk(layout) || allocation!=FreshImageFile.DiskAllocation(layout) ||
+        if(diskStarted || !IsNewDisk(layout) || allocation!=FreshImageFile.DiskAllocation(layout,copy) ||
             Stream.Position!=0 || PartialPath.Length==0)
             throw new InvalidDataException("A new matching disk stage is required.");
         diskStarted=true;
@@ -265,10 +265,10 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
         }
     }
 
-    internal static WorkspaceFileGuard StageDisk(string path,NativeDiskLayout layout)
+    internal static WorkspaceFileGuard StageDisk(string path,NativeDiskLayout layout,CopyLayout? copy=null)
     {
         layout.Check();
-        return new(path,true,layout.DiskBytes,disk:layout,sparse:FreshImageFile.DiskAllocation(layout));
+        return new(path,true,layout.DiskBytes,disk:layout,sparse:FreshImageFile.DiskAllocation(layout,copy),copy:copy);
     }
 
     internal static void PreviewDisk(string path,NativeDiskLayout layout,long? required=null)
@@ -341,7 +341,7 @@ internal sealed partial class WorkspaceFileGuard:IDisposable,ICommittedJournal
         {
             disk.Check();
             if(!create || inspect || recovery || receipt || indexPartitionBytes!=null || exclude!=null ||
-                sparse!=FreshImageFile.DiskAllocation(disk) || imageBytes!=disk.DiskBytes)
+                sparse!=FreshImageFile.DiskAllocation(disk,copy) || imageBytes!=disk.DiskBytes)
                 throw new InvalidOperationException("GPT 输出只允许新建独立的本机磁盘镜像。");
             diskPlan=disk;
         }

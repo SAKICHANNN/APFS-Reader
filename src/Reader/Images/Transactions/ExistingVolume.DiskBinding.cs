@@ -35,27 +35,29 @@ internal sealed partial class ExistingVolume
 
             // Header, table and alignment bytes match the canonical layout.
             // Recheck them after hashing the entire APFS partition.
-            (DiskSha256,PartitionSha256)=Source.DiskDigests(layout,envelope,cancel,progress);
+            (DiskSha256,PartitionSha256,_)=Source.DiskDigests(envelope,cancel,progress);
             envelope.Verify(input);
             Identity=Session.DiskWorkspaceIdentity(layout,part,box,Source.View,DiskSha256,cancel);
             Need(input.SameFile,"disk image changed during inspection");
         }
     }
 
-    internal (string Disk,string Partition) DiskDigests(NativeDiskLayout layout,GptEnvelope envelope,
-        CancellationToken cancel,Action<long,long>? progress)
+    internal (string Disk,string Partition,CopyLayout? Copy) DiskDigests(GptEnvelope envelope,
+        CancellationToken cancel,Action<long,long>? progress,bool planCopy=false)
     {
+        var layout=envelope.Layout;
         cancel.ThrowIfCancellationRequested();
         Need(layout.PartitionBytes==Length,"partition length changed");
         using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         progress?.Invoke(0,layout.DiskBytes);
         hash.AppendData(envelope.Leading);
-        string partition=image.Hash(cancel,
-            (at,_)=>progress?.Invoke(layout.PartitionStart+at,layout.DiskBytes),(_,data)=>hash.AppendData(data));
+        void Report(long at,long total)=>progress?.Invoke(layout.PartitionStart+at,layout.DiskBytes);
+        var copy=planCopy && ChunkActiveImage.Supports(Length)?new CopyLayout(this,cancel,Report,hash):null;
+        string partition=copy?.Digest??image.Hash(cancel,Report,(_,data)=>hash.AppendData(data));
         hash.AppendData(envelope.Trailing);
         progress?.Invoke(layout.DiskBytes,layout.DiskBytes);
         cancel.ThrowIfCancellationRequested();
-        return (Convert.ToHexString(hash.GetHashAndReset()),partition);
+        return (Convert.ToHexString(hash.GetHashAndReset()),partition,copy);
     }
 
     internal sealed partial class Editor

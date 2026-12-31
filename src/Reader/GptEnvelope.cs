@@ -41,6 +41,7 @@ internal sealed class GptEnvelope
     const int Pad=NativeDiskLayout.Padding,EntryBytes=128,Entries=128,Table=Entries*EntryBytes;
     readonly byte[] front=new byte[Pad],back=new byte[Pad];
     readonly NativeDiskLayout plan;
+    internal NativeDiskLayout Layout=>plan;
     internal ReadOnlySpan<byte> Leading=>front;
     internal ReadOnlySpan<byte> Trailing=>back;
     internal GptEnvelope(NativeDiskLayout plan)

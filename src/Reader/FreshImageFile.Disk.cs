@@ -1,4 +1,5 @@
 using Apfs.Core;
+using CopyLayout=Apfs.Reader.Transactions.ExistingVolume.CopyLayout;
 
 namespace Apfs.Reader;
 
@@ -12,6 +13,13 @@ internal sealed partial class FreshImageFile
     {
         plan.Check();
         return new(path,plan.PartitionBytes,true,disk:plan);
+    }
+
+    internal static FreshImageFile CreateDiskCopy(string path,NativeDiskLayout plan,CopyLayout copy)
+    {
+        ArgumentNullException.ThrowIfNull(copy);
+        plan.Check();
+        return new(path,plan.PartitionBytes,allocation:ImageAllocation.SparseCopy,disk:plan,copy:copy);
     }
 
     long StoredBytes=>layout?.DiskBytes??length;

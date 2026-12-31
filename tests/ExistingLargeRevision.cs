@@ -10,28 +10,30 @@ internal static partial class Suite
 {
     // Full-size regular files on NTFS. The only inputs are generated
     // APFS pages. The host, discovery and drive letters are never started.
-    public static void LargeRevision(int mib,bool session)
+    public static void LargeRevision(int mib,bool session,int sector=0)
     {
-        Require(mib is 1024 or 4096 or 16384 or 65536 &&
+        Require((sector==0?mib is 1024 or 4096 or 16384 or 65536:
+            !session && sector is 512 or 4096 && mib is 192 or 512 or 1024 or 4096 or 16384 or 65536) &&
             DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"checkout test sizes");
         using var scratch=new InputPath(Path.GetFullPath(Path.Combine("artifacts","scratch")));
-        using var folder=new InputPath(ExistingScratch(session?"large-session-":"large-copy-"));
+        using var folder=new InputPath(ExistingScratch(sector!=0?"large-disk-":session?"large-session-":"large-copy-"));
         Require(Path.GetDirectoryName(folder.Folder)==scratch.Folder &&
             !Directory.EnumerateFileSystemEntries(folder.Folder).Any(),"dedicated large test folder");
         Require(new DriveInfo(folder.Folder[..3]).AvailableFreeSpace>2L<<30,"space for two sparse copies");
         MountRuntime.Prepare();
         int before=count;
-        WorkspaceCalls.LargeRevision(mib,folder.Folder,session);
-        string kind=session?"session":"stored revision";
+        WorkspaceCalls.LargeRevision(mib,folder.Folder,session,sector);
+        string kind=sector!=0?"disk":session?"session":"stored revision";
         Console.WriteLine($"PASS  {count-before} large {kind} checks");
     }
 
     static partial class WorkspaceCalls
     {
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        internal static void LargeRevision(int mib,string root,bool edit)
+        internal static void LargeRevision(int mib,string root,bool edit,int sector)
         {
-            string path=Path.Combine(root,"source.apfs"),output=Path.Combine(root,"saved.apfs");
+            string ext=sector==0?".apfs":".img";
+            string path=Path.Combine(root,"source"+ext),output=Path.Combine(root,"saved"+ext);
             string edits=Path.Combine(root,"edits.apfswork");
             const string name="source.bin";
             const int at=65535;
@@ -47,7 +49,8 @@ internal static partial class Suite
             var active=ChunkVolume.Create(mib,Guid.NewGuid(),Guid.NewGuid(),"Large example",ExistingStamp-10000);
             var g=active.Layout;
             Console.WriteLine($"START  {Path.GetFileName(root)} {g.Length}");
-            string digest;
+            string digest,whole="";
+            var disk=sector==0?null:NativeDiskLayout.New(sector,g.Length);
             try
             {
                 for(int i=2;i<=4;i++)
@@ -66,10 +69,21 @@ internal static partial class Suite
                 Require(first>g.Length/4 && (mib<16384 || first>1L<<32) &&
                     (mib<65536 || first>1L<<34 && g.Chunks==512 && g.Cibs==5),"distant physical data extent");
                 Console.WriteLine($"OFFSET  {first}");
-                var plan=new CopyLayout(source);
-                digest=plan.Digest;
+                CopyLayout plan;
+                if(disk==null)
+                {
+                    plan=new CopyLayout(source);
+                    digest=plan.Digest;
+                }
+                else
+                {
+                    var layout=source.DiskDigests(new GptEnvelope(disk),default,null,planCopy:true);
+                    (whole,digest,plan)=(layout.Disk,layout.Partition,layout.Copy!);
+                    CheckDiskGaps(root,plan,disk);
+                }
                 Require(plan.RequiredBytes<256L*MiB,"source allocation bound");
-                using var stage=FreshImageFile.CreateCopy(path,plan);
+                using var stage=disk==null?FreshImageFile.CreateCopy(path,plan):
+                    FreshImageFile.CreateDiskCopy(path,disk,plan);
                 var buffer=new byte[CopyLayout.Unit];
                 for(long pos=0;pos<view.Length;pos+=buffer.Length)
                 {
@@ -84,6 +98,7 @@ internal static partial class Suite
                     Require(box.Latest.Xid==4 && stage.Sha256==digest && selected.CheckSpace(tree).Consistent &&
                         Contents(tree,name).SequenceEqual(body),"reopen stored original");
                 }
+                if(disk!=null)Require(stage.FinalDiskDigest()==whole,"source disk and partition digests");
                 stage.Commit();
             }
             finally{active.Dispose();}
@@ -114,7 +129,7 @@ internal static partial class Suite
             Require(check==CopyHash(edits),"sealed journal bytes");
             string last="";
             long written=0;
-            var result=NativeImages.SaveRevision(path,edits,output,check,progress:new RevisionWatch(update=>
+            var watch=new RevisionWatch(update=>
             {
                 if(update.Step!=last)
                 {
@@ -122,7 +137,38 @@ internal static partial class Suite
                     Console.WriteLine($"STEP  {last} {update.Total}");
                 }
                 if(update.Step=="Writing the edited copy")written=update.Count;
-            }));
+            });
+            if(disk!=null)
+            {
+                if(mib==192)
+                {
+                    var prior=System.IO.Directory.GetFiles(root).ToHashSet();
+                    using var stop=new CancellationTokenSource();
+                    Reject<OperationCanceledException>(()=>NativeImages.SaveDiskRevision(path,edits,output,check,
+                        stop.Token,new RevisionWatch(step=>
+                        {
+                            if(step.Step=="Writing the edited copy" && step.Count>=2L*CopyLayout.Unit)
+                                stop.Cancel();
+                        })),"cancel inside the sparse partition");
+                    var unfinished=System.IO.Directory.GetFiles(root).Except(prior).Single();
+                    Require(stop.IsCancellationRequested && !File.Exists(output) && unfinished.EndsWith(".partial",
+                        StringComparison.Ordinal) && File.GetAttributes(unfinished).HasFlag(FileAttributes.SparseFile) &&
+                        CopyHash(edits)==check,"canceled disk held back, journal still intact");
+                }
+                var resultDisk=NativeImages.SaveDiskRevision(path,edits,output,check,progress:watch);
+                var layout=resultDisk.Layout;
+                Require(resultDisk.SourceSha256==whole && resultDisk.SourcePartitionSha256==digest &&
+                    resultDisk.WorkspaceSha256==check && resultDisk.Bytes==g.Length+2*MiB &&
+                    resultDisk.Files==2 && resultDisk.Folders==0 && resultDisk.DataBytes==body.Length+note.Length &&
+                    written==g.Length-CopyLayout.Unit && layout.SectorBytes==sector && layout.DiskId!=disk.DiskId &&
+                    layout.PartitionId!=disk.PartitionId && Allocated(path)>0 && Allocated(path)<256L*MiB,
+                    "large disk revision and receipt");
+                VerifyLarge(g,root,digest,edits,check,resultDisk.PartitionSha256,resultDisk.ContainerId,
+                    resultDisk.VolumeId,body,patch,note,false,layout);
+                Console.WriteLine($"DISK  {sector} {whole} {resultDisk.Sha256}");
+                return;
+            }
+            var result=NativeImages.SaveRevision(path,edits,output,check,progress:watch);
             long sourceBytes=Allocated(path),used=Allocated(output);
             Require(result.SourceSha256==digest && result.WorkspaceSha256==check && result.Bytes==g.Length &&
                 result.Files==2 && result.Folders==0 && result.DataBytes==body.Length+note.Length &&
@@ -132,19 +178,49 @@ internal static partial class Suite
             VerifyLarge(g,root,digest,edits,check,result.Sha256,result.ContainerId,result.VolumeId,body,patch,note,false);
         }
 
+        static void CheckDiskGaps(string root,CopyLayout plan,NativeDiskLayout disk)
+        {
+            string unused=Path.Combine(root,"unused.img");
+            var wrong=NativeDiskLayout.New(4096,disk.PartitionBytes==192L*MiB?512L*MiB:192L*MiB);
+            Reject<InvalidOperationException>(()=>FreshImageFile.CreateDiskCopy(unused,wrong,plan),
+                "copy map belongs to a different partition length");
+            Reject<InvalidOperationException>(()=>FreshImageFile.CreateDiskCopy(unused,
+                NativeDiskLayout.New(512,4L*MiB),plan),"no sparse plan for dense GPT");
+            using var file=WorkspaceFileGuard.StageDisk(unused,disk,plan);
+            Require(file.InitialRegion(disk.DiskBytes,ImageAllocation.SparseCopy)==plan.RequiredBytes+2L*MiB,
+                "both GPT pads included in the reservation");
+            new GptEnvelope(disk).Initialize(file);
+            var gap=plan.Holes().First();
+            // Allocate the very last byte of a translated gap. Looking up
+            // the same offset without adding the prefix would miss it.
+            file.Stream.Position=disk.PartitionStart+gap.At+gap.Bytes-1;
+            file.Stream.WriteByte(0xA9);
+            file.Stream.Flush(true);
+            Reject<IOException>(file.VerifyStage,"unexpected allocation at end of translated hole");
+            Require(!File.Exists(unused),"unverified stage never published");
+        }
+
         static void VerifyLarge(ChunkLayout g,string root,string digest,string edits,string check,
-            string released,Guid containerId,Guid volumeId,byte[] body,byte[] patch,byte[] note,bool session)
+            string released,Guid containerId,Guid volumeId,byte[] body,byte[] patch,byte[] note,bool session,
+            NativeDiskLayout? disk=null)
         {
             const string name="source.bin";
             const int at=65535;
-            string output=Path.Combine(root,"saved.apfs");
+            string output=Path.Combine(root,disk==null?"saved.apfs":"saved.img");
             long used=Allocated(output);
             Require(used>0 && used<256L*MiB && File.GetAttributes(output).HasFlag(FileAttributes.SparseFile) &&
-                new FileInfo(output).Length==g.Length && released!=digest,"preserved sparse output");
+                new FileInfo(output).Length==(disk?.DiskBytes??g.Length) && released!=digest,"preserved sparse output");
             ulong last=session?6UL:5UL;
             byte[] edited=body.ToArray();
             patch.CopyTo(edited,at);
-            using var saved=new ImageSource(output);
+            using var input=new ImageSource(output);
+            ISource saved=input;
+            if(disk!=null)
+            {
+                var parts=GptEnvelope.Inspect(input);
+                Require(parts.Layout==disk,"both published GPT tables");
+                saved=parts.Partition.Open(input);
+            }
             var container=new Container(saved);
             Require(container.Uuid==containerId && container.Log.IsEmpty &&
                 container.Checkpoints.Select(x=>x.Xid).SequenceEqual(new[]{last,last-1,last-2}),"retained checkpoints");

@@ -47,7 +47,8 @@ internal sealed partial class WorkspaceFileGuard
     internal long InitialRegion(long bytes,ImageAllocation policy)=>policy switch
     {
         ImageAllocation.SparseSeed=>FreshImageFile.SeedAllowance(bytes),
-        ImageAllocation.SparseCopy=>copy?.RequiredBytes??throw new InvalidOperationException(),
+        ImageAllocation.SparseCopy=>copy==null?throw new InvalidOperationException():
+            checked(copy.RequiredBytes+(diskPlan==null?0:2L*NativeDiskLayout.Padding)),
         ImageAllocation.SparseExport=>export?.Prefix??throw new InvalidOperationException(),
         _=>bytes
     };
@@ -66,8 +67,10 @@ internal sealed partial class WorkspaceFileGuard
         ImageAllocation.SparseStage=>diskPlan==null?FreshImageFile.SparseStage(bytes):
             diskPlan.DiskBytes==bytes && FreshImageFile.DiskAllocation(diskPlan)==policy &&
             target.EndsWith(".img",StringComparison.OrdinalIgnoreCase),
-        ImageAllocation.SparseCopy=>copy!=null && copy.Length==bytes && copy.RequiredBytes>0 &&
-            target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase),
+        ImageAllocation.SparseCopy=>copy!=null && copy.RequiredBytes>0 && (diskPlan==null?
+            copy.Length==bytes && target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase):
+            diskPlan.DiskBytes==bytes && FreshImageFile.DiskAllocation(diskPlan,copy)==policy &&
+            target.EndsWith(".img",StringComparison.OrdinalIgnoreCase)),
         ImageAllocation.SparseExport=>export!=null && export.Length==bytes && export.Prefix<=bytes &&
             target.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase),
         _=>false
@@ -120,7 +123,14 @@ internal sealed partial class WorkspaceFileGuard
         if(!empty && allocation==ImageAllocation.SparseStage)return;
         if(!empty && copy!=null)
         {
-            foreach(var gap in growth?.Holes()??copy.Holes())RequireHole(gap.At,gap.Bytes);
+            // The plan contains APFS offsets. Check the corresponding
+            // NTFS ranges without including the two allocated GPT edges.
+            long startOfPartition=diskPlan?.PartitionStart??0;
+            foreach(var gap in growth?.Holes()??copy.Holes())
+            {
+                Apfs.Core.Bounds.Require(copy.Length,gap.At,gap.Bytes);
+                RequireHole(checked(startOfPartition+gap.At),gap.Bytes);
+            }
             return;
         }
         long start=empty?0:InitialRegion(p.Length,allocation);

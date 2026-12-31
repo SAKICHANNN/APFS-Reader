@@ -32,8 +32,6 @@ public static partial class NativeImages
         Report(progress,cancel,"Checking the original GPT disk and saved edits");
         using var pin=WorkspaceFileGuard.Examine(workspace);
         using var input=new ImageSource(image,cancel);
-        if(input.Length>130L*MiB)
-            throw new NotSupportedException("Choose a GPT image with a 4, 16, 64 or 128 MiB APFS partition.");
         var binding=new ExistingVolume.DiskBinding(input,cancel,
             (at,total)=>Report(progress,cancel,"Checking original disk bytes",at,total));
         RequireLabel(binding.Source.Volume.Name);
@@ -43,13 +41,14 @@ public static partial class NativeImages
         Report(progress,cancel,"Applying the saved edits to the APFS partition");
         var next=ExistingVolume.Editor.BorrowReplay(binding,log,receipt,cancel);
         var plan=NewDiskLayout(binding.Layout,next);
-        var (whole,partition)=next.DiskDigests(plan,new GptEnvelope(plan),cancel,
-            (at,total)=>Report(progress,cancel,"Checking planned disk bytes",at,total));
+        var (whole,partition,copy)=next.DiskDigests(new GptEnvelope(plan),cancel,
+            (at,total)=>Report(progress,cancel,"Checking planned disk bytes",at,total),planCopy:true);
         if(!input.SameFile)throw new IOException("The original disk image changed during replay.");
         void Recheck()=>RecheckOriginals(pin,input,log,receipt,binding.DiskSha256,cancel,progress);
-        var draft=new Draft(next,null,receipt,binding.PartitionSha256,partition,binding.Source.Checkpoint.Xid,Recheck);
+        var draft=new Draft(next,copy,receipt,binding.PartitionSha256,partition,binding.Source.Checkpoint.Xid,Recheck);
         cancel.ThrowIfCancellationRequested();
-        using var stage=FreshImageFile.CreatePartition(destination,plan);
+        using var stage=copy==null?FreshImageFile.CreatePartition(destination,plan):
+            FreshImageFile.CreateDiskCopy(destination,plan,copy);
         return PublishRevision<DiskRevisionResult>(draft,destination,stage,cancel,progress,result=>
         {
             Report(progress,cancel,"Checking the complete GPT image");
