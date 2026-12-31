@@ -14,7 +14,8 @@ internal sealed partial class ExistingVolume
         readonly ulong stamp,xid;
         readonly SortedSet<int> allocated=[];
         readonly List<Extent> removed=[];
-        readonly SortedDictionary<int,byte[]> payload=[];
+        readonly record struct Payload(Slot Page,byte[]? Digest);
+        readonly SortedDictionary<int,Payload> payload=[];
         readonly List<ImageTreeRecord> rows;
         readonly Dictionary<int,ImageTreeRecord> refs;
         readonly CancellationToken cancel;

@@ -102,6 +102,8 @@ internal sealed partial class ExistingVolume
                         int index=0;
                         var scratch=new byte[B];
                         var zero=new byte[B];
+                        using var writing=new JournalWindow();
+                        using var verifying=new JournalWindow();
                         for(var stage=PublicationStage.Retired;stage<=PublicationStage.Checkpoint;stage++)
                         {
                             int start=index;
@@ -110,13 +112,13 @@ internal sealed partial class ExistingVolume
                                 var (_,at,data)=plan.writes[index++];
                                 // The same slot can first be retired, then reused.
                                 bool cleared=stage!=PublicationStage.Retired && current.retired.Contains(at);
-                                Put(stage,at,cleared?zero:current.Page(at),data,scratch,work);
+                                Put(stage,at,cleared?zero:current.Page(at),writing.Read(data),scratch,work);
                             }
                             Sync(stage,work);
                             for(int i=start;i<index;i++)
                             {
                                 var (_,at,data)=plan.writes[i];
-                                Compare(stage,(long)at*B,data,scratch,work);
+                                Compare(stage,(long)at*B,verifying.Read(data),scratch,work);
                             }
                         }
                         Need(index==plan.writes.Count-1 && plan.writes[index].At==0 &&

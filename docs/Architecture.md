@@ -506,14 +506,18 @@ The active writer keeps an index of changed 4 KiB pages grouped by
 it changes. For payloads supplied by the pinned journal, the index can
 refer to the exact record offset, length, SHA-256 and slice. It verifies
 the record when loading it, pads the final partial block with zeros and
-caches a single decoded 64 KiB block per view. The staging file never
-supplies its own expected bytes. Detached revisions remain independent
-of the journal once rebuilt. Metadata, page references and the current
-transaction still require memory.
+caches a single decoded 64 KiB block per view. Each planned journal
+page carries a SHA-256 of the original padded page instead of another
+full data buffer. The writer checks these hashes against the reconstructed
+view before moving any data. Transfer and readback use separate 64 KiB
+windows. The staging file never supplies its own expected bytes. Detached
+revisions remain independent of the journal once rebuilt. Metadata,
+page references and per-page digests still require memory.
 
 `existing-backing` replaces a file twelve times, shrinks and extends it,
 then checks three checkpoints after both inputs close. It also injects
-a read fault into a superseded journal record. A mismatch must prevent
+a read fault into a superseded journal record and separate faults during
+transfer and readback. A mismatch must prevent
 further transfers and release, leaving both recovery inputs intact.
 
 The `existing-admission` tests cover refusals before a journal append.

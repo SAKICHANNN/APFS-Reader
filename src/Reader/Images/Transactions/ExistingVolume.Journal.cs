@@ -6,8 +6,6 @@ internal sealed partial class ExistingVolume
 {
     internal sealed partial class Revision
     {
-        Dictionary<int,JournalSlice>? records;
-
         sealed record JournalEdit(WorkspaceData? Before,WorkspaceData After,ChunkPageRead Read,WorkspaceLog? Log)
         {
             // The same immutable override supersedes both source limits.
@@ -49,11 +47,10 @@ internal sealed partial class ExistingVolume
                             block=new(edit.Log,chunk);
                         for(int i=0;i<n;i+=B)
                         {
-                            int address=Put(buffer.AsSpan(i,B),More?plan.source.Page(First):default);
+                            int address=Put(buffer.AsSpan(i,B),More?plan.source.Page(First):default,
+                                block!=null && i<block.Chunk.Length?block:null,i);
                             if(address<0)continue;
                             written+=(uint)Math.Min(B,n-i);
-                            if(block!=null && i<block.Chunk.Length)
-                                (plan.records??=[]).Add(address,new(block,i));
                         }
                     }
                     return written;

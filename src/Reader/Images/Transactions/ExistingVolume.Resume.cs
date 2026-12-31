@@ -19,10 +19,11 @@ internal sealed partial class ExistingVolume
                 var result=interrupted.ToArray();
                 var pages=new ExistingVolume.Pages(new Memory(result));
                 var stage=FindBarrier(pages,cancel);
+                using var window=new JournalWindow();
                 foreach(var write in plan.writes)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    if(write.Stage>=stage)write.Bytes.CopyTo(result,write.At*B);
+                    if(write.Stage>=stage)window.Read(write.Page).CopyTo(result.AsSpan(write.At*B,B));
                 }
                 plan.Verify(pages,cancel);
                 cancel.ThrowIfCancellationRequested();
@@ -55,6 +56,7 @@ internal sealed partial class ExistingVolume
                 const int last=(int)PublicationStage.Clean;
                 int possible=(1<<last)-1;
                 long start=0;
+                using var window=new JournalWindow();
                 foreach(var group in plan.writes.GroupBy(w=>w.At).OrderBy(g=>g.Key))
                 {
                     cancel.ThrowIfCancellationRequested();
@@ -74,7 +76,7 @@ internal sealed partial class ExistingVolume
                             if(!exact)possible&=~mask;
                             continue;
                         }
-                        ReadOnlySpan<byte> after=changes[next++].Bytes;
+                        ReadOnlySpan<byte> after=window.Read(changes[next++].Page);
                         bool complete=observed.SequenceEqual(after);
                         if(!exact && !complete && !SectorMix(observed,before,after))possible&=~mask;
                         before=after;

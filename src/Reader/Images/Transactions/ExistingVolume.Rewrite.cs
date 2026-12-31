@@ -1,4 +1,5 @@
 using Apfs.Reader.Images;
+using System.Security.Cryptography;
 
 namespace Apfs.Reader.Transactions;
 
@@ -42,7 +43,7 @@ internal sealed partial class ExistingVolume
                 }
             }
 
-            int Put(ReadOnlySpan<byte> page,ReadOnlySpan<byte> prior)
+            int Put(ReadOnlySpan<byte> page,ReadOnlySpan<byte> prior,JournalBlock? record=null,int offset=0)
             {
                 plan.cancel.ThrowIfCancellationRequested();
                 Need(page.Length==B && prior.Length==(More?B:0),"incomplete data page");
@@ -53,12 +54,19 @@ internal sealed partial class ExistingVolume
                 }
                 int previousPage=More?First:-1;
                 if(More)Consume(1,false);
-                // Pending payloads are immutable private memory until the
-                // copy is sealed. Limit changed data across the entire batch.
+                // Keep the digest of the exact padded bytes observed through
+                // the saved tree. Check it against the journal-backed overlay
+                // before transferring even one page to the staged image.
                 if(plan.payload.Count>=32768)
                     throw new NotSupportedException("One saved copy can change up to 128 MiB of data pages.");
                 int address=plan.TakeDataPage(previousPage,prior);
-                plan.payload.Add(address,page.ToArray());
+                if(record!=null)
+                    plan.payload.Add(address,new(new(null,record,offset),SHA256.HashData(page)));
+                else
+                {
+                    var bytes=page.ContainsAnyExcept((byte)0)?page.ToArray():EmptyPage;
+                    plan.payload.Add(address,new(new(bytes,null,0),null));
+                }
                 AppendRun(result,address,1);
                 logical++;
                 return address;

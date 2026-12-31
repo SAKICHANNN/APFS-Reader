@@ -1,4 +1,5 @@
 using Apfs.Core;
+using System.Security.Cryptography;
 using Apfs.Reader.Images;
 
 namespace Apfs.Reader.Transactions;
@@ -10,7 +11,7 @@ internal sealed partial class ExistingVolume
         // A publication is a validated sequence of private page images. A
         // descriptor may be retired and later reused, in that order. Old
         // file data and both retained checkpoints are never staged targets.
-        readonly List<(PublicationStage Stage,int At,byte[] Bytes)> writes=[];
+        readonly List<(PublicationStage Stage,int At,Slot Page)> writes=[];
         DeferredRun[] released=[];
         int ReleaseCount=>released.Sum(r=>r.Count);
         readonly HashSet<int> staged=[];
@@ -24,8 +25,7 @@ internal sealed partial class ExistingVolume
             {
                 this.plan=plan;
                 plan.Build();
-                Verified=plan.Verify(plan.source.image.Apply(plan.writes,PublicationStage.Clean,
-                    records:plan.records));
+                Verified=plan.Verify(plan.source.image.Apply(plan.writes,PublicationStage.Clean));
             }
 
             internal ExistingVolume Previous=>plan.source;
@@ -55,15 +55,17 @@ internal sealed partial class ExistingVolume
                 at==a.InternalRoot || at==a.MainRoot || at==a.Slot || Array.BinarySearch(a.PoolPages,at)>=0;
         }
 
-        void Stage(PublicationStage stage,int at,byte[] data)
+        void Stage(PublicationStage stage,int at,byte[] data)=>StagePage(stage,at,new(data,null,0));
+
+        void StagePage(PublicationStage stage,int at,Slot data)
         {
             cancel.ThrowIfCancellationRequested();
-            Need(at>=0 && at<source.BlockCount && data.Length==B &&
+            Need(at>=0 && at<source.BlockCount && data.Complete(stage==PublicationStage.Payload) &&
                 (writes.Count==0 || writes[^1].Stage<=stage),"staging range or order");
             Need(!Protected(source,at) && (source.prior==null || !Protected(source.prior,at)),
                 "stage would modify a retained object");
             if(stage==PublicationStage.Retired)
-                Need(at!=0 && source.retired.Contains(at) && !data.AsSpan().ContainsAnyExcept((byte)0),
+                Need(at!=0 && source.retired.Contains(at) && !data.Bytes.AsSpan().ContainsAnyExcept((byte)0),
                     "retire only expired descriptors");
             else
             {
@@ -80,7 +82,7 @@ internal sealed partial class ExistingVolume
             Need(Interlocked.Exchange(ref publishing,1)==0,"revision already consumed");
             cancel.ThrowIfCancellationRequested();
             foreach(int index in source.retired)Stage(PublicationStage.Retired,index,new byte[B]);
-            foreach(var (index,data) in payload)Stage(PublicationStage.Payload,index,data);
+            foreach(var (index,data) in payload)StagePage(PublicationStage.Payload,index,data.Page);
             released=Retirements();
             var (map,high)=Objects();
             Need(allocated.All(staged.Contains),"unstaged allocation");
@@ -94,6 +96,23 @@ internal sealed partial class ExistingVolume
             Need(a.Length==b.Length && a.Zip(b).All(pair=>
                 pair.First.Key.AsSpan().SequenceEqual(pair.Second.Key) &&
                 pair.First.Value.AsSpan().SequenceEqual(pair.Second.Value)),"published record changed");
+        }
+
+        void VerifyPayload(ExistingVolume next,CancellationToken work)
+        {
+            Span<byte> page=stackalloc byte[B];
+            Span<byte> digest=stackalloc byte[32];
+            foreach(var (at,data) in payload)
+            {
+                work.ThrowIfCancellationRequested();
+                next.image.Read((long)at*B,page);
+                if(data.Page.Record!=null)
+                {
+                    SHA256.HashData(page,digest);
+                    Need(data.Digest is {Length:32} && digest.SequenceEqual(data.Digest),"journal payload readback");
+                }
+                else Need(data.Digest==null && page.SequenceEqual(data.Page.Bytes),"payload readback");
+            }
         }
 
         ExistingVolume Verify(Pages output,CancellationToken retry=default)
@@ -114,7 +133,7 @@ internal sealed partial class ExistingVolume
             SameTree(PlanCatalog(),next.Catalog);
             VerifyTags(next);
             SameTree(PlanReferences(),next.References);
-            foreach(var (index,data) in payload)Need(next.Page(index).SequenceEqual(data),"payload readback");
+            VerifyPayload(next,work);
             Need(next.allocation.Main.Runs.Where(r=>r.Xid==xid).SequenceEqual(released),"incorrect retirement");
             int retirement=0;
             foreach(int n in allocated)Need(next.allocation.Live(n),"missing allocation");

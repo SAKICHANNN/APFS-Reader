@@ -115,6 +115,38 @@ internal static partial class Suite
             }
             Require(!File.Exists(bad) && File.Exists(partial) && CopyHash(changes)==receipt &&
                 CopyHash(source)==result.SourceSha256,"fault remains private and both recovery inputs survive");
+            // Count the actual expired descriptors before this two-page
+            // write. Damage only the returned bytes, once at transfer and
+            // once during the separate post-flush readback.
+            foreach(bool readback in new[]{false,true})
+            {
+                string phase=readback?"verify":"write";
+                string destination=PathFor($"stopped-{phase}.apfs");
+                string work=PathFor($"stopped-{phase}.apfswork");
+                using(var writer=new Durable(source,destination))
+                using(var lab=Begin(writer,work))
+                {
+                    int expire=writer.Binding.Source.ExpiringDescriptors.Length;
+                    Require(expire>0,"distinguish transfer from preparation");
+                    long faultAt=(expire+(readback?2:0))*4096L;
+                    var handle=lab.Open(@"\empty");
+                    Require(lab.Put(handle,ExistingBody(23,7169))==0,"two-page edit");
+                    var chunk=((WorkspaceTree.Node)handle.Node).Info.Data!.PageIndex[0];
+                    lab.Close(handle);
+                    receipt=lab.Log.Fingerprint!;
+                    lab.File.BeforeRead=()=>
+                    {
+                        if(writer.Transferred==faultAt)lab.File.DamageRecord=chunk.Offset;
+                    };
+                    Reject<InvalidDataException>(()=>writer.Flush(false),"fault at "+phase+" after "+faultAt+" bytes");
+                    Require(writer.Transferred==faultAt && lab.File.Damaged==1 && lab.Log.Faulted,
+                        "no later stage after a journal mismatch");
+                    Reject<InvalidDataException>(()=>writer.Flush(true),"failed copy cannot resume");
+                    Reject<InvalidDataException>(()=>writer.Commit(),"no rename of the failed copy");
+                }
+                Require(!File.Exists(destination) && CopyHash(work)==receipt && CopyHash(source)==result.SourceSha256,
+                    "transfer fault preserves both inputs");
+            }
             Console.WriteLine($"BACKING  {Path.GetFileName(folder)} {high} {result.SourceSha256} "+
                 $"{result.WorkspaceSha256} {result.Sha256}");
         }
