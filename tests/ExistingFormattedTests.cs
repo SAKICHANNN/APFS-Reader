@@ -2,7 +2,7 @@ using Apfs.Core;
 using Apfs.Mount;
 using Apfs.Reader;
 using Apfs.Reader.Transactions;
-using Durable=Apfs.Reader.Transactions.ExistingVolume.Editor.Durable;
+using System.Runtime.InteropServices;
 
 namespace Apfs.Tests;
 
@@ -34,10 +34,44 @@ internal static partial class Suite
 
     static partial class WorkspaceCalls
     {
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void PutControl(WorkspaceFileSystem fs,object node,object handle,byte[] data,ulong at)
+        {
+            var memory=GCHandle.Alloc(data,GCHandleType.Pinned);
+            try
+            {
+                Require(fs.Write(node,handle,memory.AddrOfPinnedObject(),at,(uint)data.Length,
+                    false,false,out uint written,out _)==0 && written==data.Length,"complete callback");
+            }
+            finally{memory.Free();}
+        }
+
+        static void ReadControl(WorkspaceFileSystem fs,object node,object handle,byte[] expected)
+        {
+            var data=new byte[expected.Length+1];
+            var memory=GCHandle.Alloc(data,GCHandleType.Pinned);
+            try
+            {
+                Require(fs.Read(node,handle,memory.AddrOfPinnedObject(),0,(uint)data.Length,out uint read)==0 &&
+                    read==expected.Length && data.AsSpan(0,expected.Length).SequenceEqual(expected),
+                    "active handle data and EOF");
+            }
+            finally{memory.Free();}
+        }
+
         internal static void Formatted(string root,string input,string original)
         {
-            string output=Path.Combine(root,"saved.apfs"),journal=output+".apfswork";
+            var plan=NativeVolumes.PreviewCopy(input,Path.Combine(root,"saved.apfs"),original);
+            Require(RunFormatter(plan,root,false)==0,"completed formatter control");
+        }
+
+        // Keep the journal, dispatcher and an open handle alive through
+        // process teardown in the opt-in interruption case only.
+        static object[]? unfinishedControl;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        internal static int RunFormatter(NativeCopyPlan plan,string root,bool interrupt)
+        {
+            string input=plan.Image,output=plan.Destination,journal=plan.Workspace,original=plan.SourceSha256;
             string replay=Path.Combine(root,"replay.apfs");
             var first=new byte[131089];
             for(int i=0;i<first.Length;i++)first[i]=(byte)((i*73+31)&255);
@@ -45,23 +79,59 @@ internal static partial class Suite
             "done"u8.CopyTo(second.AsSpan(65534));
             const string draft=@"\draft.bin",final=@"\result.bin";
             string digest,saved;
-            using(var owner=new Durable(input,output))
-            using(var lab=new Lab(owner.Binding.Source.View,journal,barrier:true,
-                identity:owner.Binding.Identity,imageAttributes:true))
+            var request=Wire(new("open",Request:plan.Request('q'))).Request!.Validate(true);
+            Require(unfinishedControl==null,"one interruption per test process");
+            var host=Session.Image(input);
+            try
             {
-                owner.Attach(lab.Tree,lab.File);
-                lab.Barrier=owner.Flush;
-                var h=lab.New(draft);
-                Require(lab.Put(h,first)==0 && lab.Fs.Flush(h.Node,h.Desc,out _)==0 && owner.Xid==2,
-                    "first save on a formatted image "+lab.Counters.LastError);
-                Require(lab.Put(h,second[65534..65538],65534)==0 && lab.Fs.Flush(null!,null!,out _)==0 &&
-                    lab.Bytes(h).SequenceEqual(second) && owner.Xid==3,"edit across pages "+lab.Counters.LastError);
-                Require(lab.Fs.Rename(h.Node,h.Desc,draft,final,false)==0,"rename current file");
-                lab.Close(h);
-                Require(lab.Fs.Drain() && lab.Stops==0 && owner.Xid==4,"publish rename "+lab.Counters.LastError);
-                digest=lab.Log.Fingerprint!;
-                saved=owner.Commit().Sha256;
+                var (_,_,volume)=request.SelectVolume(host,default);
+                var catalog=host.Read(volume);
+                Require(host.CheckSpace().Consistent && volume.Xid==1 && volume.FileCount==0 &&
+                    !catalog.Root.Descendants().Any(),"empty control at first checkpoint");
+                var (pin,log,tree,image)=NativeVolumes.PrepareExisting(request,host,default);
+                try
+                {
+                    var counters=new MountCounters();
+                    var fs=new WorkspaceFileSystem(tree,123,counters,counters.Fail,pending:true,publish:image.Flush);
+                    fs.Activate();
+                    Require(fs.Create(draft,0,Edit,0,[],0,out var n,out var h,out _,out _)==0,"create draft");
+                    PutControl(fs,n,h,first,0);
+                    Require(fs.Flush(n,h,out _)==0 && image.State.Xid==2,"first save "+counters.LastError);
+                    PutControl(fs,n,h,second[65534..65538],65534);
+                    Require(fs.Flush(null!,null!,out _)==0 && image.State.Xid==3,"edit across pages "+counters.LastError);
+                    ReadControl(fs,n,h,second);
+                    Require(fs.Rename(n,h,draft,final,false)==0 && !File.Exists(output),"pending rename");
+                    if(interrupt)
+                    {
+                        string stage=Path.GetFileName(System.IO.Directory.GetFiles(root,".apfs-*.partial").Single());
+                        digest=log.Fingerprint!;
+                        log.VerifyCommitted(default,digest);
+                        Require(tree.Generation==image.State.Generation+1 && image.State.WholeDigest==null,
+                            "journal leads the last checkpoint");
+                        Console.WriteLine($"FORMAT-EXIT  {Path.GetFileName(root)} {stage} {original} {digest}");
+                        Console.Out.Flush();
+                        unfinishedControl=[host,pin,log,tree,image,fs,n,h];
+                        return 73;
+                    }
+                    fs.Cleanup(n,h,final,0);
+                    fs.Close(n,h);
+                    Require(fs.Drain() && image.State.Xid==4 && !File.Exists(output),
+                        "publish rename "+counters.LastError);
+                    digest=log.Fingerprint!;
+                    saved=image.State.Sha256!;
+                    image.Commit();
+                }
+                finally
+                {
+                    if(unfinishedControl==null)
+                    {
+                        using(pin)
+                        using(log)
+                            image.Dispose();
+                    }
+                }
             }
+            finally{if(unfinishedControl==null)host.Dispose();}
 
             void Check(string path,ulong[] versions)
             {
@@ -91,6 +161,7 @@ internal static partial class Suite
                 CopyHash(input)==original && CopyHash(journal)==digest && CopyHash(output)==saved &&
                 CopyHash(replay)==result.Sha256,"formatter test receipts");
             Console.WriteLine($"FORMATTED  {Path.GetFileName(root)} {original} {digest} {saved} {result.Sha256}");
+            return 0;
         }
     }
 }

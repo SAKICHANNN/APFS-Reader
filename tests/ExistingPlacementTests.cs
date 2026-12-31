@@ -12,6 +12,7 @@ internal static partial class Suite
     public static void ExistingPlacement()
     {
         int start=count;
+        CheckFormatterVector();
         var g=ChunkLayout.For(192);
         using var blank=GeneratedBase(g);
         // A new volume may have zero unmount and edit times. An older

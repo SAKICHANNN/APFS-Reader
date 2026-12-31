@@ -368,6 +368,27 @@ checkpoint histories. For a separate structural check, use the experimental
 on trusted synthetic controls only. Keep any diagnostics from the original
 alongside those from both results. Apple compatibility needs separate testing.
 
+For larger blank controls, replace `4` with `vector`. Allow 2 GiB free
+in an offline NTFS checkout. The test takes a bounded subset of the
+[APFSVEC1 format](tests/LabChunkVector.cs) on binary stdin. Supply a
+little-endian 64-bit image length after the eight-byte magic. Each run
+is a 64-bit offset, a 32-bit count and its bytes. Start at zero and send
+ordered, disjoint 4 KiB pages totaling at most 1 MiB. Finish with the
+logical length, a zero count and the raw 32-byte SHA-256 of the full
+image including implicit zeros. The worker preflights the reconstructed
+file against this digest and uses the regular editable-copy request.
+
+The `vector-exit` variant deliberately exits with status 73 after the
+third checkpoint. At that point the rename from `draft.bin` to
+`result.bin` is committed to the journal only. The `FORMAT-EXIT` line
+identifies the scratch folder, unfinished filename, original SHA-256
+and journal SHA-256. Keep the unfinished file untouched. Run
+`save-image --preserve-volume` with `source.apfs`, the
+`saved.apfs.apfswork` journal, its expected digest and a new destination.
+Check that the restored file has the final name and the four bytes
+`done` at offset 65,534. A crash warning for the unfinished file must
+be kept separate from checks of the recovered copy.
+
 To check actual files from the existing-volume staging path, run
 `& $python -I -B -X utf8 tools/check-existing-interop.py --stored`.
 It creates about 40 MiB under `artifacts/scratch`. For each case the

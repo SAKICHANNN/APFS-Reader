@@ -1,6 +1,5 @@
 using Apfs.Mount;
 using Apfs.Reader;
-using System.Runtime.InteropServices;
 
 namespace Apfs.Tests;
 
@@ -59,19 +58,8 @@ internal static partial class Suite
                     DriveController.FinalWait(ready)==TimeSpan.FromMinutes(bytes==16L<<30?60:15),
                     "pending sparse copy, edit budget and deadline");
                 fs.Activate();
-                void Put(object node,object handle,byte[] data,ulong at)
-                {
-                    var memory=GCHandle.Alloc(data,GCHandleType.Pinned);
-                    try
-                    {
-                        Require(fs.Write(node,handle,memory.AddrOfPinnedObject(),at,(uint)data.Length,
-                            false,false,out uint written,out _)==0 && written==data.Length,"complete callback");
-                    }
-                    finally{memory.Free();}
-                }
-
                 Require(fs.Open(@"\source.bin",0,Edit,out var n,out var h,out _,out _)==0,"original handle");
-                Put(n,h,patch,65535);
+                PutControl(fs,n,h,patch,65535);
                 Require(!fs.Drain() && image.State.Xid==4 && !File.Exists(output),"busy close");
                 Require(fs.Flush(n,h,out _)==0 && image.State.Xid==5 &&
                     fs.Flush(null!,null!,out _)==0 && image.State.Xid==5,"one changed checkpoint");
@@ -79,7 +67,7 @@ internal static partial class Suite
                 fs.Close(n,h);
                 Console.WriteLine("STEP  Flushed");
                 Require(fs.Create(@"\note",0,Edit,HintsForNote,[],0,out n,out h,out _,out _)==0,"new handle");
-                Put(n,h,note,0);
+                PutControl(fs,n,h,note,0);
                 fs.Cleanup(n,h,@"\note",0);
                 fs.Close(n,h);
                 var pending=Sample();
