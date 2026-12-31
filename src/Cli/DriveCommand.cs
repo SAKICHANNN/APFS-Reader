@@ -42,7 +42,8 @@ internal static partial class Program
         if(!opt.Json)
         {
             string mode=drive.ReadOnly?"只读":drive.DeviceWorkspace!=null?"源盘只读 · 改动保存在本机":
-                drive.NativeTargetName==null?"本地可编辑":drive.NativeHistoryStartXid!=null?"接续原卷":"可写新卷";
+                drive.NativeTargetName==null?"本地可编辑":drive.NativeExistingSha256!=null?"编辑独立副本":
+                drive.NativeHistoryStartXid!=null?"接续原卷":"可写新卷";
             string streams=drive.ResourceStreams?"已启用 AFP_Resource":"仅文件正文";
             string version=drive.LocalPreviewGeneration is long step?$"早期版本 · 第 {step} 步":$"版本 {drive.VolumeXid}";
             Console.WriteLine(Safe($"{drive.Root}  {drive.VolumeName}  {version}  {mode} · {streams}  {drive.SourceName}"));
@@ -62,6 +63,38 @@ internal static partial class Program
         if(!string.IsNullOrWhiteSpace(drive.Warning))Console.Error.WriteLine(Safe($"{drive.Root}  {drive.Warning}"));
     }
 
+    static async Task<int> EditDrive(char? letter)
+    {
+        bool en=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName!="zh";
+        Status(en?"Checking the original and both destination names…":"正在核对原件、副本和工作区文件名…");
+        var plan=NativeVolumes.PreviewCopy(opt.Get("image")!,opt.Get("to")!,opt.Get("expected"),Token);
+        string target=Path.GetFileName(plan.Destination),journal=Path.GetFileName(plan.Workspace);
+        string warning=en?
+            "Keep both images private. They share APFS identifiers and may contain deleted files. Open one at a time.":
+            "新旧镜像的卷标识相同，请勿同时挂载。可能包含已删除的文件，请妥善保管。";
+        if(opt.Has("preview"))
+        {
+            Emit(new {type="copy-preview",source=Path.GetFileName(plan.Image),target,journal,
+                plan.VolumeName,plan.VolumeId,plan.ContainerId,plan.Checkpoint,plan.ImageBytes,
+                plan.SourceSha256,expectedMatched=opt.Has("expected"),plan.MinimumFreeBytes,plan.EditBytes,warning},
+                en?$"Checked {plan.VolumeName}. No files were created and no drive was started.\n"+
+                    $"New copy and journal  {target} and {journal}\n"+
+                    $"Free space needed on this PC  {Display.Size(plan.MinimumFreeBytes)}\n"+
+                    $"Estimated space for edits  {Display.Size(plan.EditBytes)}\nOriginal SHA-256  {plan.SourceSha256}\n{warning}":
+                    $"已核对 {plan.VolumeName}，未创建文件，未挂载盘符。\n副本和工作区  {target}、{journal}\n"+
+                    $"本机至少需可用  {Display.Size(plan.MinimumFreeBytes)}\n预计可写  {Display.Size(plan.EditBytes)}\n"+
+                    $"原件 SHA-256  {plan.SourceSha256}\n{warning}");
+            return 0;
+        }
+        if(letter==null)throw new ArgumentException("Select a drive letter.");
+        var drive=await NativeVolumes.StartCopyAsync(plan,letter.Value,Token,new DriveProgress());
+        Emit(new {type="drive",drive,warning},(en?
+            "Edit the private copy. Close your files and detach to finish saving. ":
+            "可以编辑独立副本了。请先关闭文件，再安全卸载以完成保存。")+warning);
+        DescribeDrive(drive);
+        return 0;
+    }
+
     static async Task<int> DriveCommand()
     {
         if(opt.Command=="drives")
@@ -75,6 +108,7 @@ internal static partial class Program
             return inventory.Issues.Count==0?0:3;
         }
         char? letter=opt.Get("drive") is string raw?char.ToUpperInvariant(raw[0]):null;
+        if(opt.Command=="edit-drive")return await EditDrive(letter);
         if(opt.Command is "resume-drive" or "continue-drive")
         {
             Status("正在比对成品摘要和最近一次提交…");

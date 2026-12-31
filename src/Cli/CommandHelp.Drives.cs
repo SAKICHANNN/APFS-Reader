@@ -201,6 +201,28 @@ internal static partial class CommandHelp
                 .base.apfs 底本和 .apfswork 日志。仅支持普通文件和文件夹，测试请用副本，不能直接写入物理盘。
                 六个轮换区域保留最近版本，可能含已删除的内容。每项需 4 KiB，各文件按 4 KiB 进位，盘符显示净预算。
                 """),
+            new("edit-drive",
+                """
+                apfs edit-drive --image SOURCE.apfs --to NEW.apfs --preview [--expected SHA256] [--json] [--quiet]
+                apfs edit-drive --image SOURCE.apfs --to NEW.apfs --drive T [--expected SHA256] [--json] [--quiet]
+                """,
+                english?"""
+                Edit a private copy of a supported 4 to 512 MiB flat APFS image.
+                Use absolute paths and a new destination on fixed local NTFS. The original stays read-only.
+                Start with --preview to check the source, both names and free space without creating files
+                or assigning a letter. Use --expected to match a saved SHA-256 of the entire original.
+                For editing, replace --preview with --drive T. Close files and use the printed detach
+                command to finish saving. Keep the original and the NEW.apfs.apfswork journal together.
+                This experimental mode keeps the APFS identifiers and can retain deleted files.
+                Keep both images private and open only one at a time. Some entries may remain read-only.
+                """:"""
+                为符合条件的 4 至 512 MiB 单卷平面 APFS 镜像创建可编辑副本。原件只读。
+                请用绝对路径，在本机固定 NTFS 磁盘上选择新文件名。先用 --preview 核对原件、两个文件名和
+                可用空间。此时不创建文件，也不分配盘符。可用 --expected 比对已保存的完整原件 SHA-256。
+                将 --preview 换成 --drive T 即可编辑。关闭文件后按提示执行 detach，安全卸载才会生成成品。
+                请保留原件和 NEW.apfs.apfswork 工作区。实验性副本沿用卷标识，可能保留已删除的文件。
+                请勿同时挂载两份镜像，妥善保管新旧文件。部分项目仍为只读。
+                """),
             new("resume-drive",
                 """
                 apfs resume-drive --image PREVIOUS.apfs --expected SHA256 --to NEW.apfs --drive T [--json] [--quiet]

@@ -492,6 +492,16 @@ copy must match every byte of the original. After the first new APFS
 checkpoint the two image checks must differ. This mode can export a
 workspace check, but cannot issue a generated-volume history receipt.
 
+Call `NativeVolumes.PreviewCopy` to check the full source digest,
+allocation state, destination names and local free space. The returned
+`NativeCopyPlan` distinguishes the local space requirement from the
+estimated initial payload budget. It holds no file handles and reserves
+no space. Only `StartCopyAsync` requests a letter. The worker compares
+the inspected version again and exclusively creates both outputs. The
+CLI exposes these steps as `edit-drive --preview` and `edit-drive --drive`.
+Supply the original digest to `--expected` to require a match across
+separate CLI invocations.
+
 The `existing-request` test passes requests and replies through the
 actual message encoder in memory. It runs the worker's preparation
 step and dispatches file operations directly, without assigning a

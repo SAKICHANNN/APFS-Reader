@@ -33,6 +33,7 @@ internal sealed class Options
             "workspace-recover"=>"workspace to preview expected-workspace",
             "create-image"=>"to size-mib label sparse",
             "new-drive"=>"to size-mib label drive disk-image sector-size",
+            "edit-drive"=>"image expected to preview drive",
             "resume-drive"=>"image expected to drive disk-image",
             "continue-drive"=>"image expected to drive history-key",
             "save-image"=>"image workspace to size-mib expected-workspace sparse fit preserve-volume",
@@ -60,7 +61,7 @@ internal sealed class Options
         };
         var allowed=new HashSet<string>(("quiet json "+commandOptions).Split(' ',StringSplitOptions.RemoveEmptyEntries));
         if(allowed.Contains("path") || allowed.Contains("hash-pair"))allowed.Add("path-mode");
-        writingImage=command is "create-image" or "save-image" or "new-drive" or "resume-drive" or "continue-drive";
+        writingImage=command is "create-image" or "save-image" or "new-drive" or "edit-drive" or "resume-drive" or "continue-drive";
         if(!writingImage && command is not ("list" or "audit" or "coverage" or "check" or "image-check" or "index-device" or "recover-device" or "browse" or "drives" or "detach"))
         {
             allowed.UnionWith("device image demo partition checkpoint volume".Split(' '));
@@ -348,6 +349,19 @@ internal sealed class Options
         }
 
         string target=FilePath(Command=="detach"?"save-image":"to",Has("disk-image")?".img":".apfs");
+        if(Command=="edit-drive")
+        {
+            string source=FilePath("image",".apfs");
+            if(Has("drive")==Has("preview"))
+                throw new ArgumentException("Choose --preview to check or --drive LETTER to start editing.");
+            ValidateLetter(Get("drive"));
+            if(Get("expected") is {} check && (check.Length!=64 || !check.All(char.IsAsciiHexDigit) ||
+                check.All(c=>c=='0')))throw new ArgumentException("Use the full original SHA-256 with --expected.");
+            if(source.Equals(target,StringComparison.OrdinalIgnoreCase) ||
+                source.Equals(NativeVolumes.BasePath(target),StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Choose a separate filename for the edited copy.");
+            return;
+        }
         if(Command is "resume-drive" or "continue-drive")
         {
             string original=FilePath("image",Has("disk-image")?".img":".apfs");

@@ -4,6 +4,22 @@ namespace Apfs.Reader.Transactions;
 
 internal sealed partial class ExistingVolume
 {
+    // A free bit alone is insufficient. Only pages also free in
+    // the retained view may be allocated by this transaction.
+    // Reserve the current metadata footprint and tree growth.
+    internal long EditBudget()
+    {
+        int pages=0;
+        for(int i=ReservedPages;i<BlockCount;i++)
+            if(Available(i))pages++;
+        // Keep the publisher's floor in addition to metadata. A
+        // full write can be followed by truncation and further
+        // metadata-only versions before retired pages are reusable
+        // in both views. Never spend their expected release early.
+        int reserve=checked(MinimumFreePages+4*(objects.Count+8));
+        return (long)Math.Clamp(pages-reserve,0,32768)*B;
+    }
+
     internal sealed partial class Editor
     {
         sealed partial class Admission
@@ -11,22 +27,11 @@ internal sealed partial class ExistingVolume
             ExistingVolume? basis;
             long budget;
 
-            // A free bit alone is insufficient. Only pages also free in
-            // the retained view may be allocated by this transaction.
-            // Reserve the current metadata footprint and tree growth.
             long Budget()
             {
                 var model=editor.current;
                 if(ReferenceEquals(basis,model))return budget;
-                int pages=0;
-                for(int i=model.ReservedPages;i<model.BlockCount;i++)
-                    if(model.Available(i))pages++;
-                // Keep the publisher's floor in addition to metadata. A
-                // full write can be followed by truncation and further
-                // metadata-only versions before retired pages are reusable
-                // in both views. Never spend their expected release early.
-                int reserve=checked(model.MinimumFreePages+4*(model.objects.Count+8));
-                budget=(long)Math.Clamp(pages-reserve,0,32768)*B;
+                budget=model.EditBudget();
                 basis=model;
                 return budget;
             }

@@ -50,6 +50,7 @@ internal static partial class CommandHelp
                   apfs help attach       Open a drive in File Explorer
                   apfs help copy         Copy files and verify the results
                   apfs help new-drive    Create a local writable APFS image
+                  apfs help edit-drive   Check and edit a private image copy
                   apfs help              Show all commands
                 """:"""
                 在 Windows 中访问 Mac 硬盘。原盘只读，编辑保存在本机工作区或新的镜像中。
@@ -63,6 +64,7 @@ internal static partial class CommandHelp
                   apfs help attach       在资源管理器中打开
                   apfs help copy         复制文件并核对副本
                   apfs help new-drive    在本机新建可编辑的 APFS 镜像
+                  apfs help edit-drive   检查并编辑 APFS 镜像的独立副本
                   apfs help              查看所有命令
                 """);
             page.AppendLine("  "+Usage).AppendLine();

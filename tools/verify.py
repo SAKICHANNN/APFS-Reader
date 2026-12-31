@@ -267,7 +267,12 @@ def main():
             test("existing-stage")
             test("existing-session")
             test("existing-host")
-            test("existing-request")
+            copies=test("existing-request").read_text("utf-8-sig").splitlines()
+            generated=[line.split()[1] for line in copies if line.startswith("COPY  ")]
+            if len(generated)!=2 or generated[0]!=generated[1] or not re.fullmatch(
+                    "existing-request-[a-f0-9]{32}",generated[0]):
+                raise RuntimeError("Missing editable copy test folder")
+            python("check-edit-preview",generated[0])
             test("existing-admission")
             test("existing-pressure")
             test("existing-stream")

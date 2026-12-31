@@ -36,9 +36,16 @@ internal static partial class Suite
             WriteSeed(input,seed);
             static string Hash(string path)=>Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
             string digest=Hash(input),other=new('B',64);
-            Reject<ArgumentException>(()=>NativeVolumes.ExistingRequest(input,input,'Q',default),"same path");
-            Reject<OperationCanceledException>(()=>NativeVolumes.ExistingRequest(input,target,'Q',new(true)),"cancel");
-            var planned=NativeVolumes.ExistingRequest(input,target,'q',default);
+            Reject<ArgumentException>(()=>NativeVolumes.PreviewCopy(input,input),"same path");
+            Reject<OperationCanceledException>(()=>NativeVolumes.PreviewCopy(input,target,cancel:new(true)),"cancel");
+            Reject<ArgumentException>(()=>NativeVolumes.PreviewCopy(input,target,new string('0',64)),"bad hash");
+            Reject<InvalidDataException>(()=>NativeVolumes.PreviewCopy(input,target,other),"wrong hash");
+            var plan=NativeVolumes.PreviewCopy(input,target,digest.ToLowerInvariant());
+            Require(plan.Image==input && plan.Destination==target && plan.SourceSha256==digest &&
+                plan.Workspace==journal && plan.ImageBytes==seed.Length && plan.MinimumFreeBytes>plan.ImageBytes+
+                    plan.EditBytes+(128L<<20) && plan.EditBytes>0,"checked file names and separate budgets");
+            Reject<ArgumentException>(()=>plan.Request('A'),"no reserved letter");
+            var planned=plan.Request('q');
             var r=Wire(new("open",Request:planned)).Request!.Validate(true);
             Require(r is {NativeExistingBytes:4194304,Letter:'Q',Checkpoint:4,ExpectedVolumeXid:4} &&
                 r.Images.Single()==input && r.NativeBaseSha256==digest && r.NativeTarget==target &&
@@ -91,6 +98,9 @@ internal static partial class Suite
                 var ready=Sample();
                 Require(NativeVolumes.Ready(r,ready) && ready.NativeExistingSha256==digest &&
                     !NativeVolumes.Ordinary(ready) && !NativeVolumes.HasPublicationReceipt(ready) &&
+                    ready.VolumeName==plan.VolumeName && ready.NativeFreeBytes==plan.EditBytes &&
+                    ready.NativeCapacityBytes==plan.ImageBytes && ready.VolumeId==plan.VolumeId &&
+                    ready.ContainerId==plan.ContainerId && ready.Checkpoint==plan.Checkpoint &&
                     !File.Exists(target),"pending checked copy");
                 foreach(var candidate in new[]{ready with{SourceName="different.apfs"},
                     ready with{NativeExistingSha256=other},ready with{NativeExistingSha256=null},
@@ -128,8 +138,8 @@ internal static partial class Suite
             var check=ImageWorkspaceReceipt.Capture(ended);
             Require(check.WorkspaceSha256==Hash(journal) && Hash(target)==ended.NativeSha256 &&
                 Hash(input)==digest && !File.Exists(NativeVolumes.BasePath(target)),"all stored bytes");
-            Reject<IOException>(()=>NativeVolumes.ExistingRequest(input,target,'Q',default),"destination occupied");
-            var again=NativeVolumes.ExistingRequest(target,prefix+"-next.apfs",'Q',default);
+            Reject<IOException>(()=>NativeVolumes.PreviewCopy(input,target),"destination occupied");
+            var again=NativeVolumes.PreviewCopy(target,prefix+"-next.apfs",ended.NativeSha256).Request('Q');
             Require(again.NativeBaseSha256==ended.NativeSha256 && again.Volume==r.Volume &&
                 again.ExpectedContainer==r.ExpectedContainer && again.Checkpoint==(ulong)ended.NativeXid!,
                 "saved copy can be selected for the next edit");

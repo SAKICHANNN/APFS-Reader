@@ -103,6 +103,30 @@ In File Explorer, **Local edits** identifies a drive that keeps changes on your 
 
 Encrypted volumes, encrypted DMGs, Fusion containers and sealed system volumes are outside the supported set. The native image writer has a narrower format and capacity range than the reader. It cannot update an arbitrary Mac disk. See [storage boundaries](docs/Architecture.md#storage-boundaries) before relying on a workspace or a new image.
 
+### Edit a private APFS copy in Explorer
+
+Use a **test image** and choose a new filename on fixed local NTFS.
+Start with this check. It creates no files and takes no drive letter.
+
+```powershell
+apfs edit-drive --image X:\Lab\original.apfs --to X:\Lab\edited.apfs --preview
+```
+
+Replace the example paths with absolute paths on your PC. Check the
+volume name and both space estimates. To open the copy, replace
+`--preview` with `--drive T` using an available letter. You can add
+`--expected SHA256` to either command with the full original digest.
+Close your files, then use the exact `apfs detach` command printed by
+the app. The final filename appears only after successful verification.
+Keep the original and `edited.apfs.apfswork` journal for recovery.
+
+This experimental path supports a [narrow set of 4 to 512 MiB flat
+images](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
+Some entries stay read-only. **Open one image at a time.** The copy
+shares the original APFS identifiers and may contain deleted data.
+Physical drives remain read-only. The worker and file operations have
+been tested without a live Explorer mount.
+
 ### Save a private copy with the original volume identity
 
 In a source build, open **Save as APFS image** for a disconnected image

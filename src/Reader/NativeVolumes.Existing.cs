@@ -55,7 +55,7 @@ public static partial class NativeVolumes
             (s.NativeXid==(int)s.VolumeXid)==(s.NativeSha256==s.NativeExistingSha256);
     }
 
-    internal static void PreviewExisting(string target,long bytes)
+    static long PreviewExisting(string target,long bytes)
     {
         if(!ExistingVolume.FlatSize(bytes))throw new InvalidDataException("Unsupported APFS image size.");
         // Full copy, first journal payload, record framing, manifest and seals.
@@ -66,6 +66,7 @@ public static partial class NativeVolumes
         WorkspaceFileGuard.CheckPath(workspace);
         WorkspaceFileGuard.PreviewImage(target,required);
         WorkspaceFileGuard.PreviewWorkspace(workspace,required);
+        return checked(required+FreshImageFile.ReserveBytes);
     }
 
     // Preparation ends before WinFsp sees this drive. The caller owns the
@@ -106,25 +107,50 @@ public static partial class NativeVolumes
         catch{pin.Dispose();throw;}
     }
 
-    internal static DriveRequest ExistingRequest(string image,string target,char letter,CancellationToken cancel)
+    /// <summary>
+    /// Check a regular APFS file and two vacant destination names. Does not
+    /// create files, choose a letter, start a worker or reserve disk space.
+    /// A supplied SHA-256 must cover the complete original file.
+    /// </summary>
+    public static NativeCopyPlan PreviewCopy(string image,string target,string? expectedSha256=null,
+        CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)
     {
         cancel.ThrowIfCancellationRequested();
-        letter=DriveLetters.Normalize(letter);
+        if(expectedSha256!=null && (!Digest(expectedSha256) || expectedSha256.All(c=>c=='0')))
+            throw new ArgumentException("Use the full SHA-256 of the original APFS file.",nameof(expectedSha256));
         Separate(image,target);
         using var input=new ImageSource(image,cancel);
         var source=ExistingVolume.BorrowFlat(input,cancel);
         NativeImages.RequireLabel(source.Volume.Name);
-        var proof=new ExistingVolume.SourceBinding(source,cancel);
+        if(source.Volume.Xid>=int.MaxValue || source.ContainerId==Guid.Empty ||
+            source.Volume.Uuid==Guid.Empty || source.ContainerId==source.Volume.Uuid ||
+            source.View.NeedsAttention || source.View.Stats.PathsToReview!=0)
+            throw new NotSupportedException("This APFS volume cannot be edited safely.");
+        _=WorkspaceTree.SourceNodes(source.View,true,cancel);
+        var proof=new ExistingVolume.SourceBinding(source,cancel,
+            (at,total)=>progress?.Report(new("Checking original image bytes",at,total)));
         if(!input.SameFile)throw new IOException("The source image changed during the check.");
-        var request=new DriveRequest
-        {
-            Images=[input.PathName],NativeBaseSha256=proof.Sha256,NativeExistingBytes=input.Length,
-            Volume=source.Volume.Uuid,ExpectedContainer=source.ContainerId,Partition=1,Letter=letter,
-            Checkpoint=source.Checkpoint.Xid,ExpectedVolumeXid=source.Volume.Xid,
-            Workspace=WorkspacePath(target),NativeTarget=target,CreateWorkspace=true,CheckSpace=true
-        }.Validate(false);
-        PreviewExisting(target,input.Length);
+        if(expectedSha256!=null && !proof.Sha256.Equals(expectedSha256,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The original APFS file differs from the saved SHA-256.");
+        long minimum=PreviewExisting(target,input.Length);
         cancel.ThrowIfCancellationRequested();
-        return request;
+        return new(input.PathName,target,proof,minimum);
+    }
+
+    /// <summary>
+    /// Start an editable drive for this checked copy. The original stays
+    /// read-only. Safely detach to publish the new file. The two files share
+    /// APFS identities and may contain deleted data. Keep them separate.
+    /// </summary>
+    public static async Task<DriveStatus> StartCopyAsync(NativeCopyPlan plan,char letter,
+        CancellationToken cancel=default,IProgress<string>? progress=null)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        cancel.ThrowIfCancellationRequested();
+        var request=plan.Request(letter);
+        _=DrivePipe.Control(request.Letter!.Value);
+        progress?.Report(MountRuntime.EnglishLabels?"Checking the new copy and journal names…":"正在核对副本和工作区文件名…");
+        await Task.Run(()=>PreviewExisting(plan.Destination,plan.ImageBytes),cancel).ConfigureAwait(false);
+        return await DriveController.StartAsync(request,cancel,progress).ConfigureAwait(false);
     }
 }

@@ -1,0 +1,48 @@
+using Apfs.Reader.Transactions;
+
+namespace Apfs.Reader;
+
+/// <summary>
+/// One inspected flat image and its proposed destination. The worker
+/// rechecks the source and destination before accepting any edits.
+/// </summary>
+public sealed class NativeCopyPlan
+{
+    public string Image {get;}
+    public string Destination {get;}
+    public string Workspace=>NativeVolumes.WorkspacePath(Destination);
+    public string SourceSha256 {get;}
+    public long ImageBytes {get;}
+    public string VolumeName {get;}
+    public Guid ContainerId {get;}
+    public Guid VolumeId {get;}
+    public ulong Checkpoint {get;}
+    /// <summary>Estimated initial file data budget. Directory entries, later
+    /// checkpoints and local journal growth may reduce this amount.</summary>
+    public long EditBytes {get;}
+    /// <summary>Required free bytes at preparation, including local headroom.</summary>
+    public long MinimumFreeBytes {get;}
+
+    internal NativeCopyPlan(string image,string destination,ExistingVolume.SourceBinding binding,long minimum)
+    {
+        var source=binding.Source;
+        Image=image;
+        Destination=destination;
+        SourceSha256=binding.Sha256;
+        ImageBytes=source.Length;
+        VolumeName=source.Volume.Name;
+        ContainerId=source.ContainerId;
+        VolumeId=source.Volume.Uuid;
+        Checkpoint=source.Checkpoint.Xid;
+        EditBytes=source.EditBudget();
+        MinimumFreeBytes=minimum;
+    }
+
+    internal DriveRequest Request(char letter)=>new DriveRequest
+    {
+        Images=[Image],NativeBaseSha256=SourceSha256,NativeExistingBytes=ImageBytes,
+        Volume=VolumeId,ExpectedContainer=ContainerId,Partition=1,Letter=letter,
+        Checkpoint=Checkpoint,ExpectedVolumeXid=Checkpoint,
+        Workspace=Workspace,NativeTarget=Destination,CreateWorkspace=true,CheckSpace=true
+    }.Validate(false);
+}

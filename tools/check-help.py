@@ -26,7 +26,7 @@ def check(exe):
     source = (ROOT / "src/Cli/Options.cs").read_text("utf-8")
     cases = source.split("var commandOptions=command switch", 1)[1].split("_=>throw", 1)[0]
     commands = set(re.findall(r'"([a-z][\w-]+)"', "\n".join(row.split("=>")[0] for row in cases.splitlines())))
-    if len(commands) < 33:
+    if len(commands) < 34:
         raise RuntimeError("The help inventory did not cover the parser")
     default = run(exe)
     if "apfs tree --demo" not in default or "apfs help attach" not in default or len(default.splitlines()) > 22:
@@ -42,6 +42,10 @@ def check(exe):
         syntax[language] = usage
         for command in sorted(commands):
             topic = run(exe, "help", command, "--lang", language)
+            if command == "edit-drive" and not all(item in topic for item in (
+                    "--preview", "--expected SHA256", "--drive T", "NEW.apfs.apfswork",
+                    "deleted files" if language == "en" else "已删除")):
+                raise RuntimeError("Missing editable copy preview or privacy warning")
             if ("--preserve-volume" in topic) != (command == "save-image"):
                 raise RuntimeError(f"Unexpected private revision option in {command}")
             if command == "save-image" and not all(item in topic for item in (
@@ -61,7 +65,7 @@ def check(exe):
             if command in ("attach", "mount") and not all(word in topic for word in
                     ("--resource-streams", "AFP_Resource", "apfs copy")):
                 raise RuntimeError("Missing resource fork instructions")
-        for command in ("attach", "detach", "new-drive"):
+        for command in ("attach", "detach", "new-drive", "edit-drive"):
             if run(exe, command, "--help", "--lang", language) != run(exe, "help", command, "--lang", language):
                 raise RuntimeError("Help aliases disagree")
     if syntax["zh"] != syntax["en"]:

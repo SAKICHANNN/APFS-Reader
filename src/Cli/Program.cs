@@ -51,7 +51,8 @@ internal static partial class Program
         {
             opt=new(args);
             if(opt.Command is "create-image" or "save-image")return ImageCommand();
-            if(opt.Command is "attach" or "drives" or "detach" or "new-drive" or "resume-drive" or "continue-drive")return await DriveCommand();
+            if(opt.Command is "attach" or "drives" or "detach" or "new-drive" or "edit-drive" or "resume-drive" or "continue-drive")
+                return await DriveCommand();
             if(opt.Command=="workspace-recover")return RecoverWorkspace();
             if(opt.Command=="recover-device")return await RecoverDevice();
             if(opt.Command=="browse")return BrowseIndex();
