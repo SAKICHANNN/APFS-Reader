@@ -203,7 +203,7 @@ internal sealed partial class ExistingVolume
             var record=Inode(id);
             ReadOnlySpan<byte> inode=record.Value;
             Need(inode.U64(8)==id && inode.U64(48)==0x8000 && EditableFlags(inode) &&
-                inode.U16(80)>>12==8 && (inode.U16(80)&0xe80)==0x80 &&
+                inode.U16(80)>>12==8 && EditableMode(id,inode.U16(80)) &&
                 inode.U64(84)==0 && stamp>=inode.U64(24) && stamp>=inode.U64(32),
                 "protected or unsupported inode");
             var (name,stream)=Split(inode);

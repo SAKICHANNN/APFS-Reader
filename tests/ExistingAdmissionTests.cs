@@ -69,7 +69,7 @@ internal static partial class Suite
                     STATUS_NOT_SUPPORTED,"mark linked file");
                 Deny(()=>lab.Fs.Rename(one.Node,one.Desc,@"\hardlink",@"\new",false),
                     STATUS_NOT_SUPPORTED,"linked rename");
-                Deny(()=>lab.Fs.SetBasicInfo(one.Node,one.Desc,WorkspaceTree.ReadOnly,0,0,0,0,out _),
+                Deny(()=>lab.Fs.SetBasicInfo(one.Node,one.Desc,WorkspaceTree.Offline,0,0,0,0,out _),
                     STATUS_NOT_SUPPORTED,"metadata edit");
                 Deny(()=>lab.Fs.SetBasicInfo(one.Node,one.Desc,uint.MaxValue,1,2,3,4,out _),
                     STATUS_NOT_SUPPORTED,"unrepresentable time");

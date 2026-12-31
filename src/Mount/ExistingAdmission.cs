@@ -18,7 +18,7 @@ internal sealed partial class WorkspaceTree
     internal static bool ExistingAttributes(uint attrs,bool folder)
     {
         if(folder)return (attrs&~(Archive|Hidden))==Directory;
-        return attrs is Normal or Archive or Hidden || attrs==(Archive|Hidden);
+        return attrs==Normal || attrs!=0 && (attrs&~(ReadOnly|Archive|Hidden))==0;
     }
 
     internal void BindExisting(IExistingAdmission policy)

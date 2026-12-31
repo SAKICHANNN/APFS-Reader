@@ -34,7 +34,12 @@ internal static partial class Suite
     {
         internal static void ExistingAttributeCases(string root)
         {
-            foreach(bool fold in new[]{false,true})Visibility(root,fold);
+            foreach(bool fold in new[]{false,true})
+            {
+                Visibility(root,fold);
+                ReadOnlyCopy(root,fold);
+            }
+            NonstandardModes(root);
             foreach(ulong id in new ulong[]{16,17})
             foreach(uint extra in new uint[]{2,4,0x20000,0x80000000})
             {

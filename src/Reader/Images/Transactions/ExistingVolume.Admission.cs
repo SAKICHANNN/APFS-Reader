@@ -33,7 +33,7 @@ internal sealed partial class ExistingVolume
                     if(editor.accepted.TryGetValue(key,out var b))
                     {
                         Need(!b.Folder && b.Info.Key==key,"invalid content key");
-                        Revision.ProbeFile(editor.current,b.File);
+                        Revision.ProbeFile(editor.current,b);
                     }
                     else Need(key>=WorkspaceTree.FirstNew,"missing original file");
                 });
@@ -87,12 +87,17 @@ internal sealed partial class ExistingVolume
 
     internal sealed partial class Revision
     {
-        internal static void ProbeFile(ExistingVolume source,ulong id)
-            =>new Revision(source,long.MaxValue-2,default).CheckStream(id);
+        internal static void ProbeFile(ExistingVolume source,Binding b)
+        {
+            var probe=new Revision(source,long.MaxValue-2,default);
+            probe.BindMode(b);
+            probe.CheckStream(b.File);
+        }
 
         internal static void ProbeRemoval(ExistingVolume source,Binding b,ulong parent)
         {
             var probe=new Revision(source,long.MaxValue-2,default);
+            probe.BindMode(b);
             _=probe.Resolve(new(b.File,parent,b.Raw));
             probe.TouchDirectory(parent,0);
         }

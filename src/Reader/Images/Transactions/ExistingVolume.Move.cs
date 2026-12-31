@@ -24,7 +24,7 @@ internal sealed partial class ExistingVolume
             var (name,stream)=Split(p);
             Need(p.U64(0)==from.Parent && p.U64(8)==id && p.U64(48)==0x8000 && EditableFlags(p) &&
                 p.U64(84)==0 && stamp>=p.U64(24) && stamp>=p.U64(32) &&
-                (p.U16(80)&0xe80)==0x80,"protected inode or stale parent");
+                EditableMode(id,p.U16(80)),"protected inode or stale parent");
             bool folder=p.U16(80)>>12==4;
             Need(folder || p.U16(80)>>12==8,"only ordinary files and directories");
             if(folder)

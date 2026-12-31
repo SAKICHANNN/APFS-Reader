@@ -412,6 +412,16 @@ An ordinary hidden directory can contain editable files. Dot-prefixed
 names, additional BSD flags and ambiguous ancestors still block changes.
 The volume root has no editable visibility setting.
 
+For a regular file in an editable copy the ReadOnly attribute can
+switch between modes `0100644` and `0100444`. This changes only the owner
+write bit. Files with other modes keep their permissions and refuse a
+lossy conversion. A handle with write-attributes access can clear the
+bit before opening a new writer. An already granted writer may finish
+a copy across flushes. The protection also applies to a second name of
+the same file and to a replacement destination. Editing by a bare file
+number has no such grant. The tests in `existing-admission` exercise
+reopen, replay and the two case rules without mounting a volume.
+
 The journal adapter resolves swaps, nested moves and replacement saves
 as one change set. It compares the committed replay to the live tree and
 checks every readable stream against the new image. The writer retains
