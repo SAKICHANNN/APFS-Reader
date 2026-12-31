@@ -87,7 +87,20 @@ public sealed partial class Session
     }
 
     static string HashWorkspaceView(View view,Catalog tree,string sha256,long bytes,IndexedPartition? lease,
-        CancellationToken cancel,IProgress<ScanProgress>? progress)
+        CancellationToken cancel,IProgress<ScanProgress>? progress)=>
+        HashWorkspaceView(view.Partition,view.Container,view.Selection.Checkpoint,tree,sha256,bytes,lease,cancel,progress);
+
+    internal static string FlatWorkspaceIdentity(Partition part,Container container,Catalog tree,
+        string sha256,CancellationToken cancel)
+    {
+        if(part.Start!=0 || part.Length!=container.Capacity || part.Id!=Guid.Empty || part.SectorSize!=0 ||
+            container.Latest.Xid!=tree.Volume.Xid || tree.Historical || tree.Snapshot!=null)
+            throw new InvalidDataException("Expected the current volume in a single flat APFS image.");
+        return HashWorkspaceView(part,container,container.Latest,tree,sha256,part.Length,null,cancel,null);
+    }
+
+    static string HashWorkspaceView(Partition part,Container container,Checkpoint point,Catalog tree,string sha256,
+        long bytes,IndexedPartition? lease,CancellationToken cancel,IProgress<ScanProgress>? progress)
     {
         using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         void Number(ulong value)
@@ -111,12 +124,10 @@ public sealed partial class Session
         }
         hash.AppendData(Convert.FromHexString(sha256));
         Number((ulong)bytes);
-        var part=view.Partition;
         hash.AppendData(part.Id.ToByteArray(true));
         Number((ulong)part.Start);Number((ulong)part.Length);Number((ulong)part.SectorSize);
-        hash.AppendData(view.Container.Uuid.ToByteArray(true));
-        Number((ulong)view.Container.BlockSize);Number((ulong)view.Container.Capacity);
-        var point=view.Selection.Checkpoint;
+        hash.AppendData(container.Uuid.ToByteArray(true));
+        Number((ulong)container.BlockSize);Number((ulong)container.Capacity);
         Number(point.Xid);Number((ulong)point.Block);Number((ulong)point.ObjectMap);
         var volume=tree.Volume;
         hash.AppendData(volume.Uuid.ToByteArray(true));

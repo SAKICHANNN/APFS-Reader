@@ -73,7 +73,7 @@ internal static partial class Suite
             internal Action<bool>? Barrier;
             internal Action? SpaceProbe;
             internal Lab(Catalog source,string path,bool create=true,bool barrier=false,string identity=Pin,
-                IWorkspaceAdmission? policy=null)
+                IWorkspaceAdmission? policy=null,bool imageAttributes=false)
             {
                 File=new FaultFile(path,create);
                 Log=new WorkspaceLog(File,identity,create);
@@ -82,7 +82,7 @@ internal static partial class Suite
                     SpaceProbe?.Invoke();
                     if(FullAfter==long.MaxValue && InitialBytes==null)return Volatile.Read(ref Space);
                     return Log.FileBytes>FullAfter?0:Space-(InitialBytes is {} b?Log.FileBytes-b:0);
-                });
+                },imageAttributes:imageAttributes);
                 if(policy!=null)Tree.Bind(policy);
                 Fs=new WorkspaceFileSystem(Tree,123,Counters,message=>{Stops++;Counters.Fail(message);},
                     publish:barrier?final=>Barrier!(final):null);

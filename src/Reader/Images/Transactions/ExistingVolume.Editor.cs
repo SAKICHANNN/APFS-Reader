@@ -9,6 +9,16 @@ internal sealed partial class ExistingVolume
 {
     internal string Digest=>Convert.ToHexString(SHA256.HashData(image));
 
+    internal string WorkspaceId(CancellationToken cancel=default)
+    {
+        cancel.ThrowIfCancellationRequested();
+        using var file=new Memory(image);
+        var part=DiskLayout.Read(file).Single();
+        var box=new Container(file,cancel);
+        Need(box.Latest.Xid==Checkpoint.Xid && box.Latest.Block==Checkpoint.Block,"workspace checkpoint");
+        return Session.FlatWorkspaceIdentity(part,box,View,Digest,cancel);
+    }
+
     // Keep the APFS identity independent of the workspace name key.
     // Several distinct name keys can share one file and one data stream.
     internal sealed record Binding(ulong File,ulong Parent,string Name,string Raw,
@@ -31,17 +41,42 @@ internal sealed partial class ExistingVolume
         internal byte[] Snapshot(){lock(gate)return current.image.ToArray();}
 
         internal Editor(ExistingVolume source,WorkspaceTree tree,CancellationToken cancel=default)
+            :this(source,tree,null,cancel){}
+
+        // Rebase one complete, independently checked journal on its
+        // original image. Never resume an intermediate APFS output as if
+        // it were the input that assigned the workspace's name keys.
+        internal static ExistingVolume Rebuild(ExistingVolume source,WorkspaceLog log,
+            WorkspaceReceipt receipt,CancellationToken cancel=default)
+        {
+            cancel.ThrowIfCancellationRequested();
+            Need(log.IsReadOnlyOriginal && log.RecoveredTailBytes==0 && receipt.SourceId==log.SourceIdentity &&
+                receipt.Generation==log.Generation && receipt.Bytes==log.FileBytes,"unbound journal receipt");
+            Need(log.SourceIdentity==source.WorkspaceId(cancel),"unbound source image");
+            log.StartFingerprint(cancel);
+            Need(log.Fingerprint==receipt.Sha256,"journal differs from saved check");
+            log.VerifyCommitted(cancel,receipt.Sha256);
+            var tree=new WorkspaceTree(source.View,log,static ()=>0,cancel,imageAttributes:true);
+            var editor=new Editor(source,tree,receipt,cancel);
+            editor.Flush(true,cancel);
+            Need(editor.generation==receipt.Generation && editor.seal==receipt.Sha256,"journal changed on replay");
+            return editor.current;
+        }
+
+        Editor(ExistingVolume source,WorkspaceTree tree,WorkspaceReceipt? receipt,CancellationToken cancel)
         {
             original=current=source;
             live=tree;
             log=tree.CommittedLog;
-            Need(ReferenceEquals(tree.Catalog,original.View) && !tree.Failed && log.Generation==0 &&
-                log.RecoveredTailBytes==0 && log.SourceIdentity==original.Digest,"unbound starting workspace");
-            log.StartFingerprint(cancel);
+            Need(ReferenceEquals(tree.Catalog,original.View) && !tree.Failed && log.RecoveredTailBytes==0 &&
+                (receipt!=null || log.Generation==0 && log.SourceIdentity==original.WorkspaceId(cancel)),
+                "unbound starting workspace");
+            if(receipt==null)log.StartFingerprint(cancel);
             seal=log.Fingerprint??throw new InvalidDataException("Missing opening journal fingerprint.");
-            log.VerifyCommitted(cancel,seal);
-            var saved=tree.Replay(original.View);
-            var nodes=Compare(saved,true,cancel);
+            Need(receipt==null || seal==receipt.Sha256,"journal differs from saved check");
+            if(receipt==null)log.VerifyCommitted(cancel,seal);
+            var nodes=receipt==null?Compare(tree.Replay(original.View,cancel),true,cancel):
+                WorkspaceTree.SourceNodes(original.View,tree.ImageAttributes,cancel).Values.ToList();
             accepted=[];
             foreach(var n in nodes)
             {
@@ -93,7 +128,7 @@ internal sealed partial class ExistingVolume
                 Need(!live.Failed && revision>=generation && (revision!=generation || seal==digest),
                     "journal regressed or changed");
                 log.VerifyCommitted(cancel,digest);
-                var saved=live.Replay(original.View);
+                var saved=live.Replay(original.View,cancel);
                 var nodes=Compare(saved,final,cancel);
                 if(revision==generation)return;
                 var state=BindNames(nodes);

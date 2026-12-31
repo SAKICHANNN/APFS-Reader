@@ -13,7 +13,13 @@ internal static partial class Suite
         string scratch=Path.GetFullPath(Path.Combine("artifacts","scratch"));
         Require((File.GetAttributes(scratch)&FileAttributes.ReparsePoint)==0,"ordinary scratch directory");
         string root=System.IO.Directory.CreateDirectory(Path.Combine(scratch,"existing-"+Guid.NewGuid().ToString("N"))).FullName;
-        foreach(bool fold in new[]{false,true})WorkspaceCalls.Existing(new ExistingVolume(ExistingFixture(fold)),root);
+        foreach(bool fold in new[]{false,true})
+        {
+            var image=ExistingFixture(fold);
+            var source=new ExistingVolume(image);
+            WorkspaceCalls.Existing(source,root);
+            WorkspaceCalls.ReplayExisting(source,image,root);
+        }
         Console.WriteLine($"PASS  {count-start} existing image managed callback checks");
     }
 
@@ -23,7 +29,7 @@ internal static partial class Suite
         internal static void Existing(ExistingVolume source,string folder)
         {
             string PathFor(string test)=>Path.Combine(folder,source.Names+"-"+test);
-            Lab Fresh(string name)=>new(source.View,PathFor(name),barrier:true,identity:source.Digest);
+            Lab Fresh(string name)=>new(source.View,PathFor(name),barrier:true,identity:source.WorkspaceId());
             using(var lab=Fresh("writes"))
             {
                 var editor=new ExistingVolume.Editor(source,lab.Tree);

@@ -58,6 +58,7 @@ internal sealed partial class WorkspaceLog:IDisposable
     internal bool FailureObserved=>faulted || disposed || window?.Source.FailureObserved==true;
     internal bool Faulted {get{lock(gate)return FailureObserved;}}
     internal long FileBytes {get{lock(gate)return length;}}
+    internal bool IsReadOnlyOriginal {get{lock(gate)return !FailureObserved && !borrowed && !file.CanWrite;}}
     internal long Generation {get{lock(gate)return generation;}}
     internal byte[]? Metadata {get{lock(gate)return generation==0?null:metadata.AsSpan().ToArray();}}
     internal long RecoveredTailBytes {get;}

@@ -35,9 +35,10 @@ internal sealed partial class WorkspaceTree
     internal WorkspaceLog CommittedLog=>log;
     // Reconstruct the last committed state for offline consistency checks.
     internal readonly bool ImageAttributes;
-    internal WorkspaceTree Replay(Catalog pinned)=>new(pinned,log,()=>0,imageAttributes:ImageAttributes);
+    internal WorkspaceTree Replay(Catalog pinned,CancellationToken cancel=default)=>
+        new(pinned,log,()=>0,cancel,imageAttributes:ImageAttributes);
     readonly Func<long> available;
-    readonly Dictionary<ulong,Node> nodes=[];
+    readonly Dictionary<ulong,Node> nodes;
     Dictionary<ulong,WorkspaceName> names=[];
     Dictionary<ulong,WorkspaceContent> contents=[];
     ulong next=FirstNew;
@@ -154,13 +155,11 @@ internal sealed partial class WorkspaceTree
         internal Node? Child(string name)=>Children?.GetValueOrDefault(name);
     }
 
-    internal WorkspaceTree(Catalog catalog,WorkspaceLog log,Func<long> available,CancellationToken cancel=default,
-        bool imageAttributes=false)
+    // Rebuild the exact original BFS keys as well as each shared file
+    // body. The returned graph is separate from any live or restored tree.
+    internal static Dictionary<ulong,Node> SourceNodes(Catalog catalog,bool imageAttributes,CancellationToken cancel)
     {
-        if(catalog.NeedsAttention || catalog.Snapshot!=null || catalog.Stats.PathsToReview!=0 ||
-            catalog.SpaceReview?.Consistent!=true)throw Invalid();
-        Catalog=catalog;this.log=log;this.available=available;ImageAttributes=imageAttributes;
-        Catalog.Verify(true,cancel);
+        var nodes=new Dictionary<ulong,Node>();
         var links=new Dictionary<ulong,Body>();
         var queue=new Queue<(Entry Entry,Node? Parent)>();
         queue.Enqueue((catalog.Root,null));
@@ -197,6 +196,17 @@ internal sealed partial class WorkspaceTree
             nodes.Add(key,n);
             if(e.IsFolder)foreach(var child in e.Children)queue.Enqueue((child,n));
         }
+        return nodes;
+    }
+
+    internal WorkspaceTree(Catalog catalog,WorkspaceLog log,Func<long> available,CancellationToken cancel=default,
+        bool imageAttributes=false)
+    {
+        if(catalog.NeedsAttention || catalog.Snapshot!=null || catalog.Stats.PathsToReview!=0 ||
+            catalog.SpaceReview?.Consistent!=true)throw Invalid();
+        Catalog=catalog;this.log=log;this.available=available;ImageAttributes=imageAttributes;
+        Catalog.Verify(true,cancel);
+        nodes=SourceNodes(catalog,imageAttributes,cancel);
         Root=nodes[1];
         if(log.Metadata is byte[] bytes)
         {
