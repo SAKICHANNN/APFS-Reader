@@ -66,10 +66,38 @@ internal sealed partial class ExistingVolume
         internal ImageTree PlanReferences()=>ImageTree.Plan(ImageTreeKind.ExtentRef,refs.Values,
             source.References.LongestKey,source.References.LongestValue);
 
+        // Keep small patches near their old data on large copies. A
+        // nonempty original page already charges its entire copy band.
+        // This is only a search hint. The active and retained allocation
+        // maps plus the transaction's own reservations remain authoritative.
+        Dictionary<int,int>? bands;
+
+        int TakeDataPage(int prior,ReadOnlySpan<byte> bytes)
+        {
+            if(prior>=0 && source.Length>512L<<20 && bytes.ContainsAnyExcept((byte)0))
+            {
+                const int width=CopyLayout.Unit/B;
+                int first=prior/width*width,limit=Math.Min(first+width,source.BlockCount);
+                bands??=[];
+                int at=Math.Max(cursor,bands.GetValueOrDefault(first,first));
+                while(at<limit)
+                {
+                    if(source.Available(at) && allocated.Add(at))
+                    {
+                        bands[first]=at+1;
+                        return at;
+                    }
+                    at++;
+                }
+                bands[first]=limit;
+            }
+            return TakePage();
+        }
+
         int TakePage()
         {
             cancel.ThrowIfCancellationRequested();
-            while(cursor<source.BlockCount && !source.Available(cursor))
+            while(cursor<source.BlockCount && (!source.Available(cursor) || allocated.Contains(cursor)))
             {
                 if((cursor&0xFFFF)==0)cancel.ThrowIfCancellationRequested();
                 cursor++;

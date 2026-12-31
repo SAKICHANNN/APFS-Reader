@@ -36,6 +36,23 @@ def body(seed, size):
     return bytes((73 * i + 41 * seed) & 255 for i in range(size))
 
 
+def placement(entry, start, xid):
+    # 190017 bytes occupy 47 pages. The edit starts on the last byte of
+    # page 15 and ends four bytes into page 32, counting from zero.
+    page, band = 4096, 4 << 20
+    if xid == 4:
+        check(entry.number_of_extents == 1 and entry.get_extent(0) == (start, 47 * page, 0),
+              "Initial extent disagrees with the test receipt")
+        return
+    check(entry.number_of_extents == 3 and entry.get_extent(0) == (start, 15 * page, 0) and
+          entry.get_extent(2) == (start + 33 * page, 14 * page, 0), "Moved or lost unchanged neighbors")
+    offset, length, flags = entry.get_extent(1)
+    check(length == 18 * page and flags == 0 and offset % page == 0 and
+          offset // band == start // band == (offset + length - 1) // band and
+          (offset + length <= start or offset >= start + 47 * page), "Unexpected replacement extent")
+    print(f"EXTENT  {length} replacement bytes at {offset}, both original neighbors retained")
+
+
 def inspect(reader, stream, size, start, xid):
     original = body(20, 190017)
     expected = {"source.bin": (16, original)}
@@ -66,7 +83,9 @@ def inspect(reader, stream, size, start, xid):
             found = root.get_sub_file_entry_by_name(entry.name)
             check(found and found.identifier == identifier and found.read(len(data)) == data, "Lookup mismatch")
             check(entry.number_of_extended_attributes == int(identifier == 17), "Wrong attribute count")
-            if identifier == 17:
+            if identifier == 16:
+                placement(entry, start, xid)
+            else:
                 hint = entry.get_extended_attribute_by_name("APFSReader.WindowsFileHints")
                 check(hint and hint.size == 12 and hint.read(12) == b"APFSWIN1\x00\x20\x00\x00",
                       "Wrong NotContentIndexed hint")

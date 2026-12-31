@@ -12,7 +12,8 @@ internal static partial class Suite
         internal long ReadBytes,Written;
         internal readonly HashSet<int> Checked=[];
         internal readonly Dictionary<int,byte[]> Updated=[];
-        internal int Flip=-1;
+        internal long Flip=-1;
+        internal bool DamagePayload;
 
         internal void Reset()
         {
@@ -27,6 +28,7 @@ internal static partial class Suite
             foreach(var (page,data) in Updated)
             {
                 long at=(long)page*4096-offset;
+                if(at>=bytes.Length || at<=-4096)continue;
                 int start=(int)Math.Max(0,at),end=(int)Math.Min(at+4096,bytes.Length);
                 if(end>start)data.AsSpan((int)(start-at),end-start).CopyTo(bytes[start..end]);
             }
@@ -37,7 +39,9 @@ internal static partial class Suite
         }
         int Write(Stage stage,long offset,ReadOnlySpan<byte> bytes)
         {
-            Updated[(int)(offset/4096)]=bytes.ToArray();
+            int page=checked((int)(offset/4096));
+            Updated[page]=bytes.ToArray();
+            if(DamagePayload && stage==Stage.Payload)Updated[page][17]^=1;
             Written+=bytes.Length;
             return bytes.Length;
         }

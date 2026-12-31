@@ -26,7 +26,7 @@ internal sealed partial class ExistingVolume
                     Action<PublicationStage> flush,ChunkRead read,CancellationToken cancel=default)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    Need(length==source.Length && length<=512L<<20,"staging length");
+                    Need(length==source.Length && RevisionSize(length),"staging length");
                     ArgumentNullException.ThrowIfNull(write);
                     ArgumentNullException.ThrowIfNull(flush);
                     ArgumentNullException.ThrowIfNull(read);

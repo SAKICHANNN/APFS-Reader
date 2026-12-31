@@ -440,6 +440,12 @@ compares all 4 KiB of each affected page, including zero padding. A small
 patch can fit even if a second copy of the file would not. It still needs
 room for changed pages, trees and checkpoint metadata.
 
+On larger images the allocator first looks for a free page in the same
+4 MiB band as the nonzero page being replaced. This can reuse storage
+already charged to the sparse copy. It skips pages held by either view
+or already reserved in this change set. A full band, an all-zero page
+or a newly extended stream uses the ordinary free-page search.
+
 The internal staging target accepts only a publication made from its
 current model. For every changed page it checks the old bytes, writes
 the new bytes, flushes the group and reads the group back. During an
@@ -459,6 +465,9 @@ remain undetected until a later pass. Opening the target, finishing it
 and checking the finished copy always include every byte. The
 `existing-audit` test measures transfer sizes on a mostly empty 192 MiB
 view and checks faults in live, retained and unused regions.
+`existing-wide-audit` uses a virtual 16 GiB source, records actual
+transfer addresses and injects damage above 8 GiB before and after
+payload writes. It cannot open a filesystem host.
 
 The `existing-stage` test uses private regular files. The staging owner
 pins the input for reading, seals a byte-for-byte copy and gives the

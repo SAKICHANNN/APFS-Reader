@@ -447,7 +447,10 @@ The test creates two sparse files and a journal in a new scratch directory.
 It reopens all three saved checkpoints. The second reader checks both
 current views, three full hashes, the original extent, the final byte
 in free space and the new file's Windows hint. At 16 GiB the original
-extent starts above 4 GiB. Neither step mounts a drive.
+extent starts above 4 GiB. The independent reader also checks both
+unchanged neighbors around the 18 newly allocated pages. Neither step
+mounts a drive. For a separate in-memory test of high-offset transfers,
+run the Release tests with `existing-wide-audit`.
 
 ### Large-file readback without reserving 64 GiB
 
