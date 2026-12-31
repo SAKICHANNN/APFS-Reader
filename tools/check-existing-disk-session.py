@@ -73,7 +73,56 @@ def worker_views(reader, label, idle, log, original, saved):
     return before[apfs["LZFSE"]][-1] is None
 
 
-def verify(reader, report, worker=False):
+def commands(root, rows):
+    """Only preview independently checked disk pairs. No letter or worker is requested."""
+    helpers = runpy.run_path(str(Path(__file__).with_name("check-edit-preview.py")))
+    snapshot, preview = helpers["previews"](root, DISK)
+    before = snapshot()
+    check(len(before) == 12, "Unexpected test directory")
+    for _, pair, (source, baseline, journal, output, final) in rows:
+        image = root / (pair + ".img")
+        saved = root / (pair + "-copy.img")
+        target = root / (pair + "-next.IMG")
+        sector = int(pair.split("-")[1])
+        idle = pair.startswith("fold")
+        label, _ = apfs["CASES"]["folded" if idle else "sensitive"]
+        check(before[saved.name + ".apfswork"] == journal.lower(), "Journal changed before preview")
+
+        def verify_plan(path, whole, part, xid):
+            raw = read(path, whole, DISK)
+            disk_id, partition_id = gpt["frame"](raw[:PAD], raw[-PAD:], sector, SIZE)
+            info = preview(path, target, "--expected", whole.lower())
+            check(info["type"] == "copy-preview" and info["source"] == path.name and info["target"] == target.name
+                  and info["journal"] == target.name + ".apfswork" and info["volumeName"] == label
+                  and info["diskImage"] is True and info["expectedMatched"] is True
+                  and info["sourceSha256"] == whole and info["sourcePartitionSha256"] == part
+                  and info["sourceDisk"] == dict(diskId=str(disk_id), partitionId=str(partition_id),
+                                             partitionBytes=SIZE, sectorBytes=sector, diskBytes=DISK, partitionStart=PAD)
+                  and info["partitionBytes"] == SIZE and info["checkpoint"] == xid
+                  and info["usesSparseStorage"] is False and info["seedBytes"] == info["imageBytes"] == DISK
+                  and 0 < info["editBytes"] < SIZE and info["minimumFreeBytes"] > (128 << 20) + info["editBytes"] + DISK
+                  and "--expected" in info["warning"] and not any(k in info for k in ("drive", "sessionId", "letter"))
+                  and all(str(root) not in str(v) for v in info.values()), "Incomplete or unsafe disk preview")
+            return info
+
+        info = verify_plan(image, source, baseline, 4)
+        check(preview(image, target) == dict(info, expectedMatched=False), "Unexpected default digest check")
+        other = verify_plan(saved, output, final, 4 if idle else 5)
+        check(info["containerId"] == other["containerId"] and info["volumeId"] == other["volumeId"]
+              and info["volumeId"] != info["containerId"], "Wrong APFS identity")
+        preview(image, target, "--expected", baseline, code=1)
+        preview(saved, target, "--expected", source, code=1)
+        preview(image, saved, code=1)
+        preview(image, image, code=2)
+        preview(image, target.with_suffix(".apfs"), code=2)
+        preview(image, target, "--disk-image", code=2)
+        preview(image, target, "--sector-size", str(sector), code=2)
+    check(snapshot() == before, "Disk preview changed the inputs or created a file")
+    print("PASS  44 disk CLI previews and refusals with no letter and unchanged inputs")
+
+
+def verify(reader, report, worker=False, cli=False):
+    check(not cli or worker, "Use the worker fixtures for CLI previews")
     rows = list(transcript(report, worker))
     check(len({row[0] for row in rows}) == 1, "Mixed runs")
     root = files["SCRATCH"] / rows[0][0]
@@ -98,6 +147,8 @@ def verify(reader, report, worker=False):
         else:
             limited |= snapshots(reader, label, *views)
     check(len(ids) == 16, "Unexpected GPT identity reuse")
+    if cli:
+        commands(root, rows)
     if limited:
         print("LIMIT  libfmos cannot decode the original LZFSE fork. Compared both stored attributes.")
     detail = "10 APFS views including 2 idle copies" if worker else "16 APFS views and 8 native inode maps"
@@ -105,8 +156,9 @@ def verify(reader, report, worker=False):
 
 
 if __name__ == "__main__":
-    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--worker"]) or sys.stdin.isatty():
-        raise SystemExit("Pipe a test report to python -I -B -X utf8 tools/check-existing-disk-session.py [--worker]")
+    if (os.name != "nt" or not sys.flags.isolated or sys.stdin.isatty() or
+            sys.argv[1:] not in ([], ["--worker"], ["--worker", "--cli"])):
+        raise SystemExit("Pipe a report to python -I -B -X utf8 tools/check-existing-disk-session.py [--worker [--cli]]")
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
-    verify(pyfsapfs, sys.stdin.buffer.read(4097), worker=bool(sys.argv[1:]))
+    verify(pyfsapfs, sys.stdin.buffer.read(4097), worker="--worker" in sys.argv, cli="--cli" in sys.argv)

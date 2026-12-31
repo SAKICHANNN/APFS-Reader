@@ -562,6 +562,13 @@ APFS partition matches exactly even though each GPT identifier changes.
 The edited case extends a zero-length file to 4097 bytes and checks the
 older version as well. The worker tests never start a service or mount.
 
+After building the Release CLI, use `--worker --cli` with the same report
+to preview the original and edited disks. The check compares both GPT
+IDs, both sizes and both digests. It tries a partition digest in place
+of the file digest, a stale digest, mismatched filenames and conflicting
+options. It checks the input directory and hashes again after the last
+preview. No test passes a drive letter.
+
 ### Save an existing multi-chunk image
 
 Run `existing-flat` with the Release tests for an optional stored-file

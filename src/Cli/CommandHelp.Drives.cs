@@ -205,25 +205,31 @@ internal static partial class CommandHelp
                 """
                 apfs edit-drive --image SOURCE.apfs --to NEW.apfs --preview [--expected SHA256] [--json] [--quiet]
                 apfs edit-drive --image SOURCE.apfs --to NEW.apfs --drive T [--expected SHA256] [--json] [--quiet]
+                apfs edit-drive --image SOURCE.img --to NEW.img --preview [--expected SHA256] [--json] [--quiet]
+                apfs edit-drive --image SOURCE.img --to NEW.img --drive T [--expected SHA256] [--json] [--quiet]
                 """,
                 english?"""
-                Edit a private copy of a supported flat APFS image from 4 MiB to 64 GiB.
-                Above 512 MiB, choose an uncompressed, unencrypted NTFS folder. Copying to another
-                folder or device may use the full image size.
+                Edit a private copy of a flat .apfs file (4 MiB to 64 GiB) or a supported GPT .img
+                with one APFS partition. Both names must use the same extension. A disk copy gets
+                new GPT IDs. Use the SHA-256 of the entire .img file with --expected.
+                For .apfs above 512 MiB or .img partitions from 192 MiB, use an uncompressed,
+                unencrypted NTFS folder. Copying elsewhere may use the entire image size.
                 Use absolute paths and a new destination on fixed local NTFS. The original stays read-only.
                 Start with --preview to check the source, both names and free space without creating files
                 or assigning a letter. Use --expected to match a saved SHA-256 of the entire original.
                 For editing, replace --preview with --drive T. Close files and use the printed detach
-                command to finish saving. Keep the original and the NEW.apfs.apfswork journal together.
+                command to finish saving. Keep the original with NEW.apfs.apfswork or NEW.img.apfswork.
                 This experimental mode keeps the APFS identifiers and can retain deleted files.
                 Keep both images private and open only one at a time. Some entries may remain read-only.
                 """:"""
-                为符合条件的单卷平面 APFS 镜像创建可编辑副本。支持 4 MiB 至 64 GiB。
-                超过 512 MiB 时，请选未压缩、未加密的 NTFS 文件夹。复制到别处可能占用全部容量。原件只读。
+                为单卷 .apfs 文件（4 MiB 至 64 GiB）或支持的单分区 GPT 镜像 .img 创建可编辑副本。
+                两个文件名须用相同后缀。原件只读。副本会使用新的磁盘和分区编号。--expected 请用整份 .img 的 SHA-256。
+                .apfs 超过 512 MiB 或 .img 分区达到 192 MiB 时，请选未压缩、未加密的 NTFS 文件夹。
+                复制到别处可能占用全部容量。
                 请用绝对路径，在本机固定 NTFS 磁盘上选择新文件名。先用 --preview 核对原件、两个文件名和
                 可用空间。此时不创建文件，也不分配盘符。可用 --expected 比对已保存的完整原件 SHA-256。
                 将 --preview 换成 --drive T 即可编辑。关闭文件后按提示执行 detach，安全卸载才会生成成品。
-                请保留原件和 NEW.apfs.apfswork 工作区。实验性副本沿用卷标识，可能保留已删除的文件。
+                请保留原件和 NEW.apfs.apfswork 或 NEW.img.apfswork。实验性副本沿用卷标识，可能保留已删除的文件。
                 请勿同时挂载两份镜像，妥善保管新旧文件。部分项目仍为只读。
                 """),
             new("resume-drive",

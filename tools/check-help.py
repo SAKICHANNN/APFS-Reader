@@ -43,7 +43,8 @@ def check(exe):
         for command in sorted(commands):
             topic = run(exe, "help", command, "--lang", language)
             if command == "edit-drive" and not all(item in topic for item in (
-                    "--preview", "--expected SHA256", "--drive T", "NEW.apfs.apfswork",
+                    "--preview", "--expected SHA256", "--drive T", "NEW.apfs.apfswork", "NEW.img.apfswork",
+                    "--image SOURCE.img --to NEW.img --preview", "--to NEW.img --drive T", "GPT", "192 MiB",
                     "deleted files" if language == "en" else "已删除")):
                 raise RuntimeError("Missing editable copy preview or privacy warning")
             if ("--preserve-volume" in topic) != (command == "save-image"):

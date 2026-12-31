@@ -615,6 +615,15 @@ CLI exposes these steps as `edit-drive --preview` and `edit-drive --drive`.
 Supply the original digest to `--expected` to require a match across
 separate CLI invocations.
 
+For a [supported disk image](#saving-a-gpt-disk-copy), pass two
+`.img` filenames to this same API or command. The suffix selects a
+parser. The full GPT and APFS checks still apply. With `--json`, the
+preview includes `diskImage`, the original `sourceDisk` layout,
+`partitionBytes` and `sourcePartitionSha256`. Use `sourceSha256` for
+`--expected`, even if the APFS bytes were unchanged at the last save.
+The copy gets new GPT IDs only when an edit session is requested.
+The flat `.apfs` preview has no disk fields.
+
 The **Edit a copy** dialog takes a snapshot of the drive manager's
 available letters. It excludes known open volumes, invalidates the
 plan on an input change and checks a copy saved by the same window
@@ -898,7 +907,8 @@ disk containing the same APFS bytes cannot be replayed here.
 
 `NativeImages.SaveDiskRevision` requires a closed journal and the saved
 workspace digest. It accepts regular `.img` files with a supported APFS
-partition size from 4 MiB to 64 GiB. It creates a separate file with new
+partition size of 4, 16, 64, 128, 192 or 512 MiB, or 1, 4, 16 or
+64 GiB. Sectors can be 512 or 4096 bytes. It creates a separate file with new
 disk and partition IDs, verifies the complete disk and the APFS bytes
 separately and rechecks both inputs before publication. Keep this copy
 private. It preserves the APFS identities, old checkpoints and unused

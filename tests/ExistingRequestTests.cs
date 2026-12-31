@@ -69,6 +69,8 @@ internal static partial class Suite
             static string Hash(string path)=>Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
             string digest=Hash(input),other=new('B',64);
             Reject<ArgumentException>(()=>NativeVolumes.PreviewCopy(input,input),"same path");
+            Reject<IOException>(()=>NativeVolumes.PreviewCopy(input,Path.ChangeExtension(target,".img")),
+                "refuse a disk target for a flat source");
             Reject<OperationCanceledException>(()=>NativeVolumes.PreviewCopy(input,target,cancel:new(true)),"cancel");
             Reject<ArgumentException>(()=>NativeVolumes.PreviewCopy(input,target,new string('0',64)),"bad hash");
             Reject<InvalidDataException>(()=>NativeVolumes.PreviewCopy(input,target,other),"wrong hash");

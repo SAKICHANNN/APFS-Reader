@@ -257,7 +257,7 @@ public partial class DriveCenter
     {
         if(ended.NativeSha256 is not {Length:64} || !nativeTargets.Remove(ended.SessionId,out var known) ||
             !DriveController.SameConnection(known.Start,ended) || Path.GetFileName(known.Path)!=ended.NativeTargetName)return;
-        if(ended.NativeExistingSha256!=null)editedCopies[known.Path]=ended.NativeSha256;
+        if(ended.NativeExistingSha256!=null)editedCopies[known.Path]=ended.NativeDiskSha256??ended.NativeSha256;
         else if(ended.NativeXid>=2)previousImages[known.Path]=(ended.NativeDiskSha256??ended.NativeSha256,ended.NativeHistoryKey);
         if(ended.NativeDisk!=null)return;
         string log=NativeVolumes.WorkspacePath(known.Path);

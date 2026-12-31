@@ -125,7 +125,20 @@ volume name and both space estimates. To open the copy, replace
 `--expected SHA256` to either command with the full original digest.
 Close your files, then use the exact `apfs detach` command printed by
 the app. The final filename appears only after successful verification.
-Keep the original and `edited.apfs.apfswork` journal for recovery.
+Keep the original and the journal next to the new file for recovery.
+
+For a [supported GPT disk image](docs/Architecture.md#saving-a-gpt-disk-copy),
+use `.img` for both filenames in **edit-drive**. Preview the copy first.
+Use the SHA-256 of the **whole file** with `--expected`. The partition
+check is separate. A new disk and partition ID help Windows tell the
+copies apart. The two versions still share their APFS identifiers.
+
+```powershell
+apfs edit-drive --image X:\Lab\original.img --to X:\Lab\edited.img --preview
+```
+
+For a partition of 192 MiB or more, choose an uncompressed, unencrypted
+NTFS folder. The journal in this example is `edited.img.apfswork`.
 
 This experimental path supports [some flat APFS images](docs/Architecture.md#saving-a-private-revision-of-a-flat-image)
 from 4 MiB to 64 GiB, including sizes between whole GiB. Above 512 MiB, choose
@@ -136,7 +149,7 @@ The app shows how much you can write now. The total limit leaves room
 to recover all edits from the original and journal. Changing the same
 data twice can take less space than adding new data.
 
-| Original image size | Between saves | Total changes |
+| APFS capacity | Between saves | Total changes |
 | --- | ---: | ---: |
 | Below 1 GiB | 128 MiB | 256 MiB |
 | 1 GiB to under 4 GiB | 256 MiB | 512 MiB |

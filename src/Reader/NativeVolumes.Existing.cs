@@ -156,18 +156,16 @@ public static partial class NativeVolumes
     }
 
     /// <summary>
-    /// Check a regular APFS file and two vacant destination names. Does not
-    /// create files, choose a letter, start a worker or reserve disk space.
+    /// Check a flat .apfs or supported single-partition GPT .img file and
+    /// two vacant destination names. No files, letters or space are reserved.
     /// A supplied SHA-256 must cover the complete original file.
     /// </summary>
     public static NativeCopyPlan PreviewCopy(string image,string target,string? expectedSha256=null,
-        CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)=>
-        PlanCopy(image,target,false,expectedSha256,cancel,progress);
-
-    internal static NativeCopyPlan PlanCopy(string image,string target,bool disk,string? expectedSha256=null,
         CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)
     {
         cancel.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(image);
+        bool disk=image.EndsWith(".img",StringComparison.OrdinalIgnoreCase);
         if(expectedSha256!=null && (!Digest(expectedSha256) || expectedSha256.All(c=>c=='0')))
             throw new ArgumentException("Use the full SHA-256 of the original APFS file.",nameof(expectedSha256));
         Separate(image,target,disk);

@@ -52,11 +52,13 @@ internal static partial class Suite
             WriteSeed(input,raw);
             static string Hash(ReadOnlySpan<byte> bytes)=>Convert.ToHexString(SHA256.HashData(bytes));
             string source=Hash(raw),partition=Hash(data),other=new('B',64);
-            Reject<InvalidDataException>(()=>NativeVolumes.PlanCopy(input,target,true,partition),
+            Reject<InvalidDataException>(()=>NativeVolumes.PreviewCopy(input,target,partition),
                 "partition digest cannot identify a whole disk");
-            Reject<IOException>(()=>NativeVolumes.PlanCopy(input,prefix+".apfs",true),"refuse a flat target");
-            Reject<ArgumentException>(()=>NativeVolumes.PlanCopy(input,input,true),"original remains separate");
-            var plan=NativeVolumes.PlanCopy(input,target,true,source.ToLowerInvariant());
+            Reject<IOException>(()=>NativeVolumes.PreviewCopy(input,prefix+".apfs"),"refuse a flat target");
+            Reject<ArgumentException>(()=>NativeVolumes.PreviewCopy(input,input),"original remains separate");
+            Reject<OperationCanceledException>(()=>NativeVolumes.PreviewCopy(input,target,cancel:new(true)),
+                "cancel before parsing a disk");
+            var plan=NativeVolumes.PreviewCopy(input,target,source.ToLowerInvariant());
             Require(plan.SourceDisk==original && plan.SourcePartitionSha256==partition && plan.SourceSha256==source &&
                 plan.PartitionBytes==data.Length && plan.ImageBytes==raw.Length && plan.SeedBytes==raw.Length &&
                 !plan.UsesSparseStorage && plan.EditBytes>0 && plan.Workspace==logPath &&
@@ -158,8 +160,8 @@ internal static partial class Suite
             Require(Hash(saved)==ended.NativeDiskSha256 && Hash(saved.AsSpan(Edge,data.Length))==ended.NativeSha256 &&
                 GptEnvelope.Inspect(reopened).Layout==to && File.ReadAllBytes(input).SequenceEqual(raw) &&
                 Hash(File.ReadAllBytes(logPath))==ended.WorkspaceSha256,"four disk digests and journal readback");
-            Reject<IOException>(()=>NativeVolumes.PlanCopy(input,target,true,source),"occupied disk target");
-            var next=NativeVolumes.PlanCopy(target,prefix+"-later.img",true,ended.NativeDiskSha256);
+            Reject<IOException>(()=>NativeVolumes.PreviewCopy(input,target,source),"occupied disk target");
+            var next=NativeVolumes.PreviewCopy(target,prefix+"-later.img",ended.NativeDiskSha256);
             Require(next.SourceDisk==to && next.SourcePartitionSha256==ended.NativeSha256 &&
                 next.SourceSha256==ended.NativeDiskSha256 && next.Checkpoint==(ulong)ended.NativeXid! &&
                 next.ContainerId==plan.ContainerId && next.VolumeId==plan.VolumeId,"next edit starts at the published version");

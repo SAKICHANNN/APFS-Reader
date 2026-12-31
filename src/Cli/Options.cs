@@ -18,7 +18,7 @@ internal sealed class Options
     public bool Json=>Has("json");
     public bool Quiet=>Has("quiet");
     // The suffix selects the parser only. It cannot establish GPT validity.
-    internal bool DiskRevision=>Command=="save-image" && Has("preserve-volume") &&
+    internal bool DiskRevision=>(Command=="edit-drive" || Command=="save-image" && Has("preserve-volume")) &&
         Get("image")?.EndsWith(".img",StringComparison.OrdinalIgnoreCase)==true;
     public bool Accept=>Has("allow-partial");
     public PathMode LookupMode {get;}
@@ -369,7 +369,7 @@ internal sealed class Options
         string target=FilePath(Command=="detach"?"save-image":"to",Has("disk-image") || DiskRevision?".img":".apfs");
         if(Command=="edit-drive")
         {
-            string source=FilePath("image",".apfs");
+            string source=FilePath("image",DiskRevision?".img":".apfs");
             if(Has("drive")==Has("preview"))
                 throw new ArgumentException("Choose --preview to check or --drive LETTER to start editing.");
             ValidateLetter(Get("drive"));

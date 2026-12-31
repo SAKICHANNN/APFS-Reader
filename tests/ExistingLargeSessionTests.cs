@@ -13,7 +13,7 @@ internal static partial class Suite
             NativeDiskLayout? disk,string? whole)
         {
             string original=whole??digest;
-            var plan=NativeVolumes.PlanCopy(path,output,disk!=null,original);
+            var plan=NativeVolumes.PreviewCopy(path,output,original);
             long expectedBudget=bytes>=16L<<30?2048L:bytes>=4L<<30?512L:bytes>=1L<<30?256L:128L;
             Require(plan.SourceDisk==disk && plan.PartitionBytes==bytes && plan.SourceSha256==original &&
                 plan.SourcePartitionSha256==(disk==null?null:digest),"source geometry and digests");

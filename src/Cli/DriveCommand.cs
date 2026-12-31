@@ -75,20 +75,40 @@ internal static partial class Program
         if(plan.UsesSparseStorage)warning+=en?
             $" Copying elsewhere may require {Display.Size(plan.ImageBytes)}.":
             $" 复制到别处可能需要 {Display.Size(plan.ImageBytes)} 空间。";
+        if(plan.SourceDisk!=null)warning+=en?
+            " The copy gets new GPT IDs. Use the whole .img SHA-256 with --expected.":
+            " 副本会使用新的磁盘和分区编号。--expected 请用整份 .img 的 SHA-256。";
         if(opt.Has("preview"))
         {
-            Emit(new {type="copy-preview",source=Path.GetFileName(plan.Image),target,journal,
-                plan.VolumeName,plan.VolumeId,plan.ContainerId,plan.Checkpoint,plan.ImageBytes,plan.SeedBytes,plan.UsesSparseStorage,
-                plan.SourceSha256,expectedMatched=opt.Has("expected"),plan.MinimumFreeBytes,plan.EditBytes,warning},
-                en?$"Checked {plan.VolumeName}. No files were created and no drive was started.\n"+
-                    $"New copy and journal  {target} and {journal}\n"+
-                    $"Image size  {Display.Size(plan.ImageBytes)}    Initial copy budget  {Display.Size(plan.SeedBytes)}\n"+
-                    $"Free space needed on this PC  {Display.Size(plan.MinimumFreeBytes)}\n"+
-                    $"Estimated space for edits  {Display.Size(plan.EditBytes)}\nOriginal SHA-256  {plan.SourceSha256}\n{warning}":
-                    $"已核对 {plan.VolumeName}，未创建文件，未挂载盘符。\n副本和工作区  {target}、{journal}\n"+
-                    $"镜像大小  {Display.Size(plan.ImageBytes)}    首次复制预计占用  {Display.Size(plan.SeedBytes)}\n"+
-                    $"本机至少需可用  {Display.Size(plan.MinimumFreeBytes)}\n预计可写  {Display.Size(plan.EditBytes)}\n"+
-                    $"原件 SHA-256  {plan.SourceSha256}\n{warning}");
+            if(!opt.Json)
+            {
+                static void Line(string value)=>Console.WriteLine(Safe(value));
+                Line(en?$"Checked {plan.VolumeName}. No files were created and no drive was started.":
+                    $"已核对 {plan.VolumeName}，未创建文件，未挂载盘符。");
+                Line(en?$"New copy and journal  {target} and {journal}":$"副本和工作区  {target}、{journal}");
+                Line(en?$"Image size  {Display.Size(plan.ImageBytes)}    Initial copy budget  {Display.Size(plan.SeedBytes)}":
+                    $"镜像大小  {Display.Size(plan.ImageBytes)}    首次复制预计占用  {Display.Size(plan.SeedBytes)}");
+                Line(en?$"Free space needed on this PC  {Display.Size(plan.MinimumFreeBytes)}":
+                    $"本机至少需可用  {Display.Size(plan.MinimumFreeBytes)}");
+                Line(en?$"Estimated space for edits  {Display.Size(plan.EditBytes)}":$"预计可写  {Display.Size(plan.EditBytes)}");
+                Line(en?$"Original SHA-256  {plan.SourceSha256}":$"原件 SHA-256  {plan.SourceSha256}");
+                if(plan.SourceDisk is {} layout)
+                {
+                    Line(en?$"APFS partition  {Display.Size(plan.PartitionBytes)}    Sector size  {layout.SectorBytes} bytes":
+                        $"APFS 分区  {Display.Size(plan.PartitionBytes)}    扇区大小  {layout.SectorBytes} 字节");
+                    Line(en?$"Partition SHA-256  {plan.SourcePartitionSha256}":$"分区 SHA-256  {plan.SourcePartitionSha256}");
+                }
+                Line(warning);
+                return 0;
+            }
+            Emit(plan.SourceDisk==null?
+                new {type="copy-preview",source=Path.GetFileName(plan.Image),target,journal,
+                    plan.VolumeName,plan.VolumeId,plan.ContainerId,plan.Checkpoint,plan.ImageBytes,plan.SeedBytes,plan.UsesSparseStorage,
+                    plan.SourceSha256,expectedMatched=opt.Has("expected"),plan.MinimumFreeBytes,plan.EditBytes,warning}:
+                new {type="copy-preview",diskImage=true,source=Path.GetFileName(plan.Image),target,journal,
+                    plan.VolumeName,plan.VolumeId,plan.ContainerId,plan.Checkpoint,plan.ImageBytes,plan.SeedBytes,plan.UsesSparseStorage,
+                    plan.SourceDisk,plan.SourcePartitionSha256,plan.PartitionBytes,plan.SourceSha256,
+                    expectedMatched=opt.Has("expected"),plan.MinimumFreeBytes,plan.EditBytes,warning},"");
             return 0;
         }
         if(letter==null)throw new ArgumentException("Select a drive letter.");
@@ -164,8 +184,10 @@ internal static partial class Program
             }
             else Emit(new {type="detached",drive=ended},$"已卸载后台盘符 {ended.Root}。");
             if(!opt.Json && ended.NativeDiskSha256 is string whole)
-                Console.WriteLine(Safe($"已生成 {ended.NativeTargetName}。整份 .img 文件 SHA-256  {whole}"+
-                    $"\n其中的 APFS 分区 SHA-256  {ended.NativeSha256}"));
+            {
+                Console.WriteLine(Safe($"已生成 {ended.NativeTargetName}。整份 .img 文件 SHA-256  {whole}"));
+                Console.WriteLine(Safe($"其中的 APFS 分区 SHA-256  {ended.NativeSha256}"));
+            }
             else if(!opt.Json && ended.NativeSha256 is string digest)
                 Console.WriteLine(Safe($"已生成 {ended.NativeTargetName}，检查点 {ended.NativeXid}，完整 SHA-256  {digest}"));
             if(!opt.Json && ended.NativeHistoryKey is {} historyKey)
