@@ -490,6 +490,28 @@ the remaining hint. The reader checks six views and six hashes per
 format, including both journals. The `existing-hints` negative cases
 cover extra records, invalid labels and nonstandard attribute flags.
 
+### Check interrupted transfers on ordinary files
+
+Use the offline test checkout and optional Python environment. This
+test creates its own small synthetic image, change record and digest
+for each run. It never accepts existing writable files or mounts a
+volume. Keep at least 256 MiB free for the test.
+
+```powershell
+$report = & .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-recorded-file --synthetic-only
+if ($LASTEXITCODE -ne 0) { throw "Recorded transfer failed" }
+$report | & $python -I -B -X utf8 tools/check-existing-record.py
+```
+
+One transfer completes, one stops after the checkpoint flush and a
+third flushes only the first 512 bytes of the new primary. The test
+closes all three write-through handles before reopening them for read.
+It reconstructs both endpoints and saves them separately from the
+interrupted files. The Python check compares the entire observation
+against the intended cut, checks every page pair and reads six APFS
+views. These are application-level failures on a running Windows host.
+They do not establish hardware power-loss behavior.
+
 ### Check physical ownership across extent boundaries
 
 Run this test in the same offline checkout. The two files occupy
