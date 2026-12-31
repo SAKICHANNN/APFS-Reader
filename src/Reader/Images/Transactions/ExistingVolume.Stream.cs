@@ -192,9 +192,9 @@ internal sealed partial class ExistingVolume
             return edit;
         }
 
-        void Replace(ulong id,ReadOnlySpan<byte> bytes,long? patch=null)
+        (ImageTreeRecord Record,byte[] Name,byte[] Stream) Writable(ulong id)
         {
-            Need(id>=16 && id<nextFile && bytes.Length<=source.Length,"invalid file or payload over budget");
+            Need(id>=16 && id<nextFile,"invalid file");
             var record=Inode(id);
             ReadOnlySpan<byte> inode=record.Value;
             Need(inode.U64(8)==id && inode.U64(48)==0x8000 && inode.U32(68)==0 &&
@@ -203,6 +203,23 @@ internal sealed partial class ExistingVolume
                 "protected or unsupported inode");
             var (name,stream)=Split(inode);
             Links(id,inode.U64(0),name,inode.U32(56));
+            Need(rows.All(r=>Id(r)!=id || Type(r) is 3 or 5 or 6 or 8),"file has additional records");
+            return (record,name,stream);
+        }
+
+        void TouchFile(ulong id)
+        {
+            var (record,_,_)=Writable(id);
+            var value=record.Value.ToArray();
+            W32(value,64,unchecked(ReadUInt32LittleEndian(value.AsSpan(64))+1));
+            rows[rows.IndexOf(record)]=record with {Value=value};
+        }
+
+        void Replace(ulong id,ReadOnlySpan<byte> bytes,long? patch=null,JournalEdit? journal=null)
+        {
+            Need(bytes.Length<=source.Length,"payload over budget");
+            var (record,name,stream)=Writable(id);
+            ReadOnlySpan<byte> inode=record.Value;
             var previous=DetachExtents(id,stream);
             long length=bytes.Length;
             if(patch is long offset)
@@ -211,7 +228,15 @@ internal sealed partial class ExistingVolume
                 Need(offset>=0 && bytes.Length>0 && offset<=length-bytes.Length,"overwrite outside file");
             }
             var output=new Rewrite(this,id,previous);
-            output.Write(bytes,length,patch);
+            ulong written=(ulong)bytes.Length;
+            if(journal==null)output.Write(bytes,length,patch);
+            else
+            {
+                length=journal.After.Length;
+                Need(patch==null && bytes.IsEmpty && length>=0 && length<=source.Length &&
+                    (ulong)(journal.Before?.Length??0)==(stream.Length==0?0:U(stream)),"journal file binding");
+                written=output.WriteJournal(journal);
+            }
             output.Finish(length);
             if(length==0)stream=[];
             else
@@ -219,7 +244,7 @@ internal sealed partial class ExistingVolume
                 if(stream.Length==0)stream=new byte[40];
                 W64(stream,0,(ulong)length);
                 W64(stream,8,((ulong)length+B-1)/B*B);
-                W64(stream,24,unchecked(U(stream,24)+(ulong)bytes.Length));
+                W64(stream,24,unchecked(U(stream,24)+written));
                 rows.Add(new(Words((6UL<<60)|id),[1,0,0,0]));
             }
             var changed=Pack(inode,name,stream);

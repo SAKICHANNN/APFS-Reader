@@ -38,6 +38,7 @@ internal sealed partial class ExistingVolume
         internal ulong Xid {get{lock(gate)return current.Checkpoint.Xid;}}
         internal long Generation {get{lock(gate)return generation;}}
         internal byte[] Snapshot(){lock(gate)return current.image.ToArray();}
+        internal ExistingVolume Current{get{lock(gate)return current;}}
 
         internal Editor(ExistingVolume source,WorkspaceTree tree,CancellationToken cancel=default)
             :this(source,tree,null,cancel){}
@@ -172,7 +173,7 @@ internal sealed partial class ExistingVolume
                     (n.Parent==null || e.Parent?.ObjectId==state[binding.Parent].File) &&
                     (n.Folder || e.Length==n.Length && e.Readable==n.Body.Available),"published path or size");
                 if(n.Folder || !e!.Readable || !seen.Add(e.ObjectId))continue;
-                for(int offset=0;offset<n.Length;offset+=actual.Length)
+                for(long offset=0;offset<n.Length;offset+=actual.Length)
                 {
                     cancel.ThrowIfCancellationRequested();
                     int take=(int)Math.Min(actual.Length,n.Length-offset);
@@ -211,19 +212,14 @@ internal sealed partial class ExistingVolume
                 {
                     if(!names.Contains(n.Key))plan.TouchDirectory(b.File,0);
                 }
-                else if(data || !names.Contains(n.Key))
+                else if(data)
                 {
                     Need(n.Length>=0 && n.Length<=budget,"edited payload exceeds capacity");
                     budget-=n.Length;
-                    var bytes=new byte[(int)n.Length];
-                    for(int at=0;at<bytes.Length;at+=65536)
-                    {
-                        cancel.ThrowIfCancellationRequested();
-                        var part=bytes.AsSpan(at,Math.Min(65536,bytes.Length-at));
-                        Need(saved.Read(n,at,part)==part.Length,"short committed workspace data");
-                    }
-                    plan.Replace(b.File,bytes);
+                    plan.Replace(b.File,[],journal:new(before?.Info.Data,n.Info.Data!,
+                        (at,buffer)=>saved.Read(n,at,buffer)));
                 }
+                else if(!names.Contains(n.Key))plan.TouchFile(b.File);
                 plan.CopyTimes(b.File,n);
             }
             return changed.Count==0 && names.Count==0?null:plan;

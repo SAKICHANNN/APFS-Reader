@@ -20,6 +20,7 @@ internal static partial class Suite
             WorkspaceCalls.Existing(source,root);
             WorkspaceCalls.ReplayExisting(source,image,root);
         }
+        WorkspaceCalls.JournalRanges(root);
         Console.WriteLine($"PASS  {count-start} existing image managed callback checks");
     }
 
