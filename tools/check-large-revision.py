@@ -62,6 +62,8 @@ class Earlier(io.RawIOBase):
     """
 
     def __init__(self, source, header, hidden):
+        check(isinstance(header, bytes) and len(header) == 4096 and header[32:36] == b"NXSB",
+              "An earlier view needs a complete stored superblock page")
         self.source = source
         self.pages = {0: header, **{block: bytes(4096) for block in hidden}}
         source.seek(0)
@@ -89,7 +91,7 @@ class Earlier(io.RawIOBase):
         return length
 
 
-def checkpoints(stream, size, last):
+def descriptor_pairs(stream, size, last):
     # Only these synthetic layouts and their first six transactions. Nothing
     # here implements a general APFS recovery or checkpoint selection policy.
     stream.seek(0)
@@ -114,8 +116,13 @@ def checkpoints(stream, size, last):
     return {xid: (slot, pages[slot]) for xid, slot in slots.items()}
 
 
+def checkpoints(stream, size, last):
+    """Keep the raw NXSB page interface for file-content verifiers."""
+    return {xid: page for xid, (_, page) in descriptor_pairs(stream, size, last).items()}
+
+
 def read_history(reader, stream, size, start, last):
-    headers = checkpoints(stream, size, last)
+    headers = descriptor_pairs(stream, size, last)
     # Check the unmodified file first. A redirected read cannot establish
     # whether the independent library opens the current version directly.
     current = inspect(reader, stream, size, start, last, last)
