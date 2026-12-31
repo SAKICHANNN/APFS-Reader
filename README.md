@@ -106,7 +106,8 @@ Encrypted volumes, encrypted DMGs, Fusion containers and sealed system volumes a
 ### Edit a private APFS copy in Explorer
 
 In the desktop app, choose **Edit a copy**. Select a **test image**
-and a new filename on fixed local NTFS. Check the folders, volume
+(`.apfs` or a supported `.img`). The app suggests a new name with the
+same extension. Use fixed local NTFS. Check the folders, volume
 name and space estimates. Select a free letter and choose **Open copy**.
 When finished, close your files and choose **Disconnect and save**.
 Keep the original image and the changes file together. Save the
@@ -128,7 +129,7 @@ the app. The final filename appears only after successful verification.
 Keep the original and the journal next to the new file for recovery.
 
 For a [supported GPT disk image](docs/Architecture.md#saving-a-gpt-disk-copy),
-use `.img` for both filenames in **edit-drive**. Preview the copy first.
+keep `.img` for both filenames. Preview the copy first.
 Use the SHA-256 of the **whole file** with `--expected`. The partition
 check is separate. A new disk and partition ID help Windows tell the
 copies apart. The two versions still share their APFS identifiers.

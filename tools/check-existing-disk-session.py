@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import subprocess
 import sys
 
 
@@ -121,8 +122,39 @@ def commands(root, rows):
     print("PASS  44 disk CLI previews and refusals with no letter and unchanged inputs")
 
 
-def verify(reader, report, worker=False, cli=False):
-    check(not cli or worker, "Use the worker fixtures for CLI previews")
+def dialogs(root, rows):
+    """Exercise both sector sizes in each language without opening a picker or a drive."""
+    helpers = runpy.run_path(str(Path(__file__).with_name("check-edit-preview.py")))
+    exe = files["ROOT"] / "checks/bin/Release/net10.0-windows/Apfs.DesktopTests.exe"
+    screens = files["ROOT"] / "artifacts/screens"
+    flag = "--disk-copy-dialog"
+    for path in (exe, exe.with_suffix(".dll"), screens):
+        files["ordinary"](path)
+    check(exe.is_file() and flag.encode("utf-16-le") in exe.with_suffix(".dll").read_bytes(),
+          "Build the current Release desktop tests first")
+    before = helpers["fingerprints"](root, DISK)
+    check(len(before) == 12, "Unexpected desktop input folder")
+    for folder, pair, (source, *_) in rows:
+        language = "zh" if pair.startswith("fold") else "en"
+        sector = pair.split("-")[1]
+        child = subprocess.run([exe, flag, language, folder[-32:], sector, source],
+                               cwd=files["ROOT"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               check=True, timeout=120)
+        lines = child.stdout.decode("utf-8-sig").splitlines()
+        check(len(lines) == 2 and lines[1] == "PASS  isolated disk copy dialog " + language,
+              "Unexpected disk copy dialog result")
+        match = re.fullmatch(r"DIALOG  (copy-disk-" + language + r"-[a-f0-9]{32}\.png) scroll 0", lines[0])
+        check(match, "Unexpected desktop capture")
+        shot = screens / match[1]
+        files["ordinary"](shot)
+        check(shot.is_file() and 0 < shot.stat().st_size < 4 << 20, "Missing desktop capture")
+        print(lines[0])
+    check(helpers["fingerprints"](root, DISK) == before, "Desktop preview changed the inputs or created an output")
+    print("PASS  4 disk copy previews in two languages, both sector sizes and unchanged inputs")
+
+
+def verify(reader, report, worker=False, cli=False, desktop=False):
+    check(not (cli or desktop) or worker, "Use the worker fixtures for previews")
     rows = list(transcript(report, worker))
     check(len({row[0] for row in rows}) == 1, "Mixed runs")
     root = files["SCRATCH"] / rows[0][0]
@@ -149,6 +181,8 @@ def verify(reader, report, worker=False, cli=False):
     check(len(ids) == 16, "Unexpected GPT identity reuse")
     if cli:
         commands(root, rows)
+    if desktop:
+        dialogs(root, rows)
     if limited:
         print("LIMIT  libfmos cannot decode the original LZFSE fork. Compared both stored attributes.")
     detail = "10 APFS views including 2 idle copies" if worker else "16 APFS views and 8 native inode maps"
@@ -157,8 +191,9 @@ def verify(reader, report, worker=False, cli=False):
 
 if __name__ == "__main__":
     if (os.name != "nt" or not sys.flags.isolated or sys.stdin.isatty() or
-            sys.argv[1:] not in ([], ["--worker"], ["--worker", "--cli"])):
-        raise SystemExit("Pipe a report to python -I -B -X utf8 tools/check-existing-disk-session.py [--worker [--cli]]")
+            sys.argv[1:] not in ([], ["--worker"], ["--worker", "--cli"], ["--worker", "--desktop"])):
+        raise SystemExit("Pipe a report to python -I -B -X utf8 tools/check-existing-disk-session.py [--worker [--cli|--desktop]]")
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
-    verify(pyfsapfs, sys.stdin.buffer.read(4097), worker="--worker" in sys.argv, cli="--cli" in sys.argv)
+    verify(pyfsapfs, sys.stdin.buffer.read(4097), worker="--worker" in sys.argv,
+           cli="--cli" in sys.argv, desktop="--desktop" in sys.argv)

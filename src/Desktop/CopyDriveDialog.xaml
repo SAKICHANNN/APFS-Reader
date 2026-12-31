@@ -31,7 +31,8 @@
           <DockPanel Margin="0,5,0,0">
             <Button x:Name="PickSource" DockPanel.Dock="Right" Content="{x:Static word:DriveText.PickOriginal}"
                     Click="SourceClick" Margin="10,0,0,0" Tag="&#xE8E5;" MinWidth="142" Padding="11,6"
-                    AutomationProperties.AutomationId="PickOriginal" AutomationProperties.HelpText="{x:Static word:DriveText.CopyLimits}"/>
+                    ToolTip="{x:Static word:DriveText.CopyLimits}" AutomationProperties.AutomationId="PickOriginal"
+                    AutomationProperties.HelpText="{x:Static word:DriveText.CopyLimits}"/>
             <Border Style="{StaticResource InputShell}" Padding="10,6">
               <TextBlock x:Name="SourceName" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                          AutomationProperties.AutomationId="OriginalName" FontSize="13"/>
@@ -73,7 +74,8 @@
               </Grid>
             </StackPanel>
           </Border>
-          <TextBlock x:Name="Limits" Text="{x:Static word:DriveText.CopyLimits}" Style="{StaticResource Note}"/>
+          <TextBlock x:Name="Limits" Text="{x:Static word:DriveText.CopyGuide}" Style="{StaticResource Note}"
+                     ToolTip="{x:Static word:DriveText.CopyLimits}"/>
         </Grid>
         <ProgressBar x:Name="Busy" Visibility="Collapsed" Height="5" Margin="0,10,0,0" IsIndeterminate="True"
                      Maximum="100" AutomationProperties.AutomationId="CopyProgress"

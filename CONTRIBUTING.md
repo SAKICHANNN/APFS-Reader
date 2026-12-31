@@ -569,6 +569,13 @@ of the file digest, a stale digest, mismatched filenames and conflicting
 options. It checks the input directory and hashes again after the last
 preview. No test passes a drive letter.
 
+With the Release desktop checks built, pass `--worker --desktop` to
+the same script. It checks four hidden **Edit a copy** dialogs with
+both sector sizes, English and Chinese, narrow and normal windows.
+The checks use a fixed set of choices and never display a file picker,
+query connected drives or start a worker. The captures stay under
+`artifacts/screens`.
+
 ### Save an existing multi-chunk image
 
 Run `existing-flat` with the Release tests for an optional stored-file

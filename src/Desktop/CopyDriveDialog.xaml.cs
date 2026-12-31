@@ -21,6 +21,8 @@ public partial class CopyDriveDialog:Window
     string? source;
     CancellationTokenSource? checking;
     bool leaving;
+    bool Disk=>source?.EndsWith(".img",StringComparison.OrdinalIgnoreCase)==true;
+    string Extension=>Disk?".img":".apfs";
     internal NativeCopyPlan? Plan {get;private set;}
     internal char? SelectedLetter=>Letter.SelectedItem is string {Length:2} text?text[0]:null;
 
@@ -68,29 +70,39 @@ public partial class CopyDriveDialog:Window
         Limits.Visibility=Visibility.Visible;
         ShowLocation(TargetName,Folder,null,DriveText.CopyTargetHint);
         Volume.ToolTip=null;
-        Warning.Text=DriveText.CopyPrivacy;
+        Warning.Text=Disk?DriveText.CopyDiskPrivacy:DriveText.CopyPrivacy;
         Message("");
     }
 
     internal void SetSource(string? image)
     {
         if(checking!=null || leaving)return;
-        ClearChoice();
         source=image;
+        ClearChoice();
         ShowLocation(SourceName,SourceFolder,image,DriveText.CopySourceHint);
         PickTarget.IsEnabled=image!=null;
     }
+
+    internal static OpenFileDialog SourcePicker()=>new()
+    {
+        AddToRecent=false,DereferenceLinks=false,CheckFileExists=true,Multiselect=false,
+        AddExtension=false,Filter=DriveText.CopyFilter,Title=DriveText.CopySource
+    };
+
+    internal SaveFileDialog TargetPicker()=>new()
+    {
+        AddToRecent=false,DereferenceLinks=false,CheckPathExists=true,CreateTestFile=false,
+        CreatePrompt=false,OverwritePrompt=false,AddExtension=true,DefaultExt=Extension,
+        FileName=Path.GetFileNameWithoutExtension(source)+DriveText.CopySuffix+Extension,
+        Filter=Disk?SetupText.DiskFilter:SetupText.ImageFilter,Title=DriveText.CopyTarget
+    };
 
     void SourceClick(object sender,RoutedEventArgs e)
     {
         if(checking!=null || leaving)return;
         try
         {
-            var picker=new OpenFileDialog
-            {
-                AddToRecent=false,DereferenceLinks=false,CheckFileExists=true,Multiselect=false,
-                DefaultExt=".apfs",Filter=SetupText.ImageFilter,Title=DriveText.CopySource
-            };
+            var picker=SourcePicker();
             if(picker.ShowDialog(this)==true)
             {
                 SetSource(picker.FileName);
@@ -105,13 +117,7 @@ public partial class CopyDriveDialog:Window
         if(checking!=null || leaving || source==null)return;
         try
         {
-            var picker=new SaveFileDialog
-            {
-                AddToRecent=false,DereferenceLinks=false,CheckPathExists=true,CreateTestFile=false,
-                CreatePrompt=false,OverwritePrompt=false,AddExtension=true,DefaultExt=".apfs",
-                FileName=Path.GetFileNameWithoutExtension(source)+DriveText.CopySuffix,
-                Filter=SetupText.ImageFilter,Title=DriveText.CopyTarget
-            };
+            var picker=TargetPicker();
             if(picker.ShowDialog(this)==true)await CheckDestination(picker.FileName);
         }
         catch(Exception ex){ClearChoice();Message(Display.Error(ex));}
@@ -162,6 +168,11 @@ public partial class CopyDriveDialog:Window
         try
         {
             ShowLocation(TargetName,Folder,destination,DriveText.CopyTargetHint);
+            if(!destination.EndsWith(Extension,StringComparison.OrdinalIgnoreCase))
+            {
+                Message(DriveText.CopyExtension(Extension));
+                return;
+            }
             string? expected=previous(image);
             var progress=new Progress<ScanProgress>(update=>ShowScan(attempt,update));
             var plan=await Task.Run(()=>NativeVolumes.PreviewCopy(image,destination,
@@ -183,7 +194,7 @@ public partial class CopyDriveDialog:Window
             Needed.Text=DriveSpace.Format(plan.MinimumFreeBytes,true);
             Available.Text=DriveSpace.Format(plan.EditBytes);
             if(plan.UsesSparseStorage)
-                Warning.Text=DriveText.CopyPrivacy+" "+DriveText.CopyTransfer(DriveSpace.Format(plan.ImageBytes,true));
+                Warning.Text+=" "+DriveText.CopyTransfer(DriveSpace.Format(plan.ImageBytes,true));
             Limits.Visibility=Visibility.Collapsed;
             Ready.Visibility=Visibility.Visible;
             Plan=plan;

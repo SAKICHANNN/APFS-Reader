@@ -259,7 +259,9 @@ public partial class DriveCenter
             !DriveController.SameConnection(known.Start,ended) || Path.GetFileName(known.Path)!=ended.NativeTargetName)return;
         if(ended.NativeExistingSha256!=null)editedCopies[known.Path]=ended.NativeDiskSha256??ended.NativeSha256;
         else if(ended.NativeXid>=2)previousImages[known.Path]=(ended.NativeDiskSha256??ended.NativeSha256,ended.NativeHistoryKey);
-        if(ended.NativeDisk!=null)return;
+        // A generated GPT disk has a separate flat base. An edited disk
+        // binds the journal to the complete original disk image.
+        if(ended.NativeDisk!=null && ended.NativeExistingSha256==null)return;
         string log=NativeVolumes.WorkspacePath(known.Path);
         if(NativeImages.HasImageWorkspaceReceipt(ended) && Path.GetFileName(log)==ended.WorkspaceName &&
             Path.GetFileName(known.Backing)==ended.SourceName)

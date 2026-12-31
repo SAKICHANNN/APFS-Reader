@@ -28,7 +28,7 @@ internal static partial class Program
         if(args.Length>0 && args[0] is "--center-external" or "--center-read" or "--center-image")return CenterExternal.Run(args);
         try
         {
-            if(args is ["--revision-dialog" or "--disk-revision-dialog" or "--copy-dialog",var language,..])
+            if(args is ["--revision-dialog" or "--disk-revision-dialog" or "--copy-dialog" or "--disk-copy-dialog",var language,..])
                 UiLanguage.Start(["--lang",language],System.Globalization.CultureInfo.InvariantCulture);
             Directory.CreateDirectory(Screens);
             app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
@@ -109,7 +109,7 @@ internal static partial class Program
     }
     static async Task Checks(string[] args)
     {
-        if(args is ["--copy-dialog",..])
+        if(args is ["--copy-dialog" or "--disk-copy-dialog",..])
         {
             await CopyDialogChecks(args);
             return;

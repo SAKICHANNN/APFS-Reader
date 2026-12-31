@@ -9,6 +9,19 @@ import subprocess
 import sys
 
 
+def fingerprints(folder, limit):
+    helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
+    ordinary, require = helpers["ordinary"], helpers["require"]
+    ordinary(folder)
+    results = {}
+    for path in folder.iterdir():
+        ordinary(path)
+        info = path.stat()
+        require(path.is_file() and info.st_nlink == 1 and 0 < info.st_size <= limit, "Invalid test file")
+        with path.open("rb") as stream:
+            results[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return results
+
 def previews(folder, limit):
     helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
     root, ordinary, require = helpers["ROOT"], helpers["ordinary"], helpers["require"]
@@ -18,14 +31,7 @@ def previews(folder, limit):
         require(path.exists(), "Build the CLI and generate the test case first")
 
     def snapshot():
-        results = {}
-        for path in folder.iterdir():
-            ordinary(path)
-            info = path.stat()
-            require(path.is_file() and info.st_nlink == 1 and 0 < info.st_size <= limit, "Invalid test file")
-            with path.open("rb") as stream:
-                results[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
-        return results
+        return fingerprints(folder, limit)
 
     def preview(image, target, *extra, code=0):
         run = subprocess.run([tool, "edit-drive", "--preview", "--image", image, "--to", target,

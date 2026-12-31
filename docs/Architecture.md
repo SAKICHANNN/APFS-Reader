@@ -624,7 +624,9 @@ preview includes `diskImage`, the original `sourceDisk` layout,
 The copy gets new GPT IDs only when an edit session is requested.
 The flat `.apfs` preview has no disk fields.
 
-The **Edit a copy** dialog takes a snapshot of the drive manager's
+The **Edit a copy** dialog keeps the source extension when proposing a
+new name. A disk journal still belongs with the original whole file.
+The dialog takes a snapshot of the drive manager's
 available letters. It excludes known open volumes, invalidates the
 plan on an input change and checks a copy saved by the same window
 against its recorded digest. This local view cannot rule out another

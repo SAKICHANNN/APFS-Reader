@@ -2,6 +2,7 @@ using Apfs.Desktop;
 using Apfs.Reader;
 using System.IO;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Media;
@@ -16,24 +17,29 @@ internal static partial class Program
     // and receives only injected letters and a synthetic status.
     static async Task CopyDialogChecks(string[] args)
     {
+        bool disk=args[0]=="--disk-copy-dialog";
         Need(args.Length is 3 or 5 && args[1] is "en" or "zh" && Guid.TryParseExact(args[2],"N",out _) &&
-            (args.Length==3 || Guid.TryParseExact(args[3],"N",out _) &&
+            (args.Length==3?!disk:(disk?args[3] is "512" or "4096":Guid.TryParseExact(args[3],"N",out _)) &&
                 args[4].Length==64 && args[4].All(Uri.IsHexDigit)),
             "bounded copy dialog arguments");
         bool en=args[1]=="en";
-        string root=Path.Combine(Root,"scratch","existing-request-"+args[2]);
+        string root=Path.Combine(Root,"scratch",(disk?"disk-request-":"existing-request-")+args[2]);
         foreach(string d in new[]{Root,Screens,Path.GetDirectoryName(root)!,root})
             Need((File.GetAttributes(d)&FileAttributes.ReparsePoint)==0,"ordinary test directory");
-        string image=Path.Combine(root,(en?"sensitive":"folded")+"-source.apfs");
-        string target=Path.Combine(root,en?"Family photos - edited.apfs":"旅行相册 - 副本.apfs");
-        string hash=en?"8E7AE7CB2B6D27C48F465635D000AA4A5004CBC21CF5777B681F7369C414CCC2":
+        string leaf=disk?(en?"exact-":"fold-")+args[3]+".img":(en?"sensitive":"folded")+"-source.apfs";
+        string image=Path.Combine(root,leaf);
+        string ext=disk?".img":".apfs";
+        string target=Path.Combine(root,(en?"Family photos - edited":"旅行相册 - 副本")+ext);
+        string apfs=en?"8E7AE7CB2B6D27C48F465635D000AA4A5004CBC21CF5777B681F7369C414CCC2":
             "2E4275103DA21CD40777C16679CE66D55ECC7D7EBCE3A3A5EDD873415860BB34";
+        string hash=disk?args[4]:apfs;
         void Check()
         {
-            Need((File.GetAttributes(image)&FileAttributes.ReparsePoint)==0 && new FileInfo(image).Length==4<<20,
+            Need((File.GetAttributes(image)&FileAttributes.ReparsePoint)==0 && new FileInfo(image).Length==(disk?6:4)<<20,
                 "bounded input");
-            using var file=File.OpenRead(image);
-            Need(Convert.ToHexString(SHA256.HashData(file))==hash && !File.Exists(target) &&
+            var bytes=File.ReadAllBytes(image);
+            Need(Convert.ToHexString(SHA256.HashData(bytes.AsSpan(disk?1<<20:0,4<<20)))==apfs &&
+                Convert.ToHexString(SHA256.HashData(bytes))==hash && !File.Exists(target) &&
                 !File.Exists(NativeVolumes.WorkspacePath(target)),"pinned original and no outputs");
         }
         Check();
@@ -134,6 +140,8 @@ internal static partial class Program
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Need(!dialog.Apply.IsEnabled && !dialog.PickTarget.IsEnabled && dialog.Plan==null &&
                 dialog.SelectedLetter=='T' && dialog.Title==(en?"Edit an APFS copy":"编辑 APFS 副本") &&
+                dialog.Limits.Text==DriveText.CopyGuide && dialog.PickSource.ToolTip as string==DriveText.CopyLimits &&
+                AutomationProperties.GetHelpText(dialog.PickSource).Contains("4096") &&
                 AutomationProperties.GetHelpText(dialog.PickSource).Contains("512 MiB") &&
                 AutomationProperties.GetHelpText(dialog.PickSource).Contains("64 GiB") &&
                 AutomationProperties.GetHelpText(dialog.PickSource).Contains("NTFS"),"no default source");
@@ -143,6 +151,18 @@ internal static partial class Program
                 AutomationProperties.GetHelpText(dialog.SourceFolder)==longFolder,"keep the final folder visible");
             dialog.SetSource(image);
             Need(dialog.PickTarget.IsEnabled && !dialog.Apply.IsEnabled,"source alone is insufficient");
+            var original=CopyDriveDialog.SourcePicker();
+            var save=dialog.TargetPicker();
+            Need(original.Filter.EndsWith("|*.apfs;*.img") && !original.DereferenceLinks && !original.AddToRecent,
+                "allow both APFS image formats without following shortcuts");
+            // WPF strips the leading dot when storing DefaultExt.
+            Need(save.DefaultExt==ext[1..] && save.Filter.EndsWith("|*"+ext) && save.AddExtension &&
+                save.FileName==Path.GetFileNameWithoutExtension(image)+DriveText.CopySuffix+ext &&
+                !save.DereferenceLinks && !save.CreateTestFile && !save.AddToRecent,
+                "file pickers preserve the input format and avoid test files");
+            await dialog.CheckDestination(Path.ChangeExtension(target,disk?".apfs":".img"));
+            Need(dialog.Plan==null && !dialog.Apply.IsEnabled && dialog.StatusLine.Text==DriveText.CopyExtension(ext),
+                "a mismatched extension cannot open a copy");
             await dialog.CheckDestination(target);
             var plan=dialog.Plan??throw new IOException(dialog.StatusLine.Text);
             Need(dialog.Apply.IsEnabled && dialog.Ready.IsVisible && plan.SourceSha256==hash &&
@@ -157,12 +177,17 @@ internal static partial class Program
             Need(!dialog.Apply.IsEnabled && dialog.StatusLine.IsVisible,"explicit letter");
             dialog.Letter.SelectedIndex=0;
             Need(dialog.SelectedLetter=='Q' && dialog.Apply.IsEnabled && !dialog.StatusLine.IsVisible,"new choice");
-            await CheckLayout(dialog,"");
-            if(args.Length==5)await LargeCheck();
+            Need(plan.PartitionBytes==4<<20 && plan.ImageBytes==(disk?6:4)<<20 &&
+                (disk?plan.SourcePartitionSha256==apfs && plan.SourceDisk?.SectorBytes.ToString()==args[3] &&
+                    dialog.Warning.Text==DriveText.CopyDiskPrivacy:
+                    plan.SourceDisk==null && plan.SourcePartitionSha256==null && dialog.Warning.Text==DriveText.CopyPrivacy),
+                "whole disk check and shared volume warning");
+            await CheckLayout(dialog,disk?"disk-":"");
+            if(!disk && args.Length==5)await LargeCheck();
             await dialog.CheckDestination(image);
             Need(!dialog.Apply.IsEnabled && dialog.Plan==null && dialog.StatusLine.IsVisible &&
                 !dialog.Ready.IsVisible,"bad destination clears prior plan");
-            remembered=new string('B',64);
+            remembered=disk?apfs:new string('B',64);
             await dialog.CheckDestination(target);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Need(!dialog.Apply.IsEnabled && dialog.Plan==null && dialog.StatusLine.Text==DriveText.CopyChanged,
@@ -172,7 +197,8 @@ internal static partial class Program
             Need(dialog.Apply.IsEnabled,"an original can be checked without a previous receipt");
             dialog.SetSource(null);
             Need(!dialog.Apply.IsEnabled && !dialog.PickTarget.IsEnabled && dialog.Plan==null &&
-                !dialog.Folder.IsVisible,"changing source clears both names");
+                !dialog.Folder.IsVisible && dialog.Warning.Text==DriveText.CopyPrivacy,
+                "changing source clears both names and the disk warning");
 
             foreach(string mode in new[]{"busy","letter","runtime","cancel"})
             {
@@ -199,12 +225,23 @@ internal static partial class Program
             {
                 SessionId=Guid.NewGuid(),HostPid=123,StartedUtc=DateTimeOffset.UtcNow,Letter='Q',SourceKind="image",
                 VolumeName=plan.VolumeName,VolumeId=plan.VolumeId,ContainerId=plan.ContainerId,VolumeSerialNumber=11,
-                VolumeXid=plan.Checkpoint,Checkpoint=plan.Checkpoint,Capacity=plan.ImageBytes,Partition=1,ReadOnly=false,
+                VolumeXid=plan.Checkpoint,Checkpoint=plan.Checkpoint,Capacity=plan.PartitionBytes,Partition=1,ReadOnly=false,
                 SourceName=Path.GetFileName(image),WorkspaceName=Path.GetFileName(plan.Workspace),
-                NativeExistingSha256=hash,NativeTargetName=Path.GetFileName(target),NativeCapacityBytes=plan.ImageBytes,
+                NativeExistingSha256=hash,NativeTargetName=Path.GetFileName(target),NativeCapacityBytes=plan.PartitionBytes,
                 NativeXid=(int)plan.Checkpoint,NativeGeneration=0,NativeFreeBytes=plan.EditBytes,
                 NativeContainerId=plan.ContainerId,NativeVolumeId=plan.VolumeId
             };
+            if(plan.SourceDisk is {} layout)
+            {
+                // Use the wire shape consumed by the manager. The reader
+                // keeps the original disk binding internal.
+                var node=JsonSerializer.SerializeToNode(sample)!.AsObject();
+                node["NativeExistingDisk"]=JsonSerializer.SerializeToNode(new{Layout=layout,PartitionSha256=apfs});
+                sample=(node.Deserialize<DriveStatus>()!) with
+                {
+                    NativeDisk=new(layout.SectorBytes,plan.PartitionBytes,Guid.NewGuid(),Guid.NewGuid())
+                };
+            }
             foreach(bool home in new[]{true,false})
             {
                 var card=new DriveCard(sample,home);
@@ -236,10 +273,11 @@ internal static partial class Program
                 Need(!simple.PickTarget.IsEnabled && simple.SelectedLetter=='T',
                     "do not carry an advanced selection to Home");
                 simple.Close();
-                var idle=sample with{WorkspaceGeneration=0,WorkspaceBytes=4096,WorkspaceFreeBytes=plan.ImageBytes,
-                    WorkspaceSha256=new string('A',64),NativeSha256=hash};
+                string saved=disk?new string('D',64):hash;
+                var idle=sample with{WorkspaceGeneration=0,WorkspaceBytes=4096,WorkspaceFreeBytes=plan.PartitionBytes,
+                    WorkspaceSha256=new string('A',64),NativeSha256=apfs,NativeDiskSha256=disk?saved:null};
                 manager.RememberPublication(idle);
-                Need(manager.SelectedReceipt==null && manager.SavedDigest.Text==hash,
+                Need(manager.SelectedReceipt==null && manager.SavedDigest.Text==saved,
                     "image digest is not a generated-volume receipt");
                 manager.RememberImageLog(idle);
                 Need(manager.HistoryRows.Items.Count==2 && manager.SelectedReceipt==null &&
@@ -247,7 +285,7 @@ internal static partial class Program
                     manager.SavedDigest.Text==idle.WorkspaceSha256 && manager.HomeSaved.Visibility==Visibility.Visible,
                     "journal proof available separately");
                 manager.HistoryRows.SelectedIndex=1;
-                Need(manager.SelectedImageCheck==null && manager.SavedDigest.Text==hash &&
+                Need(manager.SelectedImageCheck==null && manager.SavedDigest.Text==saved &&
                     manager.HomeSaved.Visibility==Visibility.Collapsed,"switching proof type clears the export action");
             }
             finally
@@ -258,6 +296,6 @@ internal static partial class Program
         }
         finally{dialog.Close();}
         Check();
-        Console.WriteLine("PASS  isolated copy dialog "+args[1]);
+        Console.WriteLine("PASS  isolated "+(disk?"disk ":"")+"copy dialog "+args[1]);
     }
 }
