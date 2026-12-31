@@ -495,6 +495,14 @@ retire only real data pages. Filling the last hole clears the flag and
 removes the count. This layout is independent of how Windows stores
 the image file itself.
 
+When a file grows, each 64 KiB journal window has a known prefix. It
+comes from the original file up to its retained length, or from a
+committed journal record. Whole APFS pages beyond that prefix become
+holes. A partial page keeps its prefix and gets a zero tail. A write at
+the end of a window can materialize its entire prefix, including zeros.
+The editor makes no inference from the byte value alone. Admission
+still budgets for the full resized range until the save is complete.
+
 On larger images the allocator first looks for a free page in the same
 4 MiB band as the nonzero page being replaced. This can reuse storage
 already charged to the sparse copy. It skips pages held by either view

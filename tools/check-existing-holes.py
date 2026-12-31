@@ -15,16 +15,21 @@ NAME = "holes.bin"
 
 
 def transcript():
-    check(sys.argv[1:] in ([], ["--session"]) and sys.flags.isolated and not sys.stdin.isatty(),
-          "Pipe a hole test result to python -I -B -X utf8 tools/check-existing-holes.py [--session]")
-    active = bool(sys.argv[1:])
+    check(sys.argv[1:] in ([], ["--session"], ["--growth"]) and sys.flags.isolated and not sys.stdin.isatty(),
+          "Pipe a hole test result to python -I -B -X utf8 tools/check-existing-holes.py [--session|--growth]")
+    if sys.argv[1:] == ["--session"]:
+        pattern = rb"HOLESESSION  (hole-session-[0-9a-f]{32})((?: [0-9A-F]{64}){7})"
+        ending = b"sparse callback checks"
+    elif sys.argv[1:] == ["--growth"]:
+        pattern = rb"HOLEGROW  (hole-growth-[0-9a-f]{32})((?: [0-9A-F]{64}){4})"
+        ending = b"sparse growth checks"
+    else:
+        pattern = rb"HOLES  (holes-[0-9a-f]{32})((?: [0-9A-F]{64}){9})"
+        ending = b"native hole checks"
     data = sys.stdin.buffer.read(1025)
     lines = data.removeprefix(b"\xef\xbb\xbf").splitlines()
-    ending = b"sparse callback checks" if active else b"native hole checks"
     check(len(data) <= 1024 and len(lines) == 2 and
           re.fullmatch(rb"PASS  [1-9][0-9]* " + ending, lines[1]), "Incomplete test")
-    pattern = (rb"HOLESESSION  (hole-session-[0-9a-f]{32})((?: [0-9A-F]{64}){7})" if active else
-               rb"HOLES  (holes-[0-9a-f]{32})((?: [0-9A-F]{64}){9})")
     match = re.fullmatch(pattern, lines[0])
     check(match, "Unexpected sparse file report")
     return base["SCRATCH"] / match[1].decode("ascii"), match[2].split()
@@ -33,6 +38,15 @@ def transcript():
 def expected(tag):
     def pattern(version, length):
         return bytes((73 * i + 41 * version) & 255 for i in range(length))
+    if tag == "inherited":
+        return pattern(11, 20 * PAGE + 29), set(range(21))
+    if tag in ("prefix", "gap"):
+        body = bytearray(48 * PAGE + 123)
+        if tag == "gap":
+            return bytes(body), set()
+        body[:PAGE + 7] = pattern(11, PAGE + 7)
+        body[32 * PAGE:32 * PAGE + 2] = b"IJ"
+        return bytes(body), {0, 1, 16, 32}
     body = bytearray(37 * PAGE - 13)
     body[17 * PAGE:18 * PAGE] = pattern(23, PAGE)
     backed = {17}
@@ -78,10 +92,11 @@ def inspect(reader, data, tag, xid, prior):
         try:
             item = image.volumes[0].root_directory.get_sub_file_entry_by_name(name)
             page = 0
-            check(item.identifier == 16 and item.number_of_extents <= 37, "Sparse file lookup")
+            pages = (len(body) + PAGE - 1) // PAGE
+            check(item.identifier == 16 and item.number_of_extents <= pages, "Sparse file lookup")
             for i in range(item.number_of_extents):
                 offset, length, flags = item.get_extent(i)
-                check(0 <= offset <= SIZE - length and 0 < length <= 37 * PAGE and
+                check(0 <= offset <= SIZE - length and 0 < length <= (pages - page) * PAGE and
                       offset % PAGE == length % PAGE == 0 and flags == 0, "Invalid extent")
                 for j in range(0, length, PAGE):
                     if offset:
@@ -133,11 +148,33 @@ def session(reader, folder, digests):
     print("PASS  7 session hashes, 13 sparse file views, extent maps and contents")
 
 
+def growth(reader, folder, digests):
+    source, _, saved, replay = (load(folder, name, digest) for name, digest in zip(
+        ("source.apfs", "saved.apfswork", "saved.apfs", "replay.apfs"), digests, strict=True))
+    original = inspect(reader, source, "inherited", 2, {})
+    for image, latest in ((saved, 4), (replay, 3)):
+        inspect(reader, image, "gap", latest, {})
+        with io.BytesIO(image) as stream:
+            pairs = history["descriptor_pairs"](stream, SIZE, latest)
+            for xid in range(2, latest):
+                hide = [n for t, (slot, _) in pairs.items() if t > xid for n in (slot - 1, slot)]
+                with history["Earlier"](stream, pairs[xid][1], hide) as view:
+                    result = inspect(reader, view.read(SIZE), "inherited" if xid == 2 else "prefix", xid, {})
+                if xid == 2:
+                    check(result == original, "Older dense page mapping changed")
+                else:
+                    check(result[0] == original[0] and set(result.values()) & set(original.values()) == {original[0]},
+                          "Incorrect reuse of dense file pages")
+    print("PASS  4 growth hashes, 6 file views, explicit zeros and implicit holes")
+
+
 def main():
     folder, digests = transcript()
     base["ordinary"](folder)
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
+    if sys.argv[1:] == ["--growth"]:
+        return growth(pyfsapfs, folder, digests)
     if sys.argv[1:]:
         return session(pyfsapfs, folder, digests)
     original = {}

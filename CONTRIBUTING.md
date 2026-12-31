@@ -499,6 +499,12 @@ a data page down to five bytes and grows the file again. The reader
 checks the zeros after the cut, the renamed file, both journal replays
 and the retained versions after the last real page is removed.
 
+Run `existing-hole-growth --synthetic-only` with the Python option
+`--growth` for a dense input. It retains a short prefix, explicitly
+writes a zero page and leaves gaps. A second resize discards the entire
+file body and restores only the length. The independent check compares
+six views and verifies which pages still have physical backing.
+
 ### Independent readback after an interrupted session
 
 Use the same optional Python environment on a checkout with at least
@@ -756,6 +762,9 @@ An idle flush must leave zero space for growth. The test uses zero-filled
 ranges and six markers. Both saved files must use less than 48 MiB
 each on NTFS. Check the output with the same Python script.
 It verifies the seam at 256 MiB in both saved views and the rebuilt copy.
+It also checks that the APFS file itself needs only 17 data pages after
+the first save and 33 after the second. The journal stores each changed
+64 KiB window through the last byte edited in that window.
 
 To test the next limit, add `4096` after `--synthetic-only` in either
 command. The 4 GiB control allows 512 MiB between saves and 1 GiB

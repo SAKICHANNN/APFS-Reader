@@ -92,6 +92,15 @@ internal static partial class Suite
                 bool final=replay || cp.Xid==4;
                 long length=!full?0:cumulative && final?aggregate:portion;
                 Require(item?.ObjectId==16 && item.Length==length,"stream size and ID");
+                if(cumulative && full)
+                {
+                    var runs=((ExtentData)item!.Data!).Parts.ToArray();
+                    long gap=portion-WorkspaceData.Page-Bs;
+                    Require(runs.Where(r=>r.Physical==0).Select(r=>(r.Logical,r.Count))
+                        .SequenceEqual(Enumerable.Range(0,final?2:1).Select(i=>(i*portion+Bs,gap))) &&
+                        runs.Where(r=>r.Physical!=0).Sum(r=>r.Count)==(final?33:17)*Bs,
+                        "implicit gaps survive publication and recovery");
+                }
                 for(long at=0;at<length;at+=actual.Length)
                 {
                     int take=(int)Math.Min(actual.Length,length-at);

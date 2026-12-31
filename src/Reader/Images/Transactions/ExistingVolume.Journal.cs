@@ -24,6 +24,22 @@ internal sealed partial class ExistingVolume
 
         sealed partial class Rewrite
         {
+            // Missing bytes beyond a window's inherited or committed
+            // prefix are implicit zeros. Only whole pages there are holes.
+            // If a truncate discarded old pages, retire their real owners.
+            void Gap(int pages)
+            {
+                int left=pages;
+                while(left>0 && More)
+                {
+                    int n=Math.Min(left,Remaining);
+                    Consume(n,false);
+                    left-=n;
+                }
+                AppendLogical(result,0,pages);
+                logical=checked(logical+pages);
+            }
+
             internal ulong WriteJournal(JournalEdit edit)
             {
                 var buffer=new byte[WorkspaceData.Page];
@@ -40,18 +56,22 @@ internal sealed partial class ExistingVolume
                             Consume(n/B,true);
                             continue;
                         }
-                        Need(edit.Read(at,buffer.AsSpan(0,n))==n,"short committed workspace data");
-                        if(n%B!=0)buffer.AsSpan(n,B-n%B).Clear();
-                        JournalBlock? block=null;
-                        if(edit.Log!=null && edit.After.PageIndex.TryGetValue(at/WorkspaceData.Page,out var chunk))
-                            block=new(edit.Log,chunk);
-                        for(int i=0;i<n;i+=B)
+                        bool local=edit.After.PageIndex.TryGetValue(at/WorkspaceData.Page,out var chunk);
+                        int prefix=local?chunk.Length:(int)Math.Clamp(edit.After.SourceLimit-at,0,n);
+                        Need(prefix>=0 && prefix<=n,"journal window length");
+                        if(prefix>0)
                         {
-                            int address=Put(buffer.AsSpan(i,B),PriorPage(),
-                                block!=null && i<block.Chunk.Length?block:null,i);
-                            if(address<0)continue;
-                            written+=(uint)Math.Min(B,n-i);
+                            Need(edit.Read(at,buffer.AsSpan(0,prefix))==prefix,"short committed workspace data");
+                            if(prefix%B!=0)buffer.AsSpan(prefix,B-prefix%B).Clear();
+                            JournalBlock? block=local && edit.Log!=null?new(edit.Log,chunk):null;
+                            for(int i=0;i<prefix;i+=B)
+                            {
+                                int address=Put(buffer.AsSpan(i,B),PriorPage(),block,i);
+                                if(address>=0)written+=(uint)Math.Min(B,n-i);
+                            }
                         }
+                        int holes=(n+B-1)/B-(prefix+B-1)/B;
+                        if(holes>0)Gap(holes);
                     }
                     return written;
                 }

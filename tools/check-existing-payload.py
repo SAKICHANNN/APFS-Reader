@@ -75,6 +75,31 @@ def transcript():
     raise ValueError("Unsupported payload length")
 
 
+def sparse_map(entry, portion, final, capacity):
+    # A local journal window stores the complete prefix through the
+    # final edit. Gaps start at the next full APFS block boundary.
+    want = [(4096, portion - WINDOW)]
+    if final:
+        want.append((portion + 4096, 2 * portion - WINDOW))
+    check(0 < entry.number_of_extents <= 35, "Unexpected sparse extent count")
+    logical = 0
+    holes, physical = [], set()
+    for index in range(entry.number_of_extents):
+        start, length, flags = entry.get_extent(index)
+        check(flags == 0 and 0 < length <= entry.size - logical and 0 <= start <= capacity - length and
+              start % 4096 == length % 4096 == 0, "Invalid extent in sparse file")
+        if start == 0:
+            holes.append((logical, logical + length))
+        else:
+            check(length <= 33 * 4096, "Unexpected dense allocation")
+            for page in range(start, start + length, 4096):
+                check(page not in physical, "Duplicate physical page")
+                physical.add(page)
+        logical += length
+    check(logical == entry.size and holes == want and len(physical) == (33 if final else 17),
+          "Incorrect sparse APFS file mapping")
+
+
 def inspect(reader, stream, xid, full, patched, cumulative, capacity, portion):
     stream.seek(0)
     nx = stream.read(4096)
@@ -100,6 +125,7 @@ def inspect(reader, stream, xid, full, patched, cumulative, capacity, portion):
                     check(entry.read(take) == data, f"Wrong data at byte {at}")
                 check(entry.get_offset() == length and not entry.read(1), "Unexpected data past EOF")
                 if cumulative:
+                    sparse_map(entry, portion, patched, capacity)
                     entry.seek(portion - 2)
                     seam = bytes([17, 63, 97, 213] if patched else [17, 63])
                 else:
