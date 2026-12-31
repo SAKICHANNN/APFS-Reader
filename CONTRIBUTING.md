@@ -585,6 +585,21 @@ checks the exact interrupted bytes, all planned transfers and 25 APFS
 views per case. It also checks that an incorrect hash fails. The test
 covers process exits with the OS still running.
 
+### Exit after the journal commit but before a native intent
+
+```powershell
+& $python -I -B -X utf8 tools/check-later-journal.py
+```
+
+The writer exits on its eighth native save before creating any files
+for that transaction. The parent retains the previous intent hash and
+measures the closed journal separately. Two fresh readers must produce
+identical candidates in memory. The independent reader checks both
+histories, the last complete native image and the proposed contents.
+An incorrect intent or journal hash must fail without emitting an image.
+The review leaves all generated files in place and treats the later
+journal's freshness as unknown.
+
 ### Check physical ownership across extent boundaries
 
 Run this test in the same offline checkout. The two files occupy

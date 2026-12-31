@@ -148,10 +148,16 @@ def intents(folder, steps, head):
     check(previous.hex().upper().encode("ascii") == head, "Wrong terminal intent anchor")
 
 
-def verify(pyfsapfs, folder, opening, steps, head, image):
+def verify(pyfsapfs, folder, opening, steps, head, image, later=None):
     intents(folder, steps, head)
-    journal = load(folder, "changes.apfswork", steps[10][2])
-    check(len(journal) == steps[10][1], "Unexpected journal length")
+    if later is None:
+        check(list(steps) == list(range(3, 11)), "Missing completed native step")
+        journal = load(folder, "changes.apfswork", steps[10][2])
+        check(len(journal) == steps[10][1], "Unexpected journal length")
+    else:
+        check(list(steps) == list(range(3, 10)), "Missing earlier native step")
+        journal = load(folder, "changes.apfswork", later)
+        check(len(journal) > steps[9][1], "Missing newer workspace")
     seals = journal_seals(journal)
     for xid in reversed(steps):
         generation, length, journal_hash, count, anchor, before, after = steps[xid]

@@ -15,7 +15,7 @@ internal static partial class Suite
         CycleCases.ChainExit(stop);
     }
 
-    public static void ExistingChainRead()=>CycleCases.ChainRead();
+    public static void ExistingChainRead(bool review)=>CycleCases.ChainRead(review);
 
     static partial class CycleCases
     {
@@ -53,18 +53,33 @@ internal static partial class Suite
             }
         }
 
-        internal static void ChainRead()
+        internal static void ChainRead(bool review)
         {
             string project=Environment.CurrentDirectory;
             Require(DriverLabLocation.Allowed(project,dedicated:true),"offline chain reader");
             using var input=Console.OpenStandardInput();
-            Span<byte> request=stackalloc byte[48];
+            Span<byte> request=stackalloc byte[review?80:48];
             input.ReadExactly(request);
             Require(input.ReadByte()==-1,"fixed chain request");
             string name="recorded-"+new Guid(request[..16]).ToString("N");
-            string anchor=Convert.ToHexString(request[16..]);
+            string anchor=Convert.ToHexString(request[16..48]);
             using var folder=new InputPath(Path.Combine(project,"artifacts","scratch",name));
             var observed=ReadRecorded(folder,"live.apfs",4*MiB);
+            if(review)
+            {
+                var later=Editor.ReviewLaterJournal(observed,9,7,anchor,new ReadChain(folder),
+                    Convert.ToHexString(request[48..]));
+                Require(later.FreshnessUnknown && later.Native.Images.Latest.AtRevised &&
+                    later.Candidate.Checkpoint.Xid==10 && later.Generation==11 &&
+                    ReadRecorded(folder,"live.apfs",4*MiB).SequenceEqual(observed),"separate candidate only");
+                // The parent independently checks the generated 4 MiB view
+                // directly from the pipe. No output image is created here.
+                byte[] bytes=RecordImage(later.Candidate);
+                using var stream=Console.OpenStandardOutput();
+                stream.Write(bytes);
+                stream.Flush();
+                return;
+            }
             var verified=Editor.VerifyRecorded(observed,10,8,anchor,new ReadChain(folder));
             var evidence=verified.Images;
             Require(ReadRecorded(folder,"live.apfs",4*MiB).SequenceEqual(observed),"unchanged observation");

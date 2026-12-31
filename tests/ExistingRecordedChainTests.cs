@@ -88,6 +88,15 @@ internal static partial class Suite
             public (Publication.IChangeStore,Publication.IChangeStore,Publication.IChangeStore) Begin(ulong xid)
             {
                 Require(xid==(ulong)Headers+3 && Headers<8,"next recorded file version");
+                if(xid==10 && ExitAt=="BeforeIntent")
+                {
+                    // The journal already holds the new workspace commit.
+                    // No tenth native record or intent has been created.
+                    Require(AnchorHash!=null && Headers==7,"previous complete intent");
+                    Console.WriteLine($"CHAINEXIT  {ExitAt} {Path.GetFileName(folder.Folder)} {AnchorHash}");
+                    Console.Out.Flush();
+                    Environment.Exit(73);
+                }
                 FileChangeStore Add(string suffix)
                 {
                     var handle=CreateRecorded(folder,xid+suffix);
