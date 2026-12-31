@@ -1,13 +1,16 @@
 """Check a completed large save or simulated session with libfsapfs. Never launches a host."""
 import hashlib
+import io
 from pathlib import Path
 import re
 import runpy
 import stat
+import struct
 import sys
 
 helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
 check = helpers["require"]
+checksum = runpy.run_path(str(Path(__file__).with_name("native-apfs-cow.py")))["checksum"]
 SIZES = (1 << 30, 4 << 30, 16 << 30)
 
 
@@ -43,10 +46,88 @@ def body(seed, size):
     return bytes((73 * i + 41 * seed) & 255 for i in range(size))
 
 
+class Earlier(io.RawIOBase):
+    """Select an earlier checkpoint in memory without altering the file.
+
+    The second reader discovers newer descriptors even with an old primary.
+    Expose the selected stored superblock at zero and hide only subsequent
+    descriptor pairs. Leave object maps, allocation data and files untouched.
+    """
+
+    def __init__(self, source, header, hidden):
+        self.source = source
+        self.pages = {0: header, **{block: bytes(4096) for block in hidden}}
+        source.seek(0)
+
+    def seekable(self):
+        return True
+
+    def readable(self):
+        return True
+
+    def tell(self):
+        return self.source.tell()
+
+    def seek(self, offset, whence=0):
+        return self.source.seek(offset, whence)
+
+    def readinto(self, dest):
+        pos = self.tell()
+        length = self.source.readinto(dest)
+        for block, page in self.pages.items():
+            start = block * 4096
+            lo, hi = max(pos, start), min(pos + length, start + 4096)
+            if lo < hi:
+                dest[lo - pos:hi - pos] = page[lo - start:hi - start]
+        return length
+
+
+def checkpoints(stream, size, last):
+    # Only these synthetic layouts and their first six transactions. Nothing
+    # here implements a general APFS recovery or checkpoint selection policy.
+    stream.seek(0)
+    primary = stream.read(4096)
+    limit = {1: 20, 4: 35, 16: 98}[size >> 30]
+    check(len(primary) == 4096 and checksum(primary) == int.from_bytes(primary[:8], "little") and
+          primary[32:36] == b"NXSB" and int.from_bytes(primary[16:24], "little") == last and
+          struct.unpack_from("<I4xQ", primary, 104) == (limit, 1), "Unexpected primary or descriptor area")
+    pages = [primary] + [stream.read(4096) for _ in range(limit)]
+    versions = range(last - 2, last + 1)
+    check([i for i, page in enumerate(pages) if i and page[32:36] == b"NXSB"] ==
+          [2 * xid for xid in versions], "Unexpected retained checkpoints")
+    for xid in versions:
+        slot = xid * 2
+        nx, mapping = pages[slot], pages[slot - 1]
+        for page, oid, kind in ((nx, 1, 0x80000001), (mapping, slot - 1, 0x4000000c)):
+            check(len(page) == 4096 and checksum(page) == int.from_bytes(page[:8], "little") and
+                  struct.unpack_from("<QQII", page, 8) == (oid, xid, kind, 0), "Invalid descriptor pair")
+        check(nx[72:88] == primary[72:88] and nx[104:128] == primary[104:128] and
+              struct.unpack_from("<II", nx, 136) == (slot - 2, 2), "Mismatched descriptor identity or position")
+    return {xid: pages[xid * 2] for xid in versions}
+
+
+def read_history(reader, stream, size, start, last):
+    headers = checkpoints(stream, size, last)
+    # Check the unmodified file first. A redirected read cannot establish
+    # whether the independent library opens the current version directly.
+    current = inspect(reader, stream, size, start, last, last)
+    for xid, header in headers.items():
+        if xid < last:
+            with Earlier(stream, header, range(2 * xid + 1, 2 * last + 1)) as view:
+                check(inspect(reader, view, size, start, xid, last) == current, "Changed historical identity")
+    print("HISTORY  " + ", ".join(map(str, headers)))
+    return current
+
+
 def placement(entry, start, xid):
     # 190017 bytes occupy 47 pages. The edit starts on the last byte of
     # page 15 and ends four bytes into page 32, counting from zero.
     page, band = 4096, 4 << 20
+    if xid < 4:
+        offset, length, flags = entry.get_extent(0)
+        check(entry.number_of_extents == 1 and 0 < offset < start and offset % page == 0 and
+              length == 47 * page and flags == 0, "Unexpected earlier data extent")
+        return
     if xid == 4:
         check(entry.number_of_extents == 1 and entry.get_extent(0) == (start, 47 * page, 0),
               "Initial extent disagrees with the test receipt")
@@ -60,11 +141,12 @@ def placement(entry, start, xid):
     print(f"EXTENT  {length} replacement bytes at {offset}, both original neighbors retained")
 
 
-def inspect(reader, stream, size, start, xid):
+def inspect(reader, stream, size, start, xid, last):
     original = body(20, 190017)
     expected = {"source.bin": (16, original)}
     if xid >= 5:
         expected["source.bin"] = (16, original[:65535] + body(21, 65541) + original[131076:])
+    if xid == last and last >= 5:
         expected["note"] = (17, body(22, 919))
     stream.seek(0)
     header = stream.read(4096)
@@ -125,9 +207,9 @@ def main():
         with path.open("rb") as stream:
             check(hashlib.file_digest(stream, "sha256").hexdigest().upper().encode() == digest, f"Wrong digest for {name}")
             if xid:
-                identities.append(inspect(pyfsapfs, stream, size, start, xid))
+                identities.append(read_history(pyfsapfs, stream, size, start, xid))
     check(identities[0] == identities[1], "Changed container or volume UUID")
-    print(f"PASS  {size >> 30} GiB, three digests, data at byte {start}, history bytes, IDs, lookups and hints")
+    print(f"PASS  {size >> 30} GiB, three digests, data at byte {start}, six views, IDs, lookups and hints")
 
 
 if __name__ == "__main__":

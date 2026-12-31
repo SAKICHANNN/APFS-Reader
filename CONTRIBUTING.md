@@ -450,9 +450,14 @@ It changes an existing file, checks a repeated flush, adds a file and
 verifies that the final close includes the last write. No host starts.
 
 The test creates two sparse files and a journal in a new scratch directory.
-It reopens all three saved checkpoints. The second reader checks both
-current views, three full hashes, the original extent, the final byte
-in free space and the new file's Windows hint. At 16 GiB the original
+It reopens all three saved checkpoints. The independent check compares
+three full hashes and opens the original and result directly. It checks
+the retained descriptor pairs, then opens each of the four older views
+through a read-only adapter. That adapter presents an earlier stored
+superblock at offset zero and hides newer descriptor pairs in memory.
+The object maps and file data always come from the actual file. It checks
+file contents, the original extent, the final byte in free space and the
+new file's Windows hint. At 16 GiB the original
 extent starts above 4 GiB. The independent reader also checks both
 unchanged neighbors around the 18 newly allocated pages. Neither step
 mounts a drive. For a separate in-memory test of high-offset transfers,
