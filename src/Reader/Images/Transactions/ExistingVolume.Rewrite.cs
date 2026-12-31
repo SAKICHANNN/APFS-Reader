@@ -129,7 +129,7 @@ internal sealed partial class ExistingVolume
             foreach(var r in all)
             {
                 cancel.ThrowIfCancellationRequested();
-                Need(r.First>=source.ReservedPages && r.Count<=source.BlockCount-r.First &&
+                Need(source.allocation.Ordinary(r.First,r.Count) &&
                     (merged.Count==0 || merged[^1].First+merged[^1].Count<=r.First),"duplicate or invalid release");
                 AppendRun(merged,r.First,r.Count);
             }

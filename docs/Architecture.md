@@ -397,10 +397,23 @@ chunk index and compares its bitmaps with the allocation rebuilt from the
 trees. A missing bitmap is allowed only for a completely free chunk. The
 `existing-chunks` tests exercise generated layouts up to 64 GiB with
 512 chunks in five index groups. The file save limits below are smaller.
+The [space manager](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=162)
+locates its internal pool and bitmap slots separately from the checkpoint
+ring. Main-device pages can occur between those areas. The writer accounts
+for the two reserved intervals separately, keeps their positions fixed
+across checkpoints, and splits data extents at the pool boundary. It
+rejects overlaps even if the free count would still balance.
+
 New file and tree pages must be free in both retained views.
 The retired data and metadata remain available to the retained history.
 The writer rotates the pool bitmap and checkpoint map before publishing
 the new superblock. A clean copy of block zero comes last.
+
+A freshly formatted volume may have no last edit or unmount time. The
+editor also checks the formatter and most recent writer in the
+[volume history](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=57)
+when choosing a transaction time. This keeps the first save usable when
+the formatter's clock was ahead. An unrepresentable time still stops the edit.
 
 An edit can create files and directories, replace file contents, move
 a directory, rename or delete an ordinary file, and remove an empty

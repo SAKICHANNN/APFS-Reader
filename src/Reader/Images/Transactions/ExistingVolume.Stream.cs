@@ -45,8 +45,7 @@ internal sealed partial class ExistingVolume
             this.cancel=cancel;
             this.stamp=stamp;
             xid=source.Checkpoint.Xid+1;
-            var volume=source.Page((int)source.Volume.Block);
-            Need(xid<ulong.MaxValue && stamp>0 && stamp>=volume.U64(256) && stamp>=volume.U64(64) &&
+            Need(xid<ulong.MaxValue && stamp>0 && stamp>=source.TimeFloor() &&
                 stamp<=long.MaxValue-2,"transaction version or time");
             cursor=source.ReservedPages;
             rows=[..source.Catalog.Records];

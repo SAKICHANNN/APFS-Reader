@@ -52,7 +52,7 @@ internal sealed partial class ExistingVolume
             Need(free>=source.MinimumFreePages,"insufficient copy-on-write reserve");
             W64(sm,72,(ulong)free);
 
-            var pool=new bool[a.First-a.Pool];
+            var pool=new bool[a.PoolEnd-a.Pool];
             var deferred=new List<DeferredRun>();
             void Keep(Allocation current,ulong version)
             {
@@ -61,7 +61,7 @@ internal sealed partial class ExistingVolume
             }
             if(source.prior!=null)Keep(source.prior.allocation,xid-1);
             Keep(a,xid);
-            var ip=ImageTree.EncodeQueue(a.Internal,deferred.ToArray(),xid,a.Pool,a.First);
+            var ip=ImageTree.EncodeQueue(a.Internal,deferred.ToArray(),xid,a.Pool,a.PoolEnd);
             ip.Descriptor.CopyTo(sm,200);
             Stage(PublicationStage.Space,ipTarget,ip.Root);
             int Next()

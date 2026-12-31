@@ -47,7 +47,7 @@ internal sealed partial class ExistingVolume
                             while(pages<limit && plan.writes[i+pages].At==first+pages)
                             {
                                 var write=plan.writes[i+pages];
-                                Need(write.Stage==stage && write.At>=current.ReservedPages,
+                                Need(write.Stage==stage && current.allocation.Ordinary(write.At),
                                     "invalid data transfer");
                                 records.Read(write.Page).CopyTo(expected.AsSpan(pages*B,B));
                                 pages++;

@@ -202,8 +202,7 @@ internal sealed partial class ExistingVolume
 
         ulong Stamp(List<Node> nodes)
         {
-            var header=current.Page((int)current.Volume.Block);
-            ulong stamp=Math.Max(header.U64(64),header.U64(256));
+            ulong stamp=current.TimeFloor();
             Need(stamp<=(ulong)long.MaxValue-3,"transaction clock exhausted");
             stamp++;
             foreach(var n in nodes)

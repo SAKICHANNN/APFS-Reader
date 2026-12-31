@@ -350,6 +350,24 @@ compressed bytes and metadata with libfsapfs, and checks the decoded
 SHA-256 separately with the project reader. This exercises a bounded
 single-chunk layout. Physical write-back remains disabled.
 
+The `existing-placement` test moves the internal pool beyond the initial
+catalog, injects conflicting allocations and checks 19 saves across a
+descriptor wrap. To compare with an independent formatter, the optional
+`existing-formatted --synthetic-only 4` test accepts exactly 4 MiB of raw
+bytes on binary stdin. Use `16` for a 16 MiB control. Redirect stdout, set
+the offline test checkout as above, and use only a newly generated empty
+single-volume test image named `Independent` at transaction 1. No path
+argument or mount is involved.
+
+The test creates a file, edits it across two pages and renames it. It
+prints the new scratch directory and SHA-256 digests for the original,
+journal, saved image and replayed image in that order. Compare the saved
+and replayed files by name, timestamps and content. They have different
+checkpoint histories. For a separate structural check, use the experimental
+[apfsck](https://github.com/linux-apfs/apfsprogs/tree/b9c4cb404f88ffab6c4f260bbab29a8fb4784907/apfsck)
+on trusted synthetic controls only. Keep any diagnostics from the original
+alongside those from both results. Apple compatibility needs separate testing.
+
 To check actual files from the existing-volume staging path, run
 `& $python -I -B -X utf8 tools/check-existing-interop.py --stored`.
 It creates about 40 MiB under `artifacts/scratch`. For each case the

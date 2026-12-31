@@ -261,6 +261,7 @@ def main():
             test("existing-volume")
             test("existing-queue")
             test("existing-space")
+            test("existing-placement")
             test("existing-chunks")
             test("existing-target")
             test("existing-audit")

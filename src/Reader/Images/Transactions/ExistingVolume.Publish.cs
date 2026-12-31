@@ -56,7 +56,7 @@ internal sealed partial class ExistingVolume
         static bool Protected(ExistingVolume view,int at)
         {
             var a=view.allocation;
-            if(at>=a.First)return a.Live(at);
+            if(a.Ordinary(at))return a.Live(at);
             return at==view.Checkpoint.Block || at==a.Map || at==a.Manager || at==a.Reaper ||
                 at==a.InternalRoot || at==a.MainRoot || at==a.Slot || Array.BinarySearch(a.PoolPages,at)>=0;
         }
@@ -78,7 +78,7 @@ internal sealed partial class ExistingVolume
                 Need((stage==PublicationStage.Clean)==(at==0) && staged.Add(at),"duplicate stage target");
                 if(stage is PublicationStage.Payload or PublicationStage.Objects)
                     Need(source.Available(at) && allocated.Contains(at),"unreserved new block");
-                else Need(at<source.ReservedPages,"metadata outside reserved area");
+                else Need(!source.allocation.Ordinary(at),"metadata outside reserved area");
             }
             writes.Add((stage,at,data));
         }
@@ -148,6 +148,7 @@ internal sealed partial class ExistingVolume
             for(int n=source.ReservedPages;n<source.BlockCount;n++)
             {
                 if((n&0xFFFF)==0)work.ThrowIfCancellationRequested();
+                if(!source.allocation.Ordinary(n))continue;
                 if(!source.allocation.Held[n] && !next.allocation.Held[n])continue;
                 bool live=next.allocation.Live(n);
                 bool before=source.allocation.Live(n);

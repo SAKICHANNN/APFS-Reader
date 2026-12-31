@@ -21,6 +21,15 @@ internal sealed partial class ExistingVolume
     internal readonly ImageTree Catalog,References;
     internal readonly Apfs.Core.Catalog View;
     internal readonly CatalogNames Names;
+
+    // A fresh volume can have neither a last unmount nor a last edit.
+    // Include its formatter and most recent modifier, even after a clock rollback.
+    ulong TimeFloor()
+    {
+        var header=Page((int)Volume.Block);
+        return Math.Max(Math.Max(header.U64(64),header.U64(256)),Math.Max(header.U64(304),header.U64(352)));
+    }
+
     internal int BlockCount=>checked((int)(image.Length/B));
     internal long Length=>image.Length;
     internal void CopyTo(long offset,Span<byte> buffer)=>image.Read(offset,buffer);
