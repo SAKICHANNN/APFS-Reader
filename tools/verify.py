@@ -266,7 +266,16 @@ def main():
             test("existing-cuts")
             test("existing-create")
             test("existing-move")
-            test("existing-callbacks")
+            examples=test("existing-callbacks").read_text("utf-8-sig").splitlines()
+            pairs=[line.split()[1:] for line in examples if line.startswith("REVISION-INPUTS  ")]
+            if len(pairs)!=2 or any(len(row)!=4 for row in pairs) or pairs[0][0]!=pairs[1][0]:
+                raise RuntimeError("Missing private image revision fixtures")
+            for (folder,case,digest,planned),lang,kind in zip(pairs,("en","zh"),("Unicode9","Unicode9Folded")):
+                if not re.fullmatch("existing-[a-f0-9]{32}",folder) or case!=kind or not all(
+                        re.fullmatch("[A-F0-9]{64}",value) for value in (digest,planned)):
+                    raise RuntimeError("Unexpected private revision fixture")
+                validate_path(ART/"scratch"/folder)
+                check("revision-dialog-"+lang,"--revision-dialog",lang,folder[9:],digest,planned)
             test("fresh-image")
             test("sparse-output")
             test("workspace-data")

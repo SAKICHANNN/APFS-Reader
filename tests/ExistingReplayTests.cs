@@ -80,6 +80,7 @@ internal static partial class Suite
                 Require(receipt==WorkspaceReceipt.Capture(log,input,id,expected),"journal intact");
             }
             SaveExistingCopy(source,prefix,flat,journal,expected,planned,payload);
+            Console.WriteLine($"REVISION-INPUTS  {Path.GetFileName(root)} {source.Names} {expected} {planned}");
             Require(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(flat)))==source.Digest &&
                 Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(journal)))==expected,"both inputs intact");
         }

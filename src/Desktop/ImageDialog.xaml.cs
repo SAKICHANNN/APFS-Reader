@@ -60,6 +60,7 @@ public partial class ImageDialog:Window
             NameField.Visibility=Visibility.Collapsed;
             Grid.SetColumn(SizeField,0);
             Grid.SetColumnSpan(SizeField,3);
+            if(CanPreserve)PreserveVolume.Visibility=Visibility.Visible;
             if(!LocalExport)Capacity.Items.Add(new SizeChoice(null,SetupText.SameSize));
             if(source.Live==null || LocalExport)Capacity.Items.Add(new SizeChoice(null,SetupText.FitSize,true));
             bool pinned=source.Expected!=null;
@@ -110,21 +111,26 @@ public partial class ImageDialog:Window
 
     void ValidateSelection(object sender,RoutedEventArgs args)
     {
-        if(loaded && active==null && Result==null)ValidateFields();
+        if(!loaded || active!=null || Result!=null)return;
+        if(sender==PreserveVolume && CanPreserve && inputs!.Expected==null && selectedCheck==null)
+            Identity.IsExpanded=!Preserving;
+        ValidateFields();
     }
 
     bool LocalExport=>inputs?.Live?.LocalDrive==true || inputs?.ClosedLocal==true;
     bool ReviewOnly=>inputs is {ClosedLocal:true,Expected:null};
-    bool SparseOutput=>LocalExport || inputs?.Live==null && SaveSpace.IsChecked==true;
+    bool SparseOutput=>LocalExport || !Preserving && inputs?.Live==null && SaveSpace.IsChecked==true;
 
     void ValidateFields()
     {
         string? size=Capacity.SelectedItem is SizeChoice{MiB:not null} choice?choice.Name:null;
-        SizeHint.Text=inputs?.ClosedLocal==true?LocalDriveText.CopySpace:
+        if(CanPreserve)ShowSaveMode();
+        SizeHint.Text=Preserving?SetupText.PrivateSize:inputs?.ClosedLocal==true?LocalDriveText.CopySpace:
             Capacity.SelectedItem is SizeChoice{Fit:true}?SetupText.FitHint(SparseOutput):
             SparseOutput?SetupText.Smaller(size):size!=null?SetupText.FullWrite(size):SetupText.Larger;
         AutomationProperties.SetHelpText(Capacity,SizeHint.Text);
         AutomationProperties.SetHelpText(SaveSpace,SizeHint.Text);
+        AutomationProperties.SetHelpText(PreserveVolume,SetupText.PrivateSize+" "+SetupText.PrivateWarning);
         string label=VolumeLabel.Text;
         string? warning=null;
         if(inputs==null)
@@ -135,6 +141,7 @@ public partial class ImageDialog:Window
         }
         else if(Expected.Text is {Length:>0} text && (text.Length!=64 || !text.All(char.IsAsciiHexDigit)))
             warning=SetupText.HashLength;
+        if(!ValidCheck)warning??=SetupText.PrivateProof;
         warning??=pathWarning;
         Status(warning??"",warning!=null);
         Apply.IsEnabled=warning==null && Capacity.SelectedItem!=null && destination!=null &&
@@ -221,6 +228,8 @@ public partial class ImageDialog:Window
         if(inputs?.Live!=null && choice.Fit!=LocalExport)return;
         if(choice.Fit && (choice.MiB!=null || inputs==null || !LocalExport && Detached!=null))return;
         var target=destination;
+        bool preserve=Preserving;
+        if(!ValidCheck || PreserveVolume.IsChecked==true && !CanPreserve)return;
         bool sparse=SparseOutput;
         string label=VolumeLabel.Text;
         string? expected=Expected.Text.Length==0?null:Expected.Text;
@@ -271,6 +280,8 @@ public partial class ImageDialog:Window
                     NativeImages.Create(target,choice.MiB!.Value,label,cancel.Token,progress);
                 if(inputs.ClosedLocal)
                     return NativeImages.SaveLocalCopy(inputs.Workspace,target,inputs.Expected,cancel.Token,progress);
+                if(preserve)return NativeImages.SaveRevision(inputs.Image,inputs.Workspace,target,expected!,
+                    cancel.Token,progress);
                 if(choice.Fit)return NativeImages.SaveFitted(inputs.Image,inputs.Workspace,target,sparse,expected,
                     cancel.Token,progress);
                 return sparse?
@@ -279,8 +290,8 @@ public partial class ImageDialog:Window
             },cancel.Token);
             Fields.Visibility=Visibility.Collapsed;
             Report.Visibility=Visibility.Visible;
-            Heading.Text=Result.Generation==null?SetupText.Created:SetupText.Exported;
-            Explanation.Text=SetupText.ReadBack;
+            Heading.Text=preserve?SetupText.PrivateSaved:Result.Generation==null?SetupText.Created:SetupText.Exported;
+            Explanation.Text=preserve?SetupText.PrivateWarning:SetupText.ReadBack;
             string Size(long bytes)=>LocalExport?DriveSpace.Format(bytes):Display.Size(bytes);
             Summary.Text=DriveCenter.Label(Result.Label)+"   ·   "+Size(Result.Bytes);
             ResultPath.Text=DriveCenter.Label(Result.Path);
@@ -308,7 +319,7 @@ public partial class ImageDialog:Window
         catch(Exception ex)
         {
             string detail=Display.Error(ex);
-            Status(inputs is {ClosedLocal:true}?LocalDriveText.CopyError(ex):
+            Status(preserve?RevisionError(ex,detail):inputs is {ClosedLocal:true}?LocalDriveText.CopyError(ex):
                 (Detached==null?"":SetupText.ExportFailed)+detail,true);
             if(StatusLine.Text!=detail)StatusLine.ToolTip=DriveCenter.Label(detail);
         }
@@ -319,7 +330,7 @@ public partial class ImageDialog:Window
             Meter.IsIndeterminate=false;
             Fields.IsEnabled=Back.IsEnabled=true;
             Back.Content=Result==null?SetupText.Cancel:SetupText.Close;
-            Apply.IsEnabled=true;
+            Apply.IsEnabled=Result!=null || ValidCheck;
             if(Result==null)StatusLine.BringIntoView();
             if(closeAfterCancel && Result==null)Close();
         }

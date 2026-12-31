@@ -105,10 +105,13 @@ Encrypted volumes, encrypted DMGs, Fusion containers and sealed system volumes a
 
 ### Save a private copy with the original volume identity
 
-In a source build, `apfs save-image --preserve-volume` can apply a closed
-workspace to a new copy of a [supported 4 to 128 MiB flat image](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
-You need the workspace check you saved at disconnect. Both originals stay
-unchanged. **The copy may still contain deleted files.** Keep it private.
+In a source build, open **Save as APFS image** for a disconnected image
+workspace and choose **Keep the original volume and its history**. Use
+the saved check from disconnect and pick a new filename. Both originals
+stay unchanged. **The copy may still contain deleted files.** Keep it private.
+
+This option and `apfs save-image --preserve-volume` support a
+[limited set of 4 to 128 MiB flat images](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
 
 ## What does a match prove?
 

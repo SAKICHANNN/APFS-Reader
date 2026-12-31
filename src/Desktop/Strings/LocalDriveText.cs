@@ -216,7 +216,15 @@ public static class LocalDriveText
         if(detail.Contains("未提交尾部"))return "A write was interrupted. Keep both originals and recover a separate copy first.";
         return detail.Any(c=>c is >= '\u3400' and <= '\u9fff')?LocalSaveIssue:detail;
     }
-    internal static string ImageStep(string step)=>!En?step:step switch
+    internal static string ImageStep(string step)=>!En?step switch
+    {
+        "Checking the original APFS image and saved edits"=>"正在核对原镜像和改动",
+        "Applying the saved edits to a private copy"=>"正在将改动合并到副本",
+        "Writing the edited copy"=>"正在写入副本",
+        "Checking the new APFS volume"=>"正在核验副本中的文件和空间",
+        "Rechecking both originals"=>"正在复核原镜像和工作区",
+        _=>step
+    }:step switch
     {
         "准备空白 APFS 卷"=>"Preparing a new APFS volume",
         "独占打开已卸载的工作区"=>"Opening the disconnected workspace",

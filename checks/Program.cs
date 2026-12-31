@@ -28,6 +28,8 @@ internal static partial class Program
         if(args.Length>0 && args[0] is "--center-external" or "--center-read" or "--center-image")return CenterExternal.Run(args);
         try
         {
+            if(args is ["--revision-dialog",var language,..])
+                UiLanguage.Start(["--lang",language],System.Globalization.CultureInfo.InvariantCulture);
             Directory.CreateDirectory(Screens);
             app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             if(args.Contains("--plain-wpf"))return PlainWpf();
@@ -107,6 +109,11 @@ internal static partial class Program
     }
     static async Task Checks(string[] args)
     {
+        if(args is ["--revision-dialog",..])
+        {
+            await RevisionDialogChecks(args);
+            return;
+        }
         if(args is ["--history-ui",var root,var imageSha,var workSha,var editsSha,var step])
         {
             await HistoryChecks(root,imageSha,workSha,editsSha,step);
