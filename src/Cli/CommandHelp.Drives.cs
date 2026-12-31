@@ -274,7 +274,9 @@ internal static partial class CommandHelp
                 --sparse saves space on NTFS. Use an uncompressed, unencrypted folder.
                 All bytes are checked. A copy can expand to the full size.
                 Use --preserve-volume for a private revision of a supported flat image
-                from 4 to 512 MiB. Supply the saved workspace check from disconnect.
+                from 4 MiB to 16 GiB. Supply the saved workspace check from disconnect.
+                Above 512 MiB, use an uncompressed, unencrypted NTFS folder.
+                Sparse storage is automatic for these larger copies. They can expand.
                 Each save can change up to 128 MiB of file data in 4 KiB pages.
                 The full-size copy keeps both IDs and can contain deleted files.
                 Do not share it as a clean export. Leave out --fit, --size-mib and --sparse.
@@ -288,7 +290,8 @@ internal static partial class CommandHelp
                 新镜像会重新生成容器和卷 UUID、文件编号及根目录时间，Windows 归档标记不保留。
                 --sparse 可在未压缩、未加密的 NTFS 文件夹里节省空间。仍会校验完整镜像。
                 复制到其他位置时可能占用全部容量。
-                --preserve-volume 适用于受支持的 4 到 512 MiB 平面镜像，须提供卸载时留存的工作区校验值。
+                --preserve-volume 适用于部分 4 MiB 至 16 GiB 的平面镜像，须提供卸载时留存的工作区校验值。
+                超过 512 MiB 时，请选未压缩、未加密的 NTFS 文件夹。副本自动节省空间，复制到别处可能占用全部容量。
                 每次最多改动 128 MiB 文件数据，按 4 KiB 页计算。
                 新副本保留原容量、容器和卷标识，可能含有已删除的数据，请妥善保管。
                 此模式不能与 --fit、--size-mib 或 --sparse 同用。

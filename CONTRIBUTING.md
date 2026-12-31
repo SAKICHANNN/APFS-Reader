@@ -430,6 +430,25 @@ test edits a file in the second allocation chunk and adds a directory
 and a document. It checks cancellation, competing opens, both original
 digests, and all three checkpoints of the new copy without a mount.
 
+For a larger detached save, use the optional Python environment above
+and an uncompressed, unencrypted NTFS checkout with over 2 GiB free.
+Choose `1024`, `4096` or `16384` MiB. The command accepts no image paths.
+Allow several minutes for the repeated full reads at 16 GiB.
+
+```powershell
+$env:APFS_BUILD_OFFLINE = "1"
+$env:APFS_LAB_CHECKOUT = (Get-Location).Path
+$report = & .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-large --synthetic-only 16384
+if ($LASTEXITCODE -ne 0) { throw "Large save failed" }
+$report | & $python -I -B -X utf8 tools/check-large-revision.py
+```
+
+The test creates two sparse files and a journal in a new scratch directory.
+It reopens all three saved checkpoints. The second reader checks both
+current views, three full hashes, the original extent, the final byte
+in free space and the new file's Windows hint. At 16 GiB the original
+extent starts above 4 GiB. Neither step mounts a drive.
+
 ### Large-file readback without reserving 64 GiB
 
 Use the same optional Python environment after the regular build.

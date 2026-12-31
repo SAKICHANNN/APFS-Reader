@@ -26,7 +26,7 @@ public static partial class NativeImages
         Report(progress,cancel,"Checking the original APFS image and saved edits");
         using var pin=WorkspaceFileGuard.Examine(workspace);
         using var input=new ImageSource(image,cancel);
-        var original=ExistingVolume.BorrowFlat(input,cancel);
+        var original=ExistingVolume.BorrowRevision(input,cancel);
         RequireLabel(original.Volume.Name);
         var binding=new ExistingVolume.SourceBinding(original,cancel,
             (at,total)=>Report(progress,cancel,"Checking original image bytes",at,total));
@@ -37,13 +37,15 @@ public static partial class NativeImages
         pin.VerifyLocalHistory();
         Report(progress,cancel,"Applying the saved edits to a private copy");
         var next=ExistingVolume.Editor.Rebuild(binding,log,receipt,cancel);
-        string outputHash=next.DigestWithCancellation(cancel,
-            (at,total)=>Report(progress,cancel,"Checking planned copy bytes",at,total));
+        void Progress(long at,long total)=>Report(progress,cancel,"Checking planned copy bytes",at,total);
+        var layout=ExistingVolume.FlatSize(next.Length)?null:new ExistingVolume.CopyLayout(next,cancel,Progress);
+        string outputHash=layout?.Digest??next.DigestWithCancellation(cancel,Progress);
         if(!input.SameFile)throw new IOException("The original image changed during replay.");
         cancel.ThrowIfCancellationRequested();
 
-        using var stage=FreshImageFile.Create(destination,next.Length);
-        var buffer=new byte[MiB];
+        using var stage=layout==null?FreshImageFile.Create(destination,next.Length):
+            FreshImageFile.CreateCopy(destination,layout);
+        var buffer=new byte[layout==null?MiB:ExistingVolume.CopyLayout.Unit];
         try
         {
             while(stage.Written<next.Length)

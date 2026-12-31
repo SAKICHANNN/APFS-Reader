@@ -74,7 +74,17 @@ internal sealed partial class ExistingVolume
     {
         cancel.ThrowIfCancellationRequested();
         if(!FlatSize(input.Length))
-            throw new NotSupportedException("This save mode requires a 4 to 512 MiB flat APFS image.");
+            throw new NotSupportedException("This drive mode requires a 4 to 512 MiB flat APFS image.");
+        return BorrowRevision(input,cancel);
+    }
+
+    internal static bool RevisionSize(long bytes)=>bytes is >=(4L<<20) and <=(16L<<30) && bytes%B==0;
+
+    internal static ExistingVolume BorrowRevision(ImageSource input,CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        if(!RevisionSize(input.Length))
+            throw new NotSupportedException("This save mode requires a 4 MiB to 16 GiB flat APFS image.");
         Need(input.SameFile,"original image changed before inspection");
         var result=new ExistingVolume(new Pages(input),false,cancel);
         Need(input.SameFile,"original image changed during inspection");

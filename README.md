@@ -142,8 +142,10 @@ the saved check from disconnect and pick a new filename. Both originals
 stay unchanged. **The copy may still contain deleted files.** Keep it private.
 
 This option and `apfs save-image --preserve-volume` support a
-[limited set of 4 to 512 MiB flat images](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
+[limited set of flat images from 4 MiB to 16 GiB](docs/Architecture.md#saving-a-private-revision-of-a-flat-image).
 One save can add or replace up to 128 MiB of file data, counted in 4 KiB pages.
+Above 512 MiB, choose an uncompressed, unencrypted NTFS folder. Empty
+ranges can save space here. Copying the result elsewhere may use its full size.
 
 ## What does a match prove?
 

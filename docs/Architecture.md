@@ -549,17 +549,19 @@ letter or starting a filesystem host.
 `NativeImages.SaveRevision` writes a new, full-size file. It requires an
 unmounted, unencrypted single-volume image, its closed workspace, and
 the SHA-256 saved when the workspace was closed. Current limits include
-4 to 512 MiB, up to four allocation chunks and no snapshots, clones or
-unsupported volume features. Size alone does not establish eligibility.
+4 MiB to 16 GiB and up to 128 allocation chunks in two index blocks.
+Snapshots, clones and unsupported volume features prevent a save.
 A save can stage up to 128 MiB of new or changed file data, measured in
 4 KiB pages. Free space for metadata and both retained generations can
 reduce this further. A few edits to a larger file can fit because unchanged
-pages keep their original addresses. The destination still needs room for
-a full copy, including free space and the existing history.
+pages keep their original addresses. The live **Edit a copy** command
+keeps its separate 512 MiB limit.
 
-A separate sparse staging path is exercised by `existing-sparse`. It
-plans the entire immutable view in 4 MiB bands, including unreferenced
-bytes. Any nonzero byte reserves the whole band, even at the end. Before
+Up to 512 MiB, the writer reserves the entire file. Larger saves use
+sparse staging automatically and require an uncompressed, unencrypted
+NTFS folder. A dense source can still require space for the full image.
+The writer plans the entire immutable view in 4 MiB bands, including
+unreferenced bytes. Any nonzero byte reserves the whole band. Before
 each append the writer requires the planned offset, exact length and
 SHA-256 or a second all-zero check. It can skip a range only in a fresh,
 exclusive NTFS file with a verified empty allocation map. The guard
