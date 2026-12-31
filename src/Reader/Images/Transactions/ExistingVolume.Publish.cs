@@ -29,11 +29,14 @@ internal sealed partial class ExistingVolume
             internal int[] Pages(PublicationStage stage)=>
                 plan.writes.Where(p=>p.Stage==stage).Select(p=>p.At).ToArray();
 
-            internal byte[] Snapshot(PublicationStage stage)
+            ExistingVolume.Pages ReadAt(PublicationStage stage)
             {
                 Need(Enum.IsDefined(stage),"unknown publication stage");
-                return (stage==PublicationStage.Clean?Verified.image:plan.source.image.Apply(plan.writes,stage)).ToArray();
+                return stage==PublicationStage.Clean?Verified.image:plan.source.image.Apply(plan.writes,stage);
             }
+
+            internal ISource ViewAt(PublicationStage stage)=>ReadAt(stage);
+            internal byte[] Snapshot(PublicationStage stage)=>ReadAt(stage).ToArray();
         }
 
         static void Seal(Span<byte> page)=>W64(page,0,ImageTree.Checksum(page));
@@ -43,7 +46,7 @@ internal sealed partial class ExistingVolume
             var a=view.allocation;
             if(at>=a.First)return a.Live(at);
             return at==view.Checkpoint.Block || at==a.Map || at==a.Manager || at==a.Reaper ||
-                at==a.InternalRoot || at==a.MainRoot || at==a.Slot || at==a.Cib || at==a.Bitmap;
+                at==a.InternalRoot || at==a.MainRoot || at==a.Slot || Array.BinarySearch(a.PoolPages,at)>=0;
         }
 
         void Stage(PublicationStage stage,int at,byte[] data)
@@ -103,8 +106,11 @@ internal sealed partial class ExistingVolume
             SameTree(PlanReferences(),next.References);
             foreach(var (index,data) in payload)Need(next.Page(index).SequenceEqual(data),"payload readback");
             foreach(int n in released)Need(next.allocation.Main.Released(n)==xid,"missing retirement");
+            foreach(int n in allocated)Need(next.allocation.Live(n),"missing allocation");
             for(int n=source.ReservedPages;n<source.BlockCount;n++)
             {
+                if((n&0xFFFF)==0)cancel.ThrowIfCancellationRequested();
+                if(!source.allocation.Held[n] && !next.allocation.Held[n])continue;
                 bool live=next.allocation.Live(n);
                 bool before=source.allocation.Live(n);
                 Need(live==(allocated.Contains(n) || before && !released.Contains(n)),"unexpected live page");

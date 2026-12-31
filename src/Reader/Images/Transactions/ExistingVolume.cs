@@ -4,7 +4,7 @@ using Apfs.Reader.Images;
 namespace Apfs.Reader.Transactions;
 
 // Read-only inventory for copy-on-write planning. Inspect a detached
-// single-chunk byte image, never a path, device or writable handle.
+// image or a borrowed generated page view, never a writable handle.
 // Passing these checks does not authorize allocating a single block.
 internal sealed partial class ExistingVolume
 {
@@ -61,8 +61,14 @@ internal sealed partial class ExistingVolume
     internal ExistingVolume(ReadOnlySpan<byte> data,CancellationToken cancel=default)
         :this(Detach(data,cancel),false,cancel){}
 
+    // The caller must keep the immutable generated base alive for all revisions.
+    internal static ExistingVolume InspectGenerated(ChunkPageView source,CancellationToken cancel=default)
+        =>new(new Pages(source),false,cancel);
+
     ExistingVolume(Pages bytes,bool previous,CancellationToken cancel)
     {
+        cancel.ThrowIfCancellationRequested();
+        Need(bytes.Length is >=(4L<<20) and <=(64L<<30) && bytes.Length%B==0,"image capacity");
         image=bytes;
         var box=new Container(image,cancel);
         Need(!previous || box.Checkpoints.Count>1,"prior checkpoint missing");
@@ -88,7 +94,8 @@ internal sealed partial class ExistingVolume
         var space=selection.CheckSpace(tree,cancel);
         Need(!tree.Partial && !tree.Faulted && tree.VolumeSpace.Consistent &&
             tree.Allocations is {Complete:true,Conflicts:0,Shared:0,Unchecked:0} &&
-            space is {Complete:true,Consistent:true,Chunks:1,Groups:1,AddressTables:0,Maps:1},
+            space is {Complete:true,Consistent:true,AddressTables:0,Maps:>0} &&
+            space.Chunks==Chunks && space.Groups==Groups && space.Maps<=Chunks,
             "incomplete catalog or allocation review");
 
         // Independently resolve both maps. The container owns the volume
@@ -125,14 +132,14 @@ internal sealed partial class ExistingVolume
         }
         Need((ulong)(DataPages+objects.Count-containerPages)==Volume.AllocatedBlocks,"volume ownership total");
         ownership=ReadOwnership(extents,cancel);
-        allocation=InspectAllocation(selection.Space.Pool!);
+        allocation=InspectAllocation(selection.Space.Pool!,space,cancel);
         if(!previous)
         {
             retired=box.Checkpoints.Skip(2).Select(p=>Address((ulong)p.Block)).ToArray();
             if(box.Checkpoints.Count>1)
             {
                 prior=new ExistingVolume(image,true,cancel);
-                CheckTransition(prior);
+                CheckTransition(prior,cancel);
             }
             else Need(xid==1,"missing predecessor");
         }
@@ -147,12 +154,13 @@ internal sealed partial class ExistingVolume
         return at;
     }
 
+    // Keep the metadata work budget independent of the container size.
     ImageTree Physical(ImageTreeKind kind,ulong root,ulong upper,CancellationToken cancel)
         =>ImageTree.Physical(kind,root,upper,oid=>
         {
             cancel.ThrowIfCancellationRequested();
             return Page(Claim(oid)).ToArray();
-        },BlockCount-objects.Count);
+        },Math.Min(32768,BlockCount-objects.Count));
 
     Dictionary<ulong,int> ReadMap(long address,ulong upper,bool container,CancellationToken cancel)
     {

@@ -23,8 +23,9 @@ internal sealed partial class ExistingVolume
             if(width!=0)yield return new(version,start,width);
         }
 
-        static byte[] Bits(bool[] held)
+        static byte[] Bits(ReadOnlySpan<bool> held)
         {
+            Need(held.Length<=Chunk,"bitmap capacity");
             byte[] result=new byte[B];
             for(int i=0;i<held.Length;i++)
                 if(held[i])result[i/8]|=(byte)(1<<(i%8));
@@ -45,18 +46,16 @@ internal sealed partial class ExistingVolume
             foreach(var run in a.Main.Runs)
                 if(run.Xid<xid-1)held.AsSpan(run.Start,run.Count).Clear();
             foreach(int n in allocated)Hold(held,n,1);
-            int free=held.Count(bit=>!bit);
+            int free=held.AsSpan().Count(false);
             Need(free>=Math.Max(16,source.BlockCount/100),"insufficient copy-on-write reserve");
             W64(sm,72,(ulong)free);
 
-            var pool=new bool[6];
+            var pool=new bool[a.First-a.Pool];
             var deferred=new List<DeferredRun>();
             void Keep(Allocation current,ulong version)
             {
-                int[] pair=[current.Cib,current.Bitmap];
-                Array.Sort(pair);
-                foreach(int page in pair)Hold(pool,page-a.Pool,1);
-                deferred.AddRange(Runs(version,pair));
+                foreach(int page in current.PoolPages)Hold(pool,page-a.Pool,1);
+                deferred.AddRange(Runs(version,current.PoolPages));
             }
             if(source.prior!=null)Keep(source.prior.allocation,xid-1);
             Keep(a,xid);
@@ -70,13 +69,7 @@ internal sealed partial class ExistingVolume
                 pool[index]=true;
                 return a.Pool+index;
             }
-            int cib=Next(),bitmap=Next();
-            W64(sm,(int)source.Page(a.Manager).U32(80),(ulong)cib);
-            var index=Clone(a.Cib,(ulong)cib);
-            W64(index,40,xid);W32(index,60,(uint)free);W64(index,64,(ulong)bitmap);
-            Seal(index);
-            Stage(PublicationStage.Space,bitmap,Bits(held));
-            Stage(PublicationStage.Space,cib,index);
+            WriteChunks(sm,held,Next);
 
             ReadOnlySpan<byte> old=source.Page(a.Manager);
             int active=a.Slot-a.PoolMap,head=old.U16(320),tail=old.U16(322);
@@ -126,7 +119,7 @@ internal sealed partial class ExistingVolume
             W32(nx,136,(uint)d);W32(nx,144,(uint)data);
             W64(nx,160,(ulong)containerMap);
             ulong checksums=source.Page(0).U64(984);
-            ulong added=(ulong)(allocated.Count-payload.Count+7);
+            ulong added=(ulong)(allocated.Count-payload.Count+6+a.Indexes.Length);
             Need(checksums<ulong.MaxValue-added,"checksum counter overflow");
             W64(nx,984,checksums+added);
             Seal(nx);

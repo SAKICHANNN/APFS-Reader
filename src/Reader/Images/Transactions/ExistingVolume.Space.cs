@@ -17,24 +17,24 @@ internal sealed partial class ExistingVolume
         !allocation.Held[index] && (prior==null || !prior.allocation.Held[index]);
 
     sealed record Allocation(int Map,int Manager,int Reaper,int InternalRoot,int MainRoot,
-        int Slot,int Pool,int Cib,int Bitmap,FreeQueue Internal,FreeQueue Main,
+        int Slot,int Pool,int First,int[] Indexes,int[] PoolPages,FreeQueue Internal,FreeQueue Main,
         int Free,bool[] Held)
     {
-        internal int First=>Pool+6;
         internal int PoolMap=>Pool-16;
         internal bool Live(int page)=>Held[page] && Main.Released(page)==0;
     }
 
     // Require exactly the four known ephemeral objects. Their order and
     // positions are determined by the selected checkpoint map.
-    Allocation InspectAllocation(SpacePool pool)
+    Allocation InspectAllocation(SpacePool pool,SpaceReview review,CancellationToken cancel)
     {
         ulong xid=Checkpoint.Xid;
         var nx=Page((int)Checkpoint.Block);
         int descriptors=(int)nx.U32(104),data=(int)nx.U32(108);
-        Need(nx.U64(112)==1 && descriptors>=8 && descriptors%2==0 && nx.U32(140)==2 &&
+        Need(nx.U64(112)==1 && descriptors>=8 && nx.U32(140)==2 &&
             nx.U64(120)==(ulong)(descriptors+1) && data>=12 && nx.U32(148)==4 &&
-            pool.MapStart==1+descriptors+data && pool.MapEnd==pool.Start && pool.End==pool.Start+6 &&
+            pool.MapStart==1+descriptors+data && pool.MapEnd==pool.Start && pool.PoolPages==1 &&
+            pool.Start==pool.MapStart+16 && pool.End==pool.Start+3*(Chunks+Groups) &&
             pool.End<BlockCount && pool.Length==B,"noncontiguous or unsupported space layout");
         int map=1+(int)nx.U32(136);
         var cp=Page(map);
@@ -71,9 +71,9 @@ internal sealed partial class ExistingVolume
             !reap[112..].ContainsAnyExcept((byte)0),"pending or unsupported reaper");
         var sm=Page(manager);
         Need(manager==pool.Manager && sm.U32(32)==B && sm.U32(36)==B*8 &&
-            sm.U32(40)==126 && sm.U32(44)==507 && sm.U64(48)==(ulong)BlockCount &&
-            sm.U64(56)==1 && sm.U32(64)==1 && sm.U32(68)==0 &&
-            !sm[84..128].ContainsAnyExcept((byte)0) && sm.U32(128)==sm.U32(80)+8 &&
+            sm.U32(40)==GroupWidth && sm.U32(44)==507 && sm.U64(48)==(ulong)BlockCount &&
+            sm.U64(56)==(ulong)Chunks && sm.U32(64)==Groups && sm.U32(68)==0 &&
+            !sm[84..128].ContainsAnyExcept((byte)0) && sm.U32(128)==sm.U32(80)+8*Groups &&
             !sm[132..144].ContainsAnyExcept((byte)0) && !sm[184..200].ContainsAnyExcept((byte)0) &&
             !sm[280..320].ContainsAnyExcept((byte)0),"single device space manager");
         if(sm.U32(144)==1)
@@ -84,20 +84,6 @@ internal sealed partial class ExistingVolume
         var main=ImageTree.DecodeQueue(Page(mainRoot),sm[240..280],sm.U64(248),xid,first,BlockCount);
 
         int slot=PoolSlot(sm,pool,xid);
-        int cib=Address(sm.U64(pool.TopOffset));
-        Need(cib>=start && cib<first,"chunk index address");
-        var info=Page(cib);
-        Blocks.Verify(info,0x40000007,xid,(ulong)cib);
-        int bitmap=Address(info.U64(64));
-        Need(info.U64(16)==xid && info.U32(28)==0 && info.U32(32)==0 && info.U32(36)==1 &&
-            info.U64(40)==xid && info.U64(48)==0 && info.U32(56)==BlockCount &&
-            info.U32(60)==sm.U64(72) && !info[72..].ContainsAnyExcept((byte)0) &&
-            bitmap!=cib && bitmap>=start && bitmap<first,"chunk index record");
-        var internalBits=new bool[6];
-        internalBits[cib-start]=internalBits[bitmap-start]=true;
-        foreach(var run in ip.Runs)Hold(internalBits,run.Start-start,run.Count);
-        CompareBits(internalBits,Page(slot));
-
         var held=new bool[BlockCount];
         Hold(held,0,first);
         foreach(int at in objects)Hold(held,at,1);
@@ -107,10 +93,14 @@ internal sealed partial class ExistingVolume
             Hold(held,(int)(k.U64(0)&Mask),(int)(v.U64(0)&Mask));
         }
         foreach(var run in main.Runs)Hold(held,run.Start,run.Count);
-        int free=held.Count(b=>!b);
+        int free=held.AsSpan().Count(false);
         Need((ulong)free==sm.U64(72),"unexplained allocation total");
-        CompareBits(held,Page(bitmap));
-        return new(map,manager,reaper,internalRoot,mainRoot,slot,start,cib,bitmap,ip,main,free,held);
+        var (indexes,active)=ReadChunks(sm,pool,review.Maps,held,cancel);
+        var internalBits=new bool[first-start];
+        foreach(int index in active)Hold(internalBits,index-start,1);
+        foreach(var run in ip.Runs)Hold(internalBits,run.Start-start,run.Count);
+        CompareBits(internalBits,Page(slot));
+        return new(map,manager,reaper,internalRoot,mainRoot,slot,start,first,indexes,active,ip,main,free,held);
     }
 
     static void Hold(bool[] used,int first,int count)
@@ -120,7 +110,7 @@ internal sealed partial class ExistingVolume
         range.Fill(true);
     }
 
-    static void CompareBits(bool[] held,ReadOnlySpan<byte> bits)
+    static void CompareBits(ReadOnlySpan<bool> held,ReadOnlySpan<byte> bits)
     {
         for(int i=0;i<B*8;i++)
             Need((i<held.Length && held[i])==((bits[i/8]&(1<<(i%8)))!=0),"unexplained bitmap bit");
@@ -145,7 +135,7 @@ internal sealed partial class ExistingVolume
         return (int)pool.MapStart+active;
     }
 
-    void CheckTransition(ExistingVolume old)
+    void CheckTransition(ExistingVolume old,CancellationToken cancel)
     {
         var current=allocation;
         var last=old.allocation;
@@ -154,16 +144,17 @@ internal sealed partial class ExistingVolume
         var before=Page((int)old.Checkpoint.Block);
         Need(old.Checkpoint.Xid+1==xid && old.Volume.Id==Volume.Id && old.Volume.Uuid==Volume.Uuid &&
             old.Volume.RootId==Volume.RootId && old.Names==Names && last.Pool==current.Pool &&
+            last.First==current.First && last.Indexes.Length==current.Indexes.Length &&
             before.U64(88)<=nx.U64(88) && before.U32(128)==nx.U32(136) &&
             before.U32(132)==nx.U32(144) && last.Slot!=current.Slot &&
             last.Internal.Oid==current.Internal.Oid && last.Main.Oid==current.Main.Oid,
             "nonconsecutive or incompatible predecessor");
         CheckRetainedData(old);
-        foreach(int index in new[]{last.Cib,last.Bitmap})
-            Need(current.Internal.Runs.Any(r=>r.Xid==xid && r.Start<=index && r.Start+r.Count>index),
-                "unprotected predecessor pool");
+        foreach(int index in last.PoolPages)
+            Need(current.Internal.Released(index)==xid,"unprotected predecessor pool");
         for(int i=current.First;i<BlockCount;i++)
         {
+            if((i&0xFFFF)==0)cancel.ThrowIfCancellationRequested();
             if(!last.Held[i])continue;
             ulong was=last.Main.Released(i),now=current.Main.Released(i);
             if(was==0)
