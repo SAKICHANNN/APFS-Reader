@@ -263,6 +263,7 @@ def main():
             test("existing-space")
             test("existing-chunks")
             test("existing-target")
+            test("existing-audit")
             test("existing-stage")
             test("existing-session")
             test("existing-stream")

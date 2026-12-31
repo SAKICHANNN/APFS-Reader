@@ -157,6 +157,7 @@ if(args is ["existing-exit","--synthetic-only","sensitive" or "folded"] && Conso
     return Suite.ExistingExit(args[2]=="folded");
 if(args is ["existing-session"]){Suite.ExistingSessionTests();return 0;}
 if(args is ["existing-stage"]){Suite.ExistingStageTests();return 0;}
+if(args is ["existing-audit"]){Suite.ExistingAuditTests();return 0;}
 if(args is ["existing-target"]){Suite.ExistingTargetTests();return 0;}
 if(args is ["existing-chunks"]){Suite.ExistingChunkTests();return 0;}
 if(args is ["existing-queue"]){Suite.ExistingQueueTests();return 0;}

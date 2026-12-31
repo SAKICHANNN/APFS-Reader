@@ -19,7 +19,7 @@ internal sealed partial class ExistingVolume
                 readonly Action<PublicationStage> flush;
                 readonly ChunkRead read;
                 ExistingVolume current;
-                int state;
+                int state,cursor;
                 bool finished;
 
                 internal Target(ExistingVolume source,long length,ChunkWrite write,
@@ -35,7 +35,7 @@ internal sealed partial class ExistingVolume
                     this.read=read;
                     current=source;
                     opening=source.Page(0).ToArray();
-                    Inspect(source,cancel);
+                    Run(source,false,cancel,()=>InspectBytes(source,false,cancel));
                 }
 
                 void Ready(CancellationToken cancel)
@@ -96,7 +96,8 @@ internal sealed partial class ExistingVolume
                     var work=both?.Token??cancel;
                     Run(plan.source,false,work,()=>
                     {
-                        InspectBytes(current,false,work);
+                        var windows=ActiveWindows(next,work);
+                        InspectBytes(current,false,work,windows);
                         int index=0;
                         var scratch=new byte[B];
                         var zero=new byte[B];
@@ -119,13 +120,13 @@ internal sealed partial class ExistingVolume
                         }
                         Need(index==plan.writes.Count-1 && plan.writes[index].At==0 &&
                             plan.writes[index].Stage==PublicationStage.Clean,"missing primary");
-                        InspectBytes(next.Verified,false,work);
+                        InspectBytes(next.Verified,false,work,windows);
                         current=next.Verified;
                     });
                 }
 
                 internal void Inspect(ExistingVolume expected,CancellationToken cancel=default)
-                    =>Run(expected,false,cancel,()=>InspectBytes(expected,false,cancel));
+                    =>Run(expected,false,cancel,()=>InspectBytes(expected,false,cancel,ActiveWindows(null,cancel)));
 
                 internal void Finish(ExistingVolume expected,CancellationToken cancel=default)
                     =>Run(expected,false,cancel,()=>
@@ -145,17 +146,60 @@ internal sealed partial class ExistingVolume
                 internal void VerifyFinished(ExistingVolume expected,CancellationToken cancel=default)
                     =>Run(expected,true,cancel,()=>InspectBytes(expected,true,cancel));
 
-                // Discover the checkpoint through the actual bytes, including the
-                // original primary. Compare unused space too, where a transient extra
-                // write can damage retained content without breaking the current tree.
-                void InspectBytes(ExistingVolume expected,bool clean,CancellationToken cancel)
+                // Only the active session can skip wholly free windows. Check
+                // all current, historical, deferred, reserved and proposed pages
+                // on both sides of an edit. Revisit one more unused window each
+                // time. Opening, drain and release always read every byte.
+                bool[]? ActiveWindows(Publication? next,CancellationToken cancel)
+                {
+                    const int pages=Window/B;
+                    int count=(current.BlockCount+pages-1)/pages;
+                    if(count<=16)return null;
+                    var selected=new bool[count];
+                    selected[0]=selected[^1]=true;
+                    void Include(ExistingVolume? model)
+                    {
+                        if(model==null)return;
+                        Need(current.Length==model.Length,"window capacity");
+                        var held=model.allocation.Held;
+                        for(int i=0;i<count;i++)
+                        {
+                            Ready(cancel);
+                            int first=i*pages;
+                            if(!selected[i])selected[i]=first<model.ReservedPages ||
+                                held.AsSpan(first,Math.Min(pages,held.Length-first)).Contains(true);
+                        }
+                    }
+                    Include(current);
+                    Include(current.prior);
+                    if(next!=null)
+                    {
+                        Include(next.Verified);
+                        Include(next.Verified.prior);
+                        foreach(var write in next.plan.writes)selected[write.At/pages]=true;
+                    }
+                    for(int n=0;n<count-2;n++)
+                    {
+                        cursor=1+cursor%(count-2);
+                        if(selected[cursor])continue;
+                        selected[cursor]=true;
+                        break;
+                    }
+                    return selected;
+                }
+
+                // Discover the checkpoint through the actual bytes, including
+                // the opening primary. The parser also checks every requested
+                // range, independently of which windows were selected.
+                void InspectBytes(ExistingVolume expected,bool clean,CancellationToken cancel,bool[]? windows=null)
                 {
                     using var file=new Readback(this,expected,clean,cancel);
                     var bytes=new byte[Window];
                     try
                     {
                         for(long at=0;at<file.Length;at+=Window)
-                            file.Read(at,bytes.AsSpan(0,(int)Math.Min(Window,file.Length-at)));
+                            if(windows==null || windows[at/Window])
+                                file.Read(at,bytes.AsSpan(0,(int)Math.Min(Window,file.Length-at)));
                     }
                     finally{Array.Clear(bytes);}
                     var box=new Container(file,cancel);

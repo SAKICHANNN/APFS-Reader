@@ -421,6 +421,17 @@ and check the allocation totals. Only the final drain replaces block
 zero. A failed barrier, partial transfer, cancellation or reentrant call
 retires that target. Run `existing-target` for the in-memory fault tests.
 
+During an active session larger than 16 MiB, every edit compares the
+same set of 1 MiB windows before and after the transfer. The set includes
+all reserved and allocated pages, deferred frees, prior allocations,
+the proposed writes and both ends of the image. One extra free window
+rotates on each flush. A repeated flush checks the current protected
+set again. A change in a skipped, wholly free window could therefore
+remain undetected until a later pass. Opening the target, finishing it
+and checking the finished copy always include every byte. The
+`existing-audit` test measures transfer sizes on a mostly empty 192 MiB
+view and checks faults in live, retained and unused regions.
+
 The `existing-stage` test uses private regular files. The staging owner
 pins the input for reading, seals a byte-for-byte copy and gives the
 target access only to that new file. It flushes the handle to storage
