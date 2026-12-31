@@ -412,6 +412,15 @@ compares all 4 KiB of each affected page, including zero padding. A small
 patch can fit even if a second copy of the file would not. It still needs
 room for changed pages, trees and checkpoint metadata.
 
+The internal staging target accepts only a publication made from its
+current model. For every changed page it checks the old bytes, writes
+the new bytes, flushes the group and reads the group back. During an
+open session the original primary still locates the ring. At each
+checkpoint the reader uses that primary to rediscover the new version
+and check the allocation totals. Only the final drain replaces block
+zero. A failed barrier, partial transfer, cancellation or reentrant call
+retires that target. Run `existing-target` for the in-memory fault tests.
+
 ### Saving a private revision of a flat image
 
 `NativeImages.SaveRevision` writes a new, full-size file. It requires an

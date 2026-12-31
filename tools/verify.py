@@ -262,6 +262,7 @@ def main():
             test("existing-queue")
             test("existing-space")
             test("existing-chunks")
+            test("existing-target")
             test("existing-stream")
             test("existing-publish")
             test("existing-cuts")
