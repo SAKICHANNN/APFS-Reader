@@ -560,6 +560,10 @@ journal and independent change stores before reading back the results.
 The Python check walks all eleven workspace commit seals, matches
 the eight flush receipts to journal prefixes and checks the current
 and retained file contents. It reconstructs older images in memory.
+The managed test also reproduces all eight native transactions from
+only the reconstructed starting image and the closed workspace journal.
+It checks each result against the saved receipts and refuses missing
+steps, mismatched prefixes and changed page or image hashes.
 
 ### Check physical ownership across extent boundaries
 

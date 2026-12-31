@@ -1,5 +1,6 @@
 using Apfs.Core;
 using Apfs.Mount;
+using Apfs.Reader;
 using Apfs.Reader.Transactions;
 using Microsoft.Win32.SafeHandles;
 using static Fsp.FileSystemBase;
@@ -110,6 +111,36 @@ internal static partial class Suite
             var recovered=Publication.RecoverHistory(data,first,last,pins,Load);
             Require(recovered.Latest.AtRevised && RecordImage(recovered.First).SequenceEqual(seed) &&
                 RecordImage(recovered.Latest.Revised).SequenceEqual(data),"recover from closed files");
+            using(var input=new FileStream(folder.OpenFile("changes.apfswork",exact:true)!,FileAccess.Read,1))
+            using(var log=new WorkspaceLog(input,recovered.First.WorkspaceId(),false))
+            {
+                ExistingVolume Forward(Editor.RecordedStep[] receipts,CancellationToken cancel=default)
+                    =>Editor.ReplayRecorded(recovered.First,log,receipts,cancel);
+                Reject<OperationCanceledException>(()=>Forward(steps,new(true)),"cancel forward replay");
+                Reject<InvalidDataException>(()=>Forward(steps[1..]),"missing opening step");
+                Reject<InvalidDataException>(()=>Forward(steps[..^1]),"unaccounted journal tail");
+                Reject<InvalidDataException>(()=>Forward([..steps[..3],..steps[4..]]),"missing intermediate step");
+                void Change(Editor.RecordedStep other,string reason)
+                {
+                    var copy=steps.ToArray();
+                    copy[1]=other;
+                    Reject<InvalidDataException>(()=>Forward(copy),reason);
+                }
+                var second=steps[1];
+                Change(second with{Generation=second.Generation-1},"another valid journal generation");
+                Change(second with{JournalBytes=second.JournalBytes-4096},"wrong journal length");
+                Change(second with{JournalSha256=steps[0].JournalSha256},"unbound earlier digest");
+                Change(second with{OpeningSha256=first},"wrong opening bytes");
+                Change(second with{Transfer=second.Transfer with{RecordSha256=steps[0].Transfer.RecordSha256}},
+                    "another valid page record");
+                Change(second with{Transfer=second.Transfer with{Pages=second.Transfer.Pages-1}},"short transfer");
+                var forged=steps.ToArray();
+                forged[^1]=steps[^1] with{Transfer=steps[^1].Transfer with{ImageSha256=first}};
+                Reject<InvalidDataException>(()=>Forward(forged),"wrong last image digest");
+                var rebuilt=Forward(steps);
+                Require(rebuilt.JournalPages==0 && RecordImage(rebuilt).SequenceEqual(data) &&
+                    !log.FailureObserved,"journal alone regenerates every recorded checkpoint");
+            }
             Console.WriteLine($"CHAIN  {Path.GetFileName(folder.Folder)} {first} {last}");
             foreach(var step in steps)
                 Console.WriteLine($"STEP  {step.Xid} {step.Generation} {step.JournalBytes} {step.JournalSha256} "+

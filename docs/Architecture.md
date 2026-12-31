@@ -1153,6 +1153,17 @@ trusted endpoints. The operation returns detached views of the first
 image and both sides of the newest change. It never writes the result
 over the input and cannot select a trusted history on its own.
 
+The journal also supports an independent forward check. Starting at
+the first image, the recorded editor opens each committed generation
+as a read-only prefix and rebuilds the next native transaction from
+the workspace. It carries forward the previous name bindings and
+allocation state. This keeps file identities consistent through
+replacement and removal. The forward pass reads no stored change
+pages. Every generated record hash, transfer count and whole image
+hash must agree with the receipts. The last receipt must cover the
+whole journal. Replaying just the last directory tree in a single
+commit would omit intermediate allocations and identifiers.
+
 ### Keeping file contents stable during a native write
 
 A multi-chunk transaction can read its proposed file and its expected
