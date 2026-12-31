@@ -68,7 +68,10 @@ internal sealed partial class ExistingVolume
         long index=at/WorkspaceData.Page;
         bool a=before.PageIndex.TryGetValue(index,out var left);
         bool b=data.PageIndex.TryGetValue(index,out var right);
-        if(a || b)return a && b && left==right;
+        // A resize proposal still carries the old row. Resize appends a
+        // replacement if the cut removes any of its stored bytes. Count
+        // that row now, even when the new tail ends on a block boundary.
+        if(a || b)return a && b && left==right && right.Length<=n;
         return Math.Clamp(before.SourceLimit-at,0,n)==Math.Clamp(data.SourceLimit-at,0,n);
     }
 }

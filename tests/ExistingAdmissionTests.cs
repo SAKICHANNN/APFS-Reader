@@ -96,6 +96,21 @@ internal static partial class Suite
                 var checkpoint=Remaining();
                 Require(checkpoint<free && lab.Put(fresh,[4],2)==0 && Remaining()==checkpoint-4096,
                     "refresh admission at new checkpoint");
+                // The first 64 KiB row is already committed. Cutting through
+                // it at a 4 KiB boundary still appends a shorter journal row.
+                const int kept=WorkspaceData.Page-4096;
+                Require(lab.Fs.SetFileSize(one.Node,one.Desc,kept,false,out _)==0 &&
+                    lab.Bytes(other).AsSpan().SequenceEqual(bytes.AsSpan(0,kept)),"shared truncated prefix");
+                long cut=Remaining();
+                Require(lab.Fs.GetVolumeInfo(out var shrunk)==0 && shrunk.FreeSize==(ulong)cut,
+                    "reported space after truncation");
+                Require(lab.Put(fresh,[4],2)==0 && Remaining()==cut,
+                    $"repeat write changed available space after truncate from {cut} to {Remaining()}");
+                Deny(()=>lab.Put(empty,[9],(ulong)cut),STATUS_DISK_FULL,"new tail charge");
+                Require(lab.Fs.SetFileSize(other.Node,other.Desc,WorkspaceData.Page,false,out _)==0 &&
+                    Remaining()==cut-4096 && lab.Bytes(one).AsSpan(kept).SequenceEqual(new byte[4096]),
+                    "regrowth reserves one more page and clears the discarded suffix");
+
                 Deny(()=>lab.Fs.Rename(fresh.Node,fresh.Desc,@"\ordinary",@"\hardlink",true),
                     STATUS_NOT_SUPPORTED,"protect replacement victim");
                 Require(lab.Fs.Rename(fresh.Node,fresh.Desc,@"\ordinary",@"\final",false)==0,
@@ -109,6 +124,8 @@ internal static partial class Suite
             using var saved=new ImageSource(output);
             var view=ExistingVolume.BorrowFlat(saved,default);
             Require(view.Checkpoint.Xid==6 && Contents(view.View,"final") is [1,2,4] &&
+                Contents(view.View,"hardlink").Length==WorkspaceData.Page &&
+                Contents(view.View,"dir/file").AsSpan(WorkspaceData.Page-4096).SequenceEqual(new byte[4096]) &&
                 Contents(view.View,"hardlink")[5001]==43 && Contents(view.View,"dir/file")[5001]==43 &&
                 Contents(view.View,"empty").Length==0 && view.View.Find("new")==null,"only approved changes stored");
             Require(File.ReadAllBytes(input).SequenceEqual(original),"original unchanged");

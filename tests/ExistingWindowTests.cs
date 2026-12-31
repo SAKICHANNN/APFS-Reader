@@ -27,6 +27,9 @@ internal static partial class Suite
                     n%Bs!=0 && (before.Length!=size || data.Length!=size))return false;
                 bool a=before.PageIndex.TryGetValue(at/unit,out var left);
                 bool b=data.PageIndex.TryGetValue(at/unit,out var right);
+                // Model the post-resize row. Shortening stored data
+                // replaces the record even when the prefix is unchanged.
+                if(b && right.Length>n)return false;
                 if(a || b)return a && b && left==right;
                 return Math.Clamp(before.SourceLimit-at,0,n)==Math.Clamp(data.SourceLimit-at,0,n);
             }
@@ -87,6 +90,13 @@ internal static partial class Suite
         Compare(patch,original,max-Bs);
         Compare(original,original,max,max-1,1);
         Compare(patch,patch,max-1);
+        Compare(patch,patch,max-Bs);
+        Compare(patch,patch,Bs);
+        Compare(patch,patch,unit);
+        var shortRow=new WorkspaceData(unit,0,new(){{0,new(Bs,Bs,hash)}});
+        Require(ExistingVolume.WindowCharge(shortRow,shortRow,Bs,0,0)==0 &&
+            ExistingVolume.WindowCharge(shortRow,shortRow,2*Bs,0,0)==0 &&
+            ExistingVolume.WindowCharge(patch,patch,Bs,0,0)==Bs,"only stored bytes force a new row");
         Compare(null,patch,max-1);
 
         // Different source cutoffs straddle the same journal window.
