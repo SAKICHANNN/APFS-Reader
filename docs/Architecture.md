@@ -1127,8 +1127,8 @@ and space admission. It replays and validates the pending generation
 before handing any change to the adapter. Each changed flush takes a
 new pair of stores and completes the native primary header before
 returning. An unchanged flush compares the whole image without issuing
-a transfer. Every step binds its journal generation and fingerprint,
-opening image digest, APFS transaction number and transfer receipt.
+a transfer. Every step binds the journal generation, length and fingerprint to
+the opening image digest, APFS transaction number and transfer receipt.
 
 Before continuing, the adapter verifies the last stored change and
 its separate digest. A final drain verifies the full retained history

@@ -540,6 +540,27 @@ only a generated ID and a record hash. It must reject an incorrect hash.
 The parent compares the original observation with the files after both
 read attempts and independently reconstructs and checks the two images.
 
+### Follow a series of native changes in one file
+
+Use the same offline checkout, test binary and Python environment.
+These calls run Windows filesystem callbacks in process. They require
+no driver host or drive letter.
+
+```powershell
+$report = & .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-recorded-chain --synthetic-only
+if ($LASTEXITCODE -ne 0) { throw "Recorded chain failed" }
+$report | & $python -I -B -X utf8 tools/check-recorded-chain.py
+```
+
+The test creates one 4 MiB file on local NTFS and updates it through
+eight native transactions. It covers sparse writes, truncation,
+rename, replacement, append, removal and a new file. Each flush verifies
+the new primary header before returning. The test closes the image,
+journal and independent change stores before reading back the results.
+The Python check walks all eleven workspace commit seals, matches
+the eight flush receipts to journal prefixes and checks the current
+and retained file contents. It reconstructs older images in memory.
+
 ### Check physical ownership across extent boundaries
 
 Run this test in the same offline checkout. The two files occupy

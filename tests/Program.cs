@@ -190,6 +190,11 @@ if(args is ["existing-recorded-read","--synthetic-only"] && Console.IsInputRedir
     try{Suite.ExistingRecordedRead();return 0;}
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
+if(args is ["existing-recorded-chain","--synthetic-only"])
+{
+    try{Suite.ExistingRecordedChain();return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-recorded-session","--synthetic-only"])
 {
     try{Suite.ExistingRecordedSession();return 0;}

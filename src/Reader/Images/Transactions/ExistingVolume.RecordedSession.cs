@@ -19,7 +19,7 @@ internal sealed partial class ExistingVolume
             (Publication.IChangeStore Record,Publication.IChangeStore Pin) Begin(ulong xid);
         }
 
-        internal sealed record RecordedStep(ulong Xid,long Generation,string JournalSha256,
+        internal sealed record RecordedStep(ulong Xid,long Generation,long JournalBytes,string JournalSha256,
             string OpeningSha256,Publication.TransferReceipt Transfer);
 
         // Only an in-memory detached base inside the small transfer bound.
@@ -144,7 +144,7 @@ internal sealed partial class ExistingVolume
                     updated.Checkpoint.Xid==editor.current.Checkpoint.Xid+1,"stale recorded change");
                 var log=editor.log;
                 string digest=log.Fingerprint??throw new InvalidDataException("Missing workspace fingerprint.");
-                long revision=log.Generation;
+                long revision=log.Generation,bytes=log.FileBytes;
                 var (record,pin)=media.Begin(updated.Checkpoint.Xid);
                 Ready();
                 foreach(var item in history)
@@ -153,7 +153,7 @@ internal sealed partial class ExistingVolume
                 if(history.Count>0)Check(history.Count-1,cancel);
                 var receipt=new Publication.RecordedTarget(pending).Apply(updated.Length,Write,Sync,Read,record,pin,cancel);
                 Ready();
-                history.Add((new(updated.Checkpoint.Xid,revision,digest,image,receipt),record,pin));
+                history.Add((new(updated.Checkpoint.Xid,revision,bytes,digest,image,receipt),record,pin));
                 image=receipt.ImageSha256;
             }
 
