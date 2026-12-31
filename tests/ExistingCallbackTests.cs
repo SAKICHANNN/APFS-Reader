@@ -1,0 +1,79 @@
+using Apfs.Mount;
+using Apfs.Reader.Transactions;
+using static Fsp.FileSystemBase;
+
+namespace Apfs.Tests;
+
+internal static partial class Suite
+{
+    public static void ExistingCallbacks()
+    {
+        MountRuntime.Prepare();
+        int start=count;
+        string scratch=Path.GetFullPath(Path.Combine("artifacts","scratch"));
+        Require((File.GetAttributes(scratch)&FileAttributes.ReparsePoint)==0,"ordinary scratch directory");
+        string root=System.IO.Directory.CreateDirectory(Path.Combine(scratch,"existing-"+Guid.NewGuid().ToString("N"))).FullName;
+        foreach(bool fold in new[]{false,true})WorkspaceCalls.Existing(new ExistingVolume(ExistingFixture(fold)),root);
+        Console.WriteLine($"PASS  {count-start} existing image managed callback checks");
+    }
+
+    static partial class WorkspaceCalls
+    {
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        internal static void Existing(ExistingVolume source,string folder)
+        {
+            string PathFor(string test)=>Path.Combine(folder,source.Names+"-"+test);
+            Lab Fresh(string name)=>new(source.View,PathFor(name),barrier:true,identity:source.Digest);
+            using(var lab=Fresh("writes"))
+            {
+                var editor=new ExistingVolume.Editor(source,lab.Tree);
+                lab.Barrier=editor.Flush;
+                var a=lab.Open(@"\hardlink");
+                var b=lab.Open(@"\dir\file");
+                var empty=lab.Open(@"\empty");
+                var data=ExistingBody(9,8193);
+                Require(lab.Put(a,data)==0 && lab.Put(b,[3,4,5],4095)==0 &&
+                    lab.Put(empty,[6],4200)==0,"write aliases and grow empty file");
+                new byte[]{3,4,5}.CopyTo(data,4095);
+                Require(lab.Bytes(a).SequenceEqual(data) && lab.Bytes(b).SequenceEqual(data),"linked bytes before flush");
+                int status=lab.Fs.Flush(a.Node,a.Desc,out _);
+                Require(status==0 && editor.Xid==5 && editor.Generation==lab.Tree.Generation,
+                    "checkpoint on file flush "+status.ToString("X8")+" "+lab.Counters.LastError);
+                var checkpoint=editor.Snapshot();
+                PublishedHistory(checkpoint,5,new(){{5,data}},["hardlink","dir/file"]);
+                using(var file=new BufferSource(checkpoint))
+                {
+                    var grown=Contents(Open(file),"empty");
+                    Require(grown.Length==4201 && grown[^1]==6 &&
+                        !grown.AsSpan(0,4200).ContainsAnyExcept((byte)0),"gap before first write");
+                }
+                Require(lab.Fs.Flush(null!,null!,out _)==0 && editor.Xid==5 &&
+                    editor.Snapshot().SequenceEqual(checkpoint),"no duplicate checkpoint on volume flush");
+                Require(lab.Fs.SetFileSize(b.Node,b.Desc,2,false,out _)==0 &&
+                    lab.Put(a,[7],end:true)==0,"truncate and append through different aliases");
+                var final=new byte[]{data[0],data[1],7};
+                lab.Close(a);
+                lab.Close(b);
+                lab.Close(empty);
+                Require(lab.Fs.Drain() && editor.Xid==6 && lab.Stops==0,"publish on drain");
+                PublishedHistory(editor.Snapshot(),6,new(){{5,data},{6,final}},["hardlink","dir/file"]);
+            }
+            using(var lab=new Lab(source.View,PathFor("wrong"),identity:new string('A',64)))
+                Reject<InvalidDataException>(()=>new ExistingVolume.Editor(source,lab.Tree),"wrong journal source");
+            using(var lab=Fresh("failure"))
+            {
+                var editor=new ExistingVolume.Editor(source,lab.Tree);
+                var baseline=editor.Snapshot();
+                lab.Barrier=editor.Flush;
+                var h=lab.Open(@"\empty");
+                Require(lab.Put(h,[1,2,3])==0,"staged workspace edit");
+                Reject<OperationCanceledException>(()=>editor.Flush(false,new(true)),"canceled capture");
+                lab.File.FailRead=true;
+                Require(lab.Fs.Flush(null!,null!,out _)==STATUS_IO_DEVICE_ERROR &&
+                    lab.Stops==1 && editor.Generation==0 && editor.Snapshot().SequenceEqual(baseline),
+                    "failed journal readback cannot publish");
+                lab.Close(h);
+            }
+        }
+    }
+}

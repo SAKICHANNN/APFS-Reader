@@ -28,7 +28,7 @@ internal static class WorkspaceProjection
         Need(FreshWorkspace.Describe(c.Root).Id==2,"wrong root");
     }
 
-    static bool Same(WorkspaceContent a,WorkspaceContent b)
+    internal static bool Same(WorkspaceContent a,WorkspaceContent b)
     {
         if(a with{Data=null}!=b with{Data=null})return false;
         if(a.Data==null || b.Data==null)return a.Data==b.Data;

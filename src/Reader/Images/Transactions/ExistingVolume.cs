@@ -17,6 +17,7 @@ internal sealed partial class ExistingVolume
     internal readonly VolumeHeader Volume;
     internal readonly Checkpoint Checkpoint;
     internal readonly ImageTree Catalog,References;
+    internal readonly Apfs.Core.Catalog View;
     internal readonly CatalogNames Names;
     internal int BlockCount=>image.Length/B;
     internal int CatalogPages=>nodes.Count;
@@ -81,7 +82,7 @@ internal sealed partial class ExistingVolume
             Volume.SnapshotTreeType==0x40000002,"unsupported volume features");
         Names=Volume.CaseSensitive?CatalogNames.Unicode9:CatalogNames.Unicode9Folded;
         Need(selection.Space.Pool!=null && selection.Space.Plan.Supported,"allocation pool unavailable");
-        var tree=selection.Read(Volume,cancel);
+        var tree=View=selection.Read(Volume,cancel);
         var space=selection.CheckSpace(tree,cancel);
         Need(!tree.Partial && !tree.Faulted && tree.VolumeSpace.Consistent &&
             tree.Allocations is {Complete:true,Conflicts:0,Shared:0} &&

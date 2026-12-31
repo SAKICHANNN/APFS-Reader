@@ -1,0 +1,201 @@
+using Apfs.Core;
+using Apfs.Mount;
+using System.Security.Cryptography;
+using Node=Apfs.Mount.WorkspaceTree.Node;
+
+namespace Apfs.Reader.Transactions;
+
+internal sealed partial class ExistingVolume
+{
+    internal string Digest=>Convert.ToHexString(SHA256.HashData(image));
+
+    // Keep the APFS identity independent of the workspace name key.
+    // Several distinct name keys can share one file and one data stream.
+    internal sealed record Binding(ulong File,ulong Parent,string Name,string Raw,
+        bool Folder,int Links,WorkspaceContent Info);
+
+    // Called under the workspace dispatcher's barrier after the log was
+    // flushed. The only output of this adapter is a detached APFS image.
+    internal sealed partial class Editor
+    {
+        readonly object gate=new();
+        readonly WorkspaceTree live;
+        readonly WorkspaceLog log;
+        readonly ExistingVolume original;
+        ExistingVolume current;
+        Dictionary<ulong,Binding> accepted;
+        long generation;
+        string seal;
+        internal ulong Xid {get{lock(gate)return current.Checkpoint.Xid;}}
+        internal long Generation {get{lock(gate)return generation;}}
+        internal byte[] Snapshot(){lock(gate)return current.image.ToArray();}
+
+        internal Editor(ExistingVolume source,WorkspaceTree tree,CancellationToken cancel=default)
+        {
+            original=current=source;
+            live=tree;
+            log=tree.CommittedLog;
+            Need(ReferenceEquals(tree.Catalog,original.View) && !tree.Failed && log.Generation==0 &&
+                log.RecoveredTailBytes==0 && log.SourceIdentity==original.Digest,"unbound starting workspace");
+            log.StartFingerprint(cancel);
+            seal=log.Fingerprint??throw new InvalidDataException("Missing opening journal fingerprint.");
+            log.VerifyCommitted(cancel,seal);
+            var saved=tree.Replay(original.View);
+            var nodes=Compare(saved,true,cancel);
+            accepted=[];
+            foreach(var n in nodes)
+            {
+                var entry=original.View.Find(n.Path);
+                Need(entry!=null && entry.ObjectId==n.Body.Source?.ObjectId &&
+                    entry.IsFolder==n.Folder && n.Key<WorkspaceTree.FirstNew,"workspace source identity");
+                accepted.Add(n.Key,new(entry!.ObjectId,n.Parent?.Key??0,n.Name,entry.OriginalName,
+                    n.Folder,n.Body.Links,n.Info));
+            }
+        }
+
+        List<Node> Compare(WorkspaceTree saved,bool final,CancellationToken cancel)
+        {
+            var pending=new Queue<(Node,Node)>();
+            pending.Enqueue((live.Root,saved.Root));
+            var ordered=new List<Node>();
+            while(pending.TryDequeue(out var pair))
+            {
+                cancel.ThrowIfCancellationRequested();
+                var (a,b)=pair;
+                Need(a.Key==b.Key && a.Name==b.Name && a.Folder==b.Folder &&
+                    a.Parent?.Key==b.Parent?.Key && a.Children?.Count==b.Children?.Count &&
+                    a.Body.Links==b.Body.Links && a.Body.Source==b.Body.Source &&
+                    (!final || !a.DeletePending && a.Body.Deleting==0) &&
+                    WorkspaceProjection.Same(a.Info,b.Info),"live and committed workspaces differ");
+                ordered.Add(b);
+                if(b.Children==null)continue;
+                for(int i=0;i<b.Children.Count;i++)
+                {
+                    var left=a.Children!.Values[i];
+                    var right=b.Children.Values[i];
+                    Need(left.Parent==a && right.Parent==b && a.Children.Keys[i]==left.Name &&
+                        b.Children.Keys[i]==right.Name,"workspace directory ownership");
+                    pending.Enqueue((left,right));
+                }
+            }
+            return ordered;
+        }
+
+        public void Flush(bool final)=>Flush(final,default);
+
+        internal void Flush(bool final,CancellationToken cancel)
+        {
+            lock(gate)
+            {
+                cancel.ThrowIfCancellationRequested();
+                long revision=log.Generation;
+                string digest=log.Fingerprint??throw new InvalidDataException("Missing journal fingerprint.");
+                Need(!live.Failed && revision>=generation && (revision!=generation || seal==digest),
+                    "journal regressed or changed");
+                log.VerifyCommitted(cancel,digest);
+                var saved=live.Replay(original.View);
+                var nodes=Compare(saved,final,cancel);
+                if(revision==generation)return;
+                var state=new Dictionary<ulong,Binding>();
+                foreach(var n in nodes)
+                {
+                    Need(accepted.TryGetValue(n.Key,out var binding) && binding.Name==n.Name &&
+                        binding.Parent==(n.Parent?.Key??0) && binding.Folder==n.Folder &&
+                        binding.Links==n.Body.Links,"unsupported namespace change");
+                    state.Add(n.Key,binding! with {Info=n.Info});
+                }
+                Need(state.Count==accepted.Count,"unaccounted deletions");
+                var header=current.Page((int)current.Volume.Block);
+                ulong stamp=Math.Max(header.U64(64),header.U64(256));
+                Need(stamp<=(ulong)long.MaxValue-3,"transaction clock exhausted");
+                stamp++;
+                foreach(var n in nodes)
+                {
+                    if(WorkspaceProjection.Same(accepted[n.Key].Info,n.Info))continue;
+                    var old=n.Body.Source?.Inode;
+                    stamp=Math.Max(stamp,WorkspaceProjection.Time(n.Info.Change,old?.Changed));
+                    stamp=Math.Max(stamp,WorkspaceProjection.Time(n.Info.Write,old?.Modified));
+                }
+                var next=Revision.Project(current,accepted,saved,nodes,stamp,cancel);
+                var updated=next==null?current:new Revision.Publication(next).Verified;
+                Validate(updated,saved,nodes,state,cancel);
+                log.VerifyCommitted(cancel,digest);
+                Need(!live.Failed && revision==log.Generation && digest==log.Fingerprint,"unstable journal");
+                cancel.ThrowIfCancellationRequested();
+                current=updated;
+                accepted=state;
+                generation=revision;
+                seal=digest;
+            }
+        }
+
+        static void Validate(ExistingVolume output,WorkspaceTree saved,List<Node> nodes,
+            Dictionary<ulong,Binding> state,CancellationToken cancel)
+        {
+            var view=output.View;
+            Need(view.Root.Descendants().Count()==nodes.Count-1,"checkpoint path count");
+            var actual=new byte[65536];
+            var expected=new byte[65536];
+            var seen=new HashSet<ulong>();
+            foreach(var n in nodes)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var e=view.Find(n.Path);
+                var binding=state[n.Key];
+                Need(e!=null && e.ObjectId==binding.File && e.OriginalName==binding.Raw && e.IsFolder==n.Folder &&
+                    (n.Parent==null || e.Parent?.ObjectId==state[binding.Parent].File) &&
+                    (n.Folder || e.Length==n.Length && e.Readable==n.Body.Available),"published path or size");
+                if(n.Folder || !e!.Readable || !seen.Add(e.ObjectId))continue;
+                for(int offset=0;offset<n.Length;offset+=actual.Length)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    int take=(int)Math.Min(actual.Length,n.Length-offset);
+                    var chunk=actual.AsSpan(0,take);
+                    view.Read(e,offset,chunk);
+                    Need(saved.Read(n,offset,expected.AsSpan(0,take))==take &&
+                        chunk.SequenceEqual(expected.AsSpan(0,take)),"published data differs from journal");
+                }
+            }
+            view.Verify(true,cancel);
+        }
+    }
+
+    internal sealed partial class Revision
+    {
+        internal static Revision? Project(ExistingVolume current,Dictionary<ulong,Binding> accepted,
+            WorkspaceTree saved,List<Node> nodes,ulong stamp,CancellationToken cancel)
+        {
+            Revision? plan=null;
+            var changed=new HashSet<ulong>();
+            foreach(var n in nodes)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var before=accepted[n.Key];
+                if(WorkspaceProjection.Same(before.Info,n.Info) || !changed.Add(before.File))continue;
+                Need(!n.Folder && n.Info.Attributes is WorkspaceTree.Archive or WorkspaceTree.Normal &&
+                    n.Length>=0 && n.Length<=(long)current.FreePages*B,"unsupported edit or capacity");
+                plan??=new(current,stamp,cancel);
+                var data=new byte[checked((int)n.Length)];
+                for(int at=0;at<data.Length;at+=65536)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var part=data.AsSpan(at,Math.Min(65536,data.Length-at));
+                    Need(saved.Read(n,at,part)==part.Length,"short committed workspace data");
+                }
+                plan.Replace(before.File,data);
+                plan.CopyTimes(before.File,n);
+            }
+            return plan;
+        }
+
+        void CopyTimes(ulong id,Node n)
+        {
+            var inode=Inode(id).Value;
+            var old=n.Body.Source?.Inode;
+            W64(inode,16,WorkspaceProjection.Time(n.Info.Creation,old?.Created));
+            W64(inode,24,WorkspaceProjection.Time(n.Info.Write,old?.Modified));
+            W64(inode,32,WorkspaceProjection.Time(n.Info.Change,old?.Changed));
+            W64(inode,40,WorkspaceProjection.Time(n.Info.Access,old?.Accessed));
+        }
+    }
+}

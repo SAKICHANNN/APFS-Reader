@@ -18,11 +18,12 @@ internal sealed partial class ExistingVolume
         internal sealed partial class Publication
         {
             readonly Revision plan;
+            internal ExistingVolume Verified {get;}
             internal Publication(Revision plan)
             {
                 this.plan=plan;
                 plan.Build();
-                plan.Verify(Snapshot(PublicationStage.Clean));
+                Verified=plan.Verify(Snapshot(PublicationStage.Clean));
             }
 
             internal int[] Pages(PublicationStage stage)=>
@@ -94,7 +95,7 @@ internal sealed partial class ExistingVolume
                 pair.First.Value.AsSpan().SequenceEqual(pair.Second.Value)),"published record changed");
         }
 
-        void Verify(byte[] output)
+        ExistingVolume Verify(byte[] output)
         {
             var next=new ExistingVolume(output,false,cancel);
             Need(next.Checkpoint.Xid==xid && next.PreviousXid==source.Checkpoint.Xid &&
@@ -115,6 +116,7 @@ internal sealed partial class ExistingVolume
                 Need(live==(allocated.Contains(n) || before && !released.Contains(n)),"unexpected live page");
             }
             cancel.ThrowIfCancellationRequested();
+            return next;
         }
     }
 }

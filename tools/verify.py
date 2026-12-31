@@ -266,6 +266,7 @@ def main():
             test("existing-cuts")
             test("existing-create")
             test("existing-move")
+            test("existing-callbacks")
             test("fresh-image")
             test("sparse-output")
             test("workspace-data")
