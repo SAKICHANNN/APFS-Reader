@@ -132,6 +132,15 @@ flushes, arbitrary sector corruption or every possible write order. A
 separate negative control tears the final clean copy of block zero. The
 reader must reject it, even with a complete checkpoint in the ring.
 
+Run `existing-cuts` with the two public APFS case fixtures to exercise
+interrupted rewrites of an existing file. The test reconstructs the same
+transaction from the original bytes. All unchanged bytes must match.
+Within one interrupted stage, each 512-byte sector must equal its old or
+new value. A complete retry must produce the same image as a clean run.
+The test also rejects unrelated changes, conflicting data, a missing
+earlier sector, truncation and cancellation. This in-memory retry needs
+the exact original input and edit. It cannot recover an unknown disk.
+
 ### Small appends to a large file
 
 Use `local-append` with the same test executable. The profile seeds a

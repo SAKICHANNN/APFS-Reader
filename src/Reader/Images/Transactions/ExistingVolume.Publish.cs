@@ -15,7 +15,7 @@ internal sealed partial class ExistingVolume
         readonly HashSet<int> staged=[];
         int publishing;
 
-        internal sealed class Publication
+        internal sealed partial class Publication
         {
             readonly Revision plan;
             internal Publication(Revision plan)

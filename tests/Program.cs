@@ -145,6 +145,7 @@ if(args is ["existing-interop","sensitive" or "folded"] && Console.IsOutputRedir
     Suite.ExistingInterop(args[1]=="folded");
     return 0;
 }
+if(args is ["existing-cuts"]){Suite.ExistingCutTests();return 0;}
 if(args is ["existing-publish"]){Suite.ExistingPublishTests();return 0;}
 if(args is ["existing-stream"]){Suite.ExistingStreamTests();return 0;}
 if(args is ["existing-space"]){Suite.ExistingSpaceTests();return 0;}
