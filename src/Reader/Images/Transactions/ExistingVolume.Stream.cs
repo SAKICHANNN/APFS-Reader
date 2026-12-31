@@ -329,6 +329,7 @@ internal sealed partial class ExistingVolume
                 length=journal.After.Length;
                 Need(patch==null && bytes.IsEmpty && length>=0 && length<=source.Length &&
                     (ulong)(journal.Before?.Length??0)==(stream.Length==0?0:U(stream)),"journal file binding");
+                ChargeStream(previous,journal.Before,journal.After);
                 written=output.WriteJournal(journal);
             }
             output.Finish(length);

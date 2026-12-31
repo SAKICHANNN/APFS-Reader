@@ -218,9 +218,9 @@ if(args is ["existing-disk-tail","--synthetic-only","512" or "4096"])
     try{Suite.ExistingTail(int.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture));return 0;}
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
-if(args is ["existing-hole-growth","--synthetic-only"])
+if(args is ["existing-hole-growth","--synthetic-only"] or ["existing-hole-growth","--synthetic-only","capacity"])
 {
-    try{Suite.ExistingHoleGrowth();return 0;}
+    try{Suite.ExistingHoleGrowth(args.Length==3);return 0;}
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
 if(args is ["existing-hole-session","--synthetic-only"])

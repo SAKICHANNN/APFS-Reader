@@ -15,11 +15,14 @@ NAME = "holes.bin"
 
 
 def transcript():
-    check(sys.argv[1:] in ([], ["--session"], ["--growth"]) and sys.flags.isolated and not sys.stdin.isatty(),
-          "Pipe a hole test result to python -I -B -X utf8 tools/check-existing-holes.py [--session|--growth]")
+    check(sys.argv[1:] in ([], ["--session"], ["--growth"], ["--capacity"]) and sys.flags.isolated and not sys.stdin.isatty(),
+          "Pipe a hole test result to python -I -B -X utf8 tools/check-existing-holes.py [--session|--growth|--capacity]")
     if sys.argv[1:] == ["--session"]:
         pattern = rb"HOLESESSION  (hole-session-[0-9a-f]{32})((?: [0-9A-F]{64}){7})"
         ending = b"sparse callback checks"
+    elif sys.argv[1:] == ["--capacity"]:
+        pattern = rb"HOLECAP  (hole-capacity-[0-9a-f]{32})((?: [0-9A-F]{64}){4})"
+        ending = b"sparse growth checks"
     elif sys.argv[1:] == ["--growth"]:
         pattern = rb"HOLEGROW  (hole-growth-[0-9a-f]{32})((?: [0-9A-F]{64}){4})"
         ending = b"sparse growth checks"
@@ -38,6 +41,17 @@ def transcript():
 def expected(tag):
     def pattern(version, length):
         return bytes((73 * i + 41 * version) & 255 for i in range(length))
+    if tag in ("large", "first", "last"):
+        body = bytearray(SIZE - 13)
+        body[17 * PAGE:18 * PAGE] = pattern(23, PAGE)
+        backed = {17}
+        if tag != "large":
+            body[3 * PAGE + 1] = 91
+            backed.add(3)
+        if tag == "last":
+            body[-1] = 77
+            backed.add(1023)
+        return bytes(body), backed
     if tag == "inherited":
         return pattern(11, 20 * PAGE + 29), set(range(21))
     if tag in ("prefix", "gap"):
@@ -77,7 +91,7 @@ def expected(tag):
 def inspect(reader, data, tag, xid, prior):
     check(len(data) == SIZE and data[32:36] == b"NXSB" and struct.unpack_from("<Q", data, 16)[0] == xid,
           "Unexpected sparse image header")
-    name = "a.bin" if tag in ("moved", "grown", "all-hole") else NAME
+    name = "a.bin" if tag in ("moved", "grown", "all-hole", "last") else NAME
     missing = tag in ("deleted", "blank")
     entries = helpers["inventory"](reader, data, "Windows 交换卷", int(not missing))
     if missing:
@@ -148,24 +162,28 @@ def session(reader, folder, digests):
     print("PASS  7 session hashes, 13 sparse file views, extent maps and contents")
 
 
-def growth(reader, folder, digests):
+def growth(reader, folder, digests, capacity):
     source, _, saved, replay = (load(folder, name, digest) for name, digest in zip(
         ("source.apfs", "saved.apfswork", "saved.apfs", "replay.apfs"), digests, strict=True))
-    original = inspect(reader, source, "inherited", 2, {})
+    seed, one, two = ("large", "first", "last") if capacity else ("inherited", "prefix", "gap")
+    original = inspect(reader, source, seed, 2, {})
     for image, latest in ((saved, 4), (replay, 3)):
-        inspect(reader, image, "gap", latest, {})
+        current = inspect(reader, image, two, latest, original if capacity else {})
         with io.BytesIO(image) as stream:
             pairs = history["descriptor_pairs"](stream, SIZE, latest)
             for xid in range(2, latest):
                 hide = [n for t, (slot, _) in pairs.items() if t > xid for n in (slot - 1, slot)]
                 with history["Earlier"](stream, pairs[xid][1], hide) as view:
-                    result = inspect(reader, view.read(SIZE), "inherited" if xid == 2 else "prefix", xid, {})
+                    result = inspect(reader, view.read(SIZE), seed if xid == 2 else one, xid, {})
                 if xid == 2:
-                    check(result == original, "Older dense page mapping changed")
+                    check(result == original, "Older file mapping changed")
+                elif capacity:
+                    check(all(current[n] == result[n] for n in (3, 17)), "Second flush moved a retained page")
                 else:
                     check(result[0] == original[0] and set(result.values()) & set(original.values()) == {original[0]},
                           "Incorrect reuse of dense file pages")
-    print("PASS  4 growth hashes, 6 file views, explicit zeros and implicit holes")
+    detail = "sparse capacity and retained pages" if capacity else "explicit zeros and implicit holes"
+    print(f"PASS  4 growth hashes, 6 file views, {detail}")
 
 
 def main():
@@ -173,8 +191,8 @@ def main():
     base["ordinary"](folder)
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
-    if sys.argv[1:] == ["--growth"]:
-        return growth(pyfsapfs, folder, digests)
+    if sys.argv[1:] in (["--growth"], ["--capacity"]):
+        return growth(pyfsapfs, folder, digests, sys.argv[1] == "--capacity")
     if sys.argv[1:]:
         return session(pyfsapfs, folder, digests)
     original = {}

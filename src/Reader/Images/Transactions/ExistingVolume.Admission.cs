@@ -105,10 +105,10 @@ internal sealed partial class ExistingVolume
         }
 
         // Discard this draft. Only a complete publication can allocate.
-        internal void CheckStream(ulong id)
+        List<Extent> CheckStream(ulong id)
         {
             var (_,_,stream)=Writable(id);
-            _=DetachExtents(id,stream);
+            return DetachExtents(id,stream);
         }
     }
 }

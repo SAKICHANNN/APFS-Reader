@@ -522,6 +522,12 @@ writes a zero page and leaves gaps. A second resize discards the entire
 file body and restores only the length. The independent check compares
 six views and verifies which pages still have physical backing.
 
+Use `existing-hole-growth --synthetic-only capacity` with the Python
+option `--capacity` to edit a file whose logical length almost fills
+the volume. The test refuses an oversize resize, flushes a change near
+the start, then changes the last byte and renames the file. Both the
+active copy and journal replay must use only three physical data pages.
+
 ### Independent readback after an interrupted session
 
 Use the same optional Python environment on a checkout with at least

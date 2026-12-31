@@ -37,6 +37,28 @@ internal sealed partial class ExistingVolume
         return Math.Clamp(pages-reserve,0,limit/B)*B;
     }
 
+    internal sealed partial class Revision
+    {
+        long remainingData;
+
+        // Use the same validated old map for the metadata preview and
+        // the saved change. Inherited holes do not consume capacity. At
+        // most all old real pages plus every changed window can be live
+        // in the new version. The bound never exceeds the full file size.
+        void ChargeStream(List<Extent> previous,WorkspaceData? before,WorkspaceData after)
+        {
+            long bytes=after.Length;
+            if(before!=null && previous.Any(r=>r.First==0))
+            {
+                long backed=previous.Where(r=>r.First!=0).Sum(r=>(long)r.Count*B);
+                long changed=WindowCharge(before,after,bytes,0,0);
+                bytes=Math.Min(bytes,checked(backed+changed));
+            }
+            Need(bytes>=0 && bytes<=remainingData,"edited payload exceeds capacity");
+            remainingData-=bytes;
+        }
+    }
+
     internal sealed partial class Editor
     {
         sealed partial class Admission

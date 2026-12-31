@@ -16,8 +16,9 @@ internal static partial class Suite
     // Independent of the editor. Stretch the one-block data stream of
     // a clean test volume with a hole on each side. The same live page,
     // physical reference and allocation maps must describe the result.
-    static byte[] HoleSource(Action<byte[]>? alter=null)
+    static byte[] HoleSource(Action<byte[]>? alter=null,int pages=HolePages)
     {
+        Require(pages>HoleBefore+1 && pages<=1024,"bounded hole sample");
         var fixture=new VolumeTransaction(4,[new(2,HoleFile,ExistingBody(23,Bs))]);
         var data=fixture.Snapshot(PublicationStage.Clean);
         var source=new ExistingVolume(data);
@@ -32,9 +33,9 @@ internal static partial class Suite
         WriteUInt16LittleEndian(value.AsSpan(92),3);
         WriteUInt16LittleEndian(value.AsSpan(94),checked((ushort)(value.Length-108)));
         value[104]=13;value[105]=0x28;value[106]=8;
-        WriteUInt64LittleEndian(value.AsSpan(^48),HoleLength);
-        WriteUInt64LittleEndian(value.AsSpan(^40),HolePages*Bs);
-        WriteUInt64LittleEndian(value.AsSpan(^8),(HolePages-1)*Bs);
+        WriteUInt64LittleEndian(value.AsSpan(^48),(ulong)pages*Bs-13);
+        WriteUInt64LittleEndian(value.AsSpan(^40),(ulong)pages*Bs);
+        WriteUInt64LittleEndian(value.AsSpan(^8),(ulong)(pages-1)*Bs);
         alter?.Invoke(value);
         rows[rows.IndexOf(old)]=old with{Value=value};
 
@@ -49,7 +50,7 @@ internal static partial class Suite
             rows.Add(new(key,hole));
         }
         Hole(0,HoleBefore);
-        Hole(HoleBefore+1,HoleAfter);
+        Hole(HoleBefore+1,pages-HoleBefore-1);
         var tree=ImageTree.Plan(ImageTreeKind.Catalog,rows,source.Catalog.LongestKey,
             source.Catalog.LongestValue,names:source.Names);
         Require(source.CatalogPages==1 && tree.PageCount==1,"single sparse file leaf");
@@ -57,9 +58,9 @@ internal static partial class Suite
         return data;
     }
 
-    static byte[] HoleBody()
+    static byte[] HoleBody(int pages=HolePages)
     {
-        var bytes=new byte[HoleLength];
+        var bytes=new byte[pages*Bs-13];
         ExistingBody(23,Bs).CopyTo(bytes,HoleBefore*Bs);
         return bytes;
     }

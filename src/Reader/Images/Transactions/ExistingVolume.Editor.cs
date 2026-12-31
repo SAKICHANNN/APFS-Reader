@@ -299,9 +299,9 @@ internal sealed partial class ExistingVolume
             foreach(var binding in accepted.Values)plan.BindAttributes(binding);
             var names=plan.Reconcile(accepted,target,nodes);
             var changed=new HashSet<ulong>();
-            // Bound the aggregate payload read from the journal. TakePage
-            // charges only pages that actually need new physical storage.
-            long budget=(long)(current.DataPages+current.FreePages)*B;
+            // Bound the aggregate data before planning each stream. TakePage
+            // still checks each changed page against both allocation maps.
+            plan.remainingData=(long)(current.DataPages+current.FreePages)*B;
             foreach(var n in nodes)
             {
                 cancel.ThrowIfCancellationRequested();
@@ -317,9 +317,8 @@ internal sealed partial class ExistingVolume
                 }
                 else if(data)
                 {
-                    Need(n.Length>=0 && n.Length<=budget,"edited payload exceeds capacity");
-                    budget-=n.Length;
-                    if(saved==null)plan.CheckStream(b.File);
+                    Need(n.Length>=0 && n.Length<=current.Length,"edited file exceeds capacity");
+                    if(saved==null)plan.ChargeStream(plan.CheckStream(b.File),before?.Info.Data,n.Info.Data!);
                     else plan.Replace(b.File,[],journal:new(before?.Info.Data,n.Info.Data!,
                         (at,buffer)=>saved.Read(n,at,buffer),retainJournal?saved.CommittedLog:null));
                 }

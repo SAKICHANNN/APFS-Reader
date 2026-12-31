@@ -511,6 +511,15 @@ the end of a window can materialize its entire prefix, including zeros.
 The editor makes no inference from the byte value alone. Admission
 still budgets for the full resized range until the save is complete.
 
+An existing file's logical size can exceed the free space reported for
+edits. The metadata preview and the publication use the same validated
+extent map. For a sparse input they charge the smaller of the full file
+size and the old physical data plus all changed journal windows. This
+keeps a one-byte update from being charged for every inherited hole.
+The file length still cannot exceed the volume size. The active and
+recovery limits on changed windows and the per-page allocator checks
+still apply.
+
 On larger images the allocator first looks for a free page in the same
 4 MiB band as the nonzero page being replaced. This can reuse storage
 already charged to the sparse copy. It skips pages held by either view
