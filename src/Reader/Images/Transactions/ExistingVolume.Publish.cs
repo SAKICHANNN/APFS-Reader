@@ -91,9 +91,14 @@ internal sealed partial class ExistingVolume
                 pair.First.Value.AsSpan().SequenceEqual(pair.Second.Value)),"published record changed");
         }
 
-        ExistingVolume Verify(Pages output)
+        ExistingVolume Verify(Pages output,CancellationToken retry=default)
         {
-            var next=new ExistingVolume(output,false,cancel);
+            cancel.ThrowIfCancellationRequested();
+            retry.ThrowIfCancellationRequested();
+            using var combined=retry.CanBeCanceled && cancel.CanBeCanceled
+                ?CancellationTokenSource.CreateLinkedTokenSource(cancel,retry):null;
+            var work=combined?.Token??(retry.CanBeCanceled?retry:cancel);
+            var next=new ExistingVolume(output,false,work);
             Need(next.Checkpoint.Xid==xid && next.PreviousXid==source.Checkpoint.Xid &&
                 next.NextFileId==nextFile && next.Volume.FileCount==files && next.Volume.DirectoryCount==folders &&
                 next.Volume.Uuid==source.Volume.Uuid && next.Volume.Id==source.Volume.Id &&
@@ -109,7 +114,7 @@ internal sealed partial class ExistingVolume
             foreach(int n in allocated)Need(next.allocation.Live(n),"missing allocation");
             for(int n=source.ReservedPages;n<source.BlockCount;n++)
             {
-                if((n&0xFFFF)==0)cancel.ThrowIfCancellationRequested();
+                if((n&0xFFFF)==0)work.ThrowIfCancellationRequested();
                 if(!source.allocation.Held[n] && !next.allocation.Held[n])continue;
                 bool live=next.allocation.Live(n);
                 bool before=source.allocation.Live(n);
@@ -118,7 +123,7 @@ internal sealed partial class ExistingVolume
                 bool removedHere=retirement<released.Length && released[retirement].Start<=n;
                 Need(live==(allocated.Contains(n) || before && !removedHere),"unexpected live page");
             }
-            cancel.ThrowIfCancellationRequested();
+            work.ThrowIfCancellationRequested();
             return next;
         }
     }

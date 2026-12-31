@@ -20,11 +20,13 @@ internal sealed partial class ExistingVolume
             changed=changes;
         }
 
-        internal Pages Apply(List<(PublicationStage Stage,int At,byte[] Bytes)> writes,PublicationStage stage)
+        internal Pages Apply(List<(PublicationStage Stage,int At,byte[] Bytes)> writes,
+            PublicationStage stage,PublicationStage from=PublicationStage.Blank)
         {
             var next=new Dictionary<int,byte[]>(changed);
             foreach(var write in writes)
             {
+                if(write.Stage<from)continue;
                 if(write.Stage>stage)break;
                 // Only the consumed transaction owns these private arrays.
                 // A later write can supersede a retired ring descriptor.

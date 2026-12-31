@@ -114,6 +114,7 @@ internal static partial class Suite
                 }
             }
         }
+        MultiChunkCuts();
         Require(torn>0 && advanced>0 && warnings>0,"observed torn headers, new checkpoints and descriptor warnings");
         Console.WriteLine($"CUTS  reboots={reboots} advanced={advanced} warnings={warnings} tornPrimary={torn}");
         Console.WriteLine($"PASS  {count-start} interrupted existing volume checks");
