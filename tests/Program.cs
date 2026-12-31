@@ -225,6 +225,11 @@ if(args is ["existing-stage"]){Suite.ExistingStageTests();return 0;}
 if(args is ["existing-wide-audit"]){Suite.ExistingWideAudit();return 0;}
 if(args is ["existing-audit"]){Suite.ExistingAuditTests();return 0;}
 if(args is ["existing-target"]){Suite.ExistingTargetTests();return 0;}
+if(args is ["existing-formatted","--synthetic-only","disk-vector","512" or "4096"])
+{
+    try{return Suite.ExistingVector(false,args[3]=="512"?512:4096);}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-formatted","--synthetic-only","vector" or "vector-exit"])
 {
     try{return Suite.ExistingVector(args[2]=="vector-exit");}

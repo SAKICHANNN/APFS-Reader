@@ -18,10 +18,18 @@ FIRST = bytes((i * 73 + 31) & 255 for i in range(131089))
 EDITED = FIRST[:65534] + b"done" + FIRST[65538:]
 
 
-def transcript():
+def transcript(formatter=False):
     check(not sys.stdin.isatty(), "Pipe the complete synthetic test report into this tool")
     data = sys.stdin.buffer.read(4097)
     lines = data.removeprefix(b"\xef\xbb\xbf").splitlines()
+    if formatter:
+        check(len(data) <= 2048 and len(lines) == 2 and
+              lines[1] == b"PASS  independent GPT formatter control", "Incomplete formatter test output")
+        row = re.fullmatch(rb"FORMATTED-DISK  (disk-formatter-[a-f0-9]{32}) (512|4096) ([1-9][0-9]{6,10})"
+                           rb"((?: [0-9A-F]{64}){7})", lines[0])
+        check(row and 4 << 20 <= int(row[3]) <= 16 << 30 and int(row[3]) % 4096 == 0 and
+              len(set(row[4].split())) == 7, "Invalid formatter report")
+        return [(row[1].decode("ascii"), int(row[2]), int(row[3]), row[4].split(), None)]
     check(len(data) <= 4096 and len(lines) == 3 and
           re.fullmatch(rb"PASS  [1-9][0-9]* partial copy band checks", lines[2]), "Incomplete test output")
     seen, sectors = set(), set()
@@ -99,7 +107,9 @@ def verify(reader, folder, sector, size, hashes, marker):
     helpers["ordinary"](root)
     check(root.is_dir(), "Missing test directory")
     paths = (("source.img", (1,), 0), ("saved.img", (2, 3, 4), 3), ("replay.img", (1, 2), 5))
+    label = "Independent" if marker is None else "Generated"
     identities, guids = set(), set()
+    original_end = None
     journal = root / "saved.img.apfswork"
     helpers["ordinary"](journal)
     meta = journal.lstat()
@@ -109,8 +119,9 @@ def verify(reader, folder, sector, size, hashes, marker):
         path = root / name
         helpers["ordinary"](path)
         meta = path.lstat()
+        sparse = name == "source.img" or size not in (4 * PAD, 16 * PAD, 64 * PAD, 128 * PAD)
         check(stat.S_ISREG(meta.st_mode) and meta.st_nlink == 1 and meta.st_size == size + 2 * PAD and
-              meta.st_file_attributes & stat.FILE_ATTRIBUTE_SPARSE_FILE, "Expected sparse test image")
+              bool(meta.st_file_attributes & stat.FILE_ATTRIBUTE_SPARSE_FILE) == sparse, "Unexpected test image")
         with path.open("rb") as stream:
             front = stream.read(PAD)
             whole, part = sha256(front), sha256()
@@ -120,7 +131,11 @@ def verify(reader, folder, sector, size, hashes, marker):
                 check(len(block) == count, "Short partition read")
                 whole.update(block)
                 part.update(block)
-            check(block[-4096:] == bytes(4095) + bytes([marker]), "Last APFS page changed")
+            if original_end is None:
+                original_end = block[-4096:]
+                if marker is not None:
+                    check(original_end == bytes(4095) + bytes([marker]), "Wrong tail control")
+            check(block[-4096:] == original_end, "Last APFS page changed")
             back = stream.read(PAD)
             whole.update(back)
             check(not stream.read(1) and [digest(whole), digest(part)] == hashes[index:index+2],
@@ -128,14 +143,15 @@ def verify(reader, folder, sector, size, hashes, marker):
             guids.update(gpt["frame"](front, back, sector, size))
             gpt["reject_changes"](front, back, sector, size)
             view = gpt["Partition"](stream, size)
-            identities.add(history(reader, view, size, name, versions, "Generated"))
+            identities.add(history(reader, view, size, name, versions, label))
     check(len(identities) == 1 and len(guids) == 6, "APFS identity changed or GPT IDs were reused")
     print(f"PASS  {sector} byte sectors, {size} APFS bytes, seven digests, three frames and six views")
 
 
 def main():
-    check(len(sys.argv) == 1 and sys.flags.isolated, "Run python -I -B -X utf8 tools/check-disk-tail.py")
-    cases = transcript()
+    check(sys.argv[1:] in ([], ["--formatter"]) and sys.flags.isolated,
+          "Run python -I -B -X utf8 tools/check-disk-tail.py [--formatter]")
+    cases = transcript(bool(sys.argv[1:]))
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
     for case in cases:

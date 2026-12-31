@@ -379,6 +379,18 @@ logical length, a zero count and the raw 32-byte SHA-256 of the full
 image including implicit zeros. The worker preflights the reconstructed
 file against this digest and uses the regular editable-copy request.
 
+To exercise an existing GPT partition, use
+`existing-formatted --synthetic-only disk-vector 512` or replace
+`512` with `4096`. Feed the same empty APFS vector, without an outer
+partition table. The test supplies both GPT regions in a private file
+and checks the digest of the APFS partition separately from the disk.
+Use the pinned Python reader and pipe the entire successful report to
+`python -I -B -X utf8 tools/check-disk-tail.py --formatter`. It checks
+the two GPT headers and tables on all three files, six distinct GPT
+IDs, the seven digests, the last page and all six APFS views. Use an
+empty fixture with a contiguous descriptor ring starting at block 1
+and an unused final page.
+
 The `vector-exit` variant deliberately exits with status 73 after the
 third checkpoint. At that point the rename from `draft.bin` to
 `result.bin` is committed to the journal only. The `FORMAT-EXIT` line

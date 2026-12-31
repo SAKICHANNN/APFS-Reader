@@ -97,16 +97,20 @@ internal static partial class Suite
         Reject<EndOfStreamException>(()=>ReadFormatterVector(shortInput),"truncated vector digest");
     }
 
-    public static int ExistingVector(bool interrupt)
+    public static int ExistingVector(bool interrupt,int sector=0)
     {
-        Require(Console.IsInputRedirected && Console.IsOutputRedirected &&
+        Require((sector==0 || !interrupt && sector is 512 or 4096) &&
+            Console.IsInputRedirected && Console.IsOutputRedirected &&
             DriverLabLocation.Allowed(Environment.CurrentDirectory,dedicated:true),"offline formatter process");
         using var pipe=Console.OpenStandardInput();
         var vector=ReadFormatterVector(pipe);
         using var scratch=new InputPath(Path.GetFullPath(Path.Combine("artifacts","scratch")));
         Require(new DriveInfo(scratch.Folder[..3]).AvailableFreeSpace>2L<<30,"sparse test headroom");
-        using var folder=new InputPath(ExistingScratch("formatter-"));
-        string root=folder.Folder,input=Path.Combine(root,"source.apfs"),output=Path.Combine(root,"saved.apfs");
+        var disk=sector==0?null:new NativeDiskLayout(sector,vector.Length,Guid.NewGuid(),Guid.NewGuid());
+        using var folder=new InputPath(ExistingScratch(disk==null?"formatter-":"disk-formatter-"));
+        string suffix=disk==null?".apfs":".img";
+        string root=folder.Folder,input=Path.Combine(root,"source"+suffix),output=Path.Combine(root,"saved"+suffix);
+        long start=disk?.PartitionStart??0,stored=disk?.DiskBytes??vector.Length;
         Require(Path.GetDirectoryName(root)==scratch.Folder && !Directory.EnumerateFileSystemEntries(root).Any(),
             "empty formatter test folder");
         using(var handle=File.OpenHandle(input,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
@@ -115,14 +119,25 @@ internal static partial class Suite
             if(!DeviceIoControl(handle,setSparse,IntPtr.Zero,0,IntPtr.Zero,0,out _,IntPtr.Zero))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             Require(File.GetAttributes(handle).HasFlag(FileAttributes.SparseFile),"sparse generated input");
-            RandomAccess.SetLength(handle,vector.Length);
-            foreach(var run in vector.Runs)RandomAccess.Write(handle,run.Data,run.At);
+            RandomAccess.SetLength(handle,stored);
+            if(disk!=null)
+            {
+                var frame=new GptEnvelope(disk);
+                RandomAccess.Write(handle,frame.Leading,0);
+                RandomAccess.Write(handle,frame.Trailing,start+vector.Length);
+            }
+            foreach(var run in vector.Runs)RandomAccess.Write(handle,run.Data,start+run.At);
             RandomAccess.FlushToDisk(handle);
         }
-        var plan=NativeVolumes.PreviewCopy(input,output,vector.Digest);
-        Require(plan.VolumeName=="Independent" && plan.Checkpoint==1 && plan.SourceSha256==vector.Digest &&
-            plan.ImageBytes==vector.Length && !File.Exists(output) && !File.Exists(plan.Workspace),"clean control");
+        string expected=disk==null?vector.Digest:CopyHash(input);
+        var plan=NativeVolumes.PreviewCopy(input,output,expected);
+        Require(plan.VolumeName=="Independent" && plan.Checkpoint==1 && plan.SourceSha256==expected &&
+            plan.SourceDisk==disk && (plan.SourcePartitionSha256??plan.SourceSha256)==vector.Digest &&
+            plan.PartitionBytes==vector.Length && plan.ImageBytes==stored &&
+            !File.Exists(output) && !File.Exists(plan.Workspace),"clean control");
         MountRuntime.Prepare();
-        return WorkspaceCalls.RunFormatter(plan,root,interrupt);
+        int result=WorkspaceCalls.RunFormatter(plan,root,interrupt);
+        if(disk!=null && result==0)Console.WriteLine("PASS  independent GPT formatter control");
+        return result;
     }
 }
