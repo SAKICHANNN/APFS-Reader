@@ -13,6 +13,11 @@ if(args is ["folder-view-lab","--synthetic-only"])
     try{Suite.FolderViewLab();return 0;}
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
+if(args is ["existing-windows","--synthetic-only","--private-directory"])
+{
+    try{Suite.ExistingWindows();return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["directory-drive"]){Suite.DirectoryDriveTests();return 0;}
 if(args is ["new-drive-space"]){Suite.NewDriveSpaceTests();return 0;}
 if(args is ["recovery-scan"]){Suite.DeviceRecoveryMemoryTests();return 0;}

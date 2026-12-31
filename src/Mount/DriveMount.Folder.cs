@@ -120,6 +120,36 @@ public sealed partial class DriveMount
         return new(info.Serial,info.Id,FolderTarget(data.AsSpan(0,count)));
     }
 
+    // Open a read-only root handle for a local workspace in a new mount
+    // directory. Callers can use this handle for relative opens without
+    // following the same path a second time. Never accept an NTFS fallback.
+    internal static SafeFileHandle OpenWorkspaceFolder(IMountFolder location,uint serial,ulong rootId,ushort limit)
+    {
+        if(serial==0 || rootId==0 || limit==0)throw new ArgumentException("Missing volume identity.");
+        location.CheckParent();
+        using var point=OpenFolderHandle(location.MountPoint,true);
+        var identity=Junction(point);
+        var folder=OpenFolderHandle(location.MountPoint,false);
+        try
+        {
+            var label=new StringBuilder(128);
+            var type=new StringBuilder(64);
+            const FileAttributes invalid=FileAttributes.Device|FileAttributes.Offline|FileAttributes.ReparsePoint;
+            if(!GetVolumeInformationByHandleW(folder,label,label.Capacity,out var actual,out var component,
+                out var flags,type,type.Capacity) || actual!=serial || component!=limit || (flags&0xc0000u)!=0 ||
+                type.ToString()!="APFS-LOCAL" || !GetFileInformationByHandle(folder,out var info) ||
+                info.Serial!=serial || info.Id!=rootId ||
+                (info.Attributes&(invalid|FileAttributes.Directory))!=FileAttributes.Directory)
+                throw new IOException("The editable workspace root did not match the selected volume.");
+            using var current=OpenFolderHandle(location.MountPoint,true);
+            if(identity!=Junction(point) || identity!=Junction(current))
+                throw new IOException("The temporary workspace folder changed.");
+            location.CheckParent();
+            return folder;
+        }
+        catch{folder.Dispose();throw;}
+    }
+
     internal static FolderIdentity InspectFolder(string path,uint expected,Entry root,bool streams,
         FolderIdentity? previous=null)
     {

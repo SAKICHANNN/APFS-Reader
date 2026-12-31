@@ -510,7 +510,7 @@ Windows copy speed or a macOS mount.
 
 ### Windows file operations without drive letters
 
-Both tests below use the installed WinFsp driver. Run the build profile
+These tests use the installed WinFsp driver. Run the build profile
 on a local NTFS checkout first. Choose the test for your change. In a
 fresh PowerShell session at the checkout root, use the following for a
 single temporary read-only mount.
@@ -528,6 +528,33 @@ pins both selections, reads through a verified handle and copies the file
 to NTFS. Windows must refuse write access. The session must release the
 mount point and keep its catalog available. The copy stays under
 `artifacts/scratch`. No device, input path or drive letter is accepted.
+
+To check editing a copy of the pinned case-sensitive fixture, run the
+following from the same checkout after loading the public fixtures and
+installing the optional [independent reader](#independent-apfs-readback).
+The test executable starts one temporary WinFsp directory
+mount. It does not allocate a drive letter. The Python check only reads
+the completed result. Keep `$report` to repeat that check without a mount.
+
+```powershell
+$env:APFS_BUILD_OFFLINE = "1"
+$env:APFS_LAB_CHECKOUT = (Get-Location).Path
+$report = & .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-windows --synthetic-only --private-directory
+$report
+if ($LASTEXITCODE -ne 0) { throw "Windows copy test failed" }
+$report | & $python -I -B -X utf8 tools/check-existing-interop.py --windows-result
+```
+
+This test checks the junction, volume identity and a known file before
+enabling writes. All child opens are relative to the verified root
+handle. Only a fresh file can receive writes. Two explicit flushes and a
+final edit on close must survive in the saved APFS copy. Releasing it
+with a live writer must fail. The test checks that the mount point has
+gone before publishing the copy. The independent reader compares the
+44 original paths, including the stored attributes of the unsupported
+LZFSE sample, and checks the edited file byte for byte. This covers the
+Windows file calls and the APFS writer in one process. It does not cover
+the background worker or an Explorer session.
 
 For a separate test that edits a generated workspace and then previews
 it through a second mount, use

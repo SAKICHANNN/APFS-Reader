@@ -280,12 +280,66 @@ def interrupted(reader, helpers):
               f"journal {flushed} to {latest}, 44 paths under artifacts/scratch/{name}")
 
 
+def windows_result(reader, helpers):
+    """Read the prior test's transcript. This command never starts a host."""
+    check(not sys.stdin.isatty(), "Pipe the successful existing-windows test output into this check")
+    lines = sys.stdin.buffer.read(1025)
+    check(len(lines) <= 1024, "Long test report")
+    lines = lines.decode("utf-8-sig").splitlines()
+    check(len(lines) == 5 and lines[1] == "ROOT  checked APFS-LOCAL with matching fixture data" and
+          lines[3] == "CLOSED  True", "Incomplete Windows test")
+    folder = re.fullmatch(r"WINDOWS  (existing-windows-[a-f0-9]{32})", lines[0])
+    checkpoints = re.fullmatch(r"FLUSH  ([0-9]{1,3}) ([0-9]{1,3})", lines[2])
+    report = re.fullmatch(r"PASS  Windows copy ([0-9]{1,3}) ([A-F0-9]{64}) ([A-F0-9]{64}) ([A-F0-9]{64})",
+                          lines[4])
+    check(folder and checkpoints and report, "Invalid Windows report")
+    xid, original, journal, output = report.groups()
+    first, second = map(int, checkpoints.groups())
+    label, digest = CASES["sensitive"]
+    check(4 < first < second < int(xid) and original.lower() == digest, "Unexpected copy history")
+    directory = helpers["SCRATCH"] / folder[1]
+    for part in (directory.parent.parent, directory.parent, directory):
+        check(not part.lstat().st_file_attributes & 0x441400 and part.is_dir(), "Unexpected test folder")
+        helpers["ordinary"](part)
+
+    def load(leaf, expected):
+        path = directory / leaf
+        info = path.lstat()
+        check(stat.S_ISREG(info.st_mode) and not info.st_file_attributes & 0x441400 and info.st_nlink == 1
+              and 0 < info.st_size <= SIZE, "Invalid copy file")
+        helpers["ordinary"](path)
+        with path.open("rb") as stream:
+            value = stream.read(SIZE + 1)
+        check(len(value) == info.st_size and hashlib.sha256(value).hexdigest() == expected.lower(),
+              "Windows result changed")
+        return value
+
+    before = inventory(reader, load("original.apfs", original), label, 44)
+    load("saved.apfs.apfswork", journal)
+    raw = load("saved.apfs", output)
+    check(int.from_bytes(raw[16:24], "little") == int(xid), "Unfinished primary")
+    after = inventory(reader, raw, label, 45)
+    added = after.pop("Windows edits.bin")
+    data = bytearray((i * 73 + 31 * 41) & 255 for i in range(131089))
+    for offset in (65535, 65536, -1):
+        data[offset] ^= 1
+    check(before == after and added[:4] == (66, 2, stat.S_IFREG | 0o644, {}) and
+          added[-2:] == (len(data), data), "Unexpected Windows edit")
+    if before[LZFSE][-1] is None:
+        print("LIMIT  libfmos cannot decode the original LZFSE fork. Compared both stored attributes.")
+    print(f"PASS  Windows copy XID {xid}, 44 original paths, three digests and {len(data)} edited bytes")
+
+
 def main():
-    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--stored"], ["--interrupted"]):
-        raise SystemExit("Run python -I -B -X utf8 tools/check-existing-interop.py [--stored | --interrupted]")
+    options = ([], ["--stored"], ["--interrupted"], ["--windows-result"])
+    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in options:
+        raise SystemExit("Run python -I -B -X utf8 tools/check-existing-interop.py "
+                         "[--stored | --interrupted | --windows-result]")
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
     helpers = runpy.run_path(str(Path(__file__).with_name("check-interop.py")))
+    if sys.argv[1:] == ["--windows-result"]:
+        return windows_result(pyfsapfs, helpers)
     root, tests = helpers["ROOT"], helpers["TESTS"]
     for path in (tests, tests.with_suffix(".dll"), root / "artifacts/fixtures"):
         helpers["ordinary"](path)
