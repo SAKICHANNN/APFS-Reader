@@ -60,6 +60,65 @@ internal static partial class Suite
             }
             using(var lab=new Lab(source.View,PathFor("wrong"),identity:new string('A',64)))
                 Reject<InvalidDataException>(()=>new ExistingVolume.Editor(source,lab.Tree),"wrong journal source");
+            using(var lab=Fresh("namespace"))
+            {
+                var editor=new ExistingVolume.Editor(source,lab.Tree);
+                lab.Barrier=editor.Flush;
+                void Commit(ulong xid)
+                {
+                    int status=lab.Fs.Flush(null!,null!,out _);
+                    Require(status==0 && editor.Xid==xid && editor.Generation==lab.Tree.Generation,
+                        "namespace commit "+xid+" "+status.ToString("X8")+" "+lab.Counters.LastError);
+                }
+                void Move(FileContext h,string to,bool replace=false)
+                {
+                    string from=((WorkspaceTree.Node)h.Node).Path;
+                    Require(lab.Fs.Rename(h.Node,h.Desc,from,to,replace)==0,"rename "+from+" to "+to);
+                }
+                var a=lab.New(@"\A",options:Directory);
+                var b=lab.New(@"\B",options:Directory);
+                var child=lab.New(@"\A\Nested",options:Directory);
+                var first=lab.New(@"\A\Nested\left");
+                var second=lab.New(@"\A\Nested\right");
+                Require(lab.Put(first,[1])==0 && lab.Put(second,[2,3])==0,"create and write before first flush");
+                Commit(5);
+                using var initial=new BufferSource(editor.Snapshot());
+                var before=Open(initial);
+                ulong left=before.Find("A/Nested/left")!.ObjectId,right=before.Find("A/Nested/right")!.ObjectId;
+                Require(left!=right && left>=66 && right>=66,"native file numbers");
+                Move(first,@"\A\Nested\swap");
+                Move(second,@"\A\Nested\left");
+                Move(first,@"\A\Nested\right");
+                Move(child,@"\B\相册");
+                var extra=lab.New(@"\B\相册\empty");
+                lab.Close(a,CleanupDelete);
+                Commit(6);
+                using var swapped=new BufferSource(editor.Snapshot());
+                var moved=Open(swapped);
+                Require(moved.Find("A")==null && moved.Find("B/相册/empty")?.Length==0 &&
+                    moved.Find("B/相册/left")?.ObjectId==right && moved.Find("B/相册/right")?.ObjectId==left &&
+                    Contents(moved,"B/相册/left") is [2,3] && Contents(moved,"B/相册/right") is [1],
+                    "swap, move, create and delete in one flush");
+                var temp=lab.New(@"\B\tmp");
+                var payload=ExistingBody(31,71003);
+                Require(lab.Put(temp,payload)==0,"temporary payload");
+                Move(temp,@"\B\相册\right",true);
+                lab.Close(first,CleanupDelete);
+                Commit(7);
+                using var replacement=new BufferSource(editor.Snapshot());
+                var saved=Open(replacement);
+                Require(saved.Find("B/tmp")==null && saved.Find("B/相册/right")?.ObjectId>right &&
+                    Contents(saved,"B/相册/right").SequenceEqual(payload),"temporary file replaced the old inode");
+                lab.Close(extra,CleanupDelete);
+                lab.Close(second,CleanupDelete);
+                lab.Close(temp,CleanupDelete);
+                lab.Close(child,CleanupDelete);
+                lab.Close(b,CleanupDelete);
+                Require(lab.Fs.Drain() && editor.Xid==8 && lab.Stops==0,"drain nested removals");
+                var result=new ExistingVolume(editor.Snapshot());
+                Require(result.View.Find("B")==null && result.Volume.FileCount==source.Volume.FileCount &&
+                    result.NextFileId==73 && result.DataPages==source.DataPages,"clean namespace after drain");
+            }
             using(var lab=Fresh("failure"))
             {
                 var editor=new ExistingVolume.Editor(source,lab.Tree);

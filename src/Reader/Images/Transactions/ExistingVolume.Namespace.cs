@@ -91,12 +91,12 @@ internal sealed partial class ExistingVolume
             return record;
         }
 
-        void Add(Addition item)
+        void Add(Addition item,int? countedChildren=null)
         {
             bool folder=item.Data==null;
             Need(nextFile<Mask && (folder?folders:files)<Mask,"file number or count exhausted");
             var key=NewName(item.Parent,item.Name);
-            ReadOnlySpan<byte> owner=TouchDirectory(item.Parent,1).Value;
+            ReadOnlySpan<byte> owner=countedChildren.HasValue?Inode(item.Parent).Value:TouchDirectory(item.Parent,1).Value;
             ulong id=nextFile++;
             var entry=new byte[18];
             W64(entry,0,id);W64(entry,8,stamp);W16(entry,16,folder?4:8);
@@ -106,7 +106,7 @@ internal sealed partial class ExistingVolume
             W64(inode,0,item.Parent);W64(inode,8,id);
             for(int at=16;at<=40;at+=8)W64(inode,at,stamp);
             W64(inode,48,0x8000);
-            W32(inode,56,folder?0u:1u);
+            W32(inode,56,folder?checked((uint)(countedChildren??0)):1u);
             // Inherit numeric ownership from the checked containing folder.
             owner[72..80].CopyTo(inode.AsSpan(72));
             W16(inode,80,folder?0x41ed:0x81a4);

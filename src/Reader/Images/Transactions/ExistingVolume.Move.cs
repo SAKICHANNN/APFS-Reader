@@ -51,20 +51,27 @@ internal sealed partial class ExistingVolume
         void Remove(Location from,bool fileOnly)
         {
             var item=Resolve(from);
+            Need(!fileOnly || !item.Folder,"directory replacement");
+            TouchDirectory(from.Parent,-1);
+            Need(rows.Remove(item.Link),"missing deletion target");
+            DropItem(from.File,item);
+        }
+
+        void DropItem(ulong file,Item item)
+        {
             if(item.Folder)
             {
-                Need(!fileOnly && folders>0 && rows.All(r=>Id(r)!=from.File || Type(r)!=9),
+                Need(folders>0 && rows.All(r=>Id(r)!=file || Type(r)!=9),
                     "directory must be empty");
                 folders--;
             }
             else
             {
                 Need(files>0,"inconsistent file count");
-                DropExtents(from.File,item.Stream);
+                DropExtents(file,item.Stream);
                 files--;
             }
-            TouchDirectory(from.Parent,-1);
-            Need(rows.Remove(item.Inode) && rows.Remove(item.Link),"missing deletion target");
+            Need(rows.Remove(Inode(file)),"missing deletion inode");
         }
 
         // An overwrite requires the expected destination file ID as well
@@ -92,15 +99,22 @@ internal sealed partial class ExistingVolume
             bool moved=from.Parent!=parent;
             TouchDirectory(from.Parent,moved?-1:0);
             if(moved)TouchDirectory(parent,1);
+            Need(rows.Remove(item.Link),"missing move target");
+            Attach(from.File,item,parent,key,moved);
+        }
+
+        void Attach(ulong file,Item item,ulong parent,byte[] key,bool moved)
+        {
+            var inode=Inode(file);
             var entry=item.Link.Value.ToArray();
             if(moved)W64(entry,8,stamp);
-            var updated=Pack(item.Inode.Value,key.AsSpan(12),item.Stream);
+            var updated=Pack(inode.Value,key.AsSpan(12),item.Stream);
             W64(updated,0,parent);W64(updated,32,stamp);
-            ReadOnlySpan<byte> old=item.Inode.Value;
+            ReadOnlySpan<byte> old=inode.Value;
             W32(updated,64,unchecked(old.U32(64)+1));
-            Need(rows.Remove(item.Inode) && rows.Remove(item.Link),"missing move target");
+            Need(rows.Remove(inode),"missing move inode");
             rows.Add(new(key,entry));
-            rows.Add(item.Inode with {Value=updated});
+            rows.Add(inode with {Value=updated});
         }
     }
 }

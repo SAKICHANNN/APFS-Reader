@@ -96,27 +96,19 @@ internal sealed partial class ExistingVolume
                 var saved=live.Replay(original.View);
                 var nodes=Compare(saved,final,cancel);
                 if(revision==generation)return;
-                var state=new Dictionary<ulong,Binding>();
-                foreach(var n in nodes)
-                {
-                    Need(accepted.TryGetValue(n.Key,out var binding) && binding.Name==n.Name &&
-                        binding.Parent==(n.Parent?.Key??0) && binding.Folder==n.Folder &&
-                        binding.Links==n.Body.Links,"unsupported namespace change");
-                    state.Add(n.Key,binding! with {Info=n.Info});
-                }
-                Need(state.Count==accepted.Count,"unaccounted deletions");
+                var state=BindNames(nodes);
                 var header=current.Page((int)current.Volume.Block);
                 ulong stamp=Math.Max(header.U64(64),header.U64(256));
                 Need(stamp<=(ulong)long.MaxValue-3,"transaction clock exhausted");
                 stamp++;
                 foreach(var n in nodes)
                 {
-                    if(WorkspaceProjection.Same(accepted[n.Key].Info,n.Info))continue;
+                    if(accepted.TryGetValue(n.Key,out var prior) && WorkspaceProjection.Same(prior.Info,n.Info))continue;
                     var old=n.Body.Source?.Inode;
                     stamp=Math.Max(stamp,WorkspaceProjection.Time(n.Info.Change,old?.Changed));
                     stamp=Math.Max(stamp,WorkspaceProjection.Time(n.Info.Write,old?.Modified));
                 }
-                var next=Revision.Project(current,accepted,saved,nodes,stamp,cancel);
+                var next=Revision.Project(current,accepted,state,saved,nodes,stamp,cancel);
                 var updated=next==null?current:new Revision.Publication(next).Verified;
                 Validate(updated,saved,nodes,state,cancel);
                 log.VerifyCommitted(cancel,digest);
@@ -140,7 +132,7 @@ internal sealed partial class ExistingVolume
             foreach(var n in nodes)
             {
                 cancel.ThrowIfCancellationRequested();
-                var e=view.Find(n.Path);
+                var e=view.Find(n.Path.Normalize());
                 var binding=state[n.Key];
                 Need(e!=null && e.ObjectId==binding.File && e.OriginalName==binding.Raw && e.IsFolder==n.Folder &&
                     (n.Parent==null || e.Parent?.ObjectId==state[binding.Parent].File) &&
@@ -163,29 +155,42 @@ internal sealed partial class ExistingVolume
     internal sealed partial class Revision
     {
         internal static Revision? Project(ExistingVolume current,Dictionary<ulong,Binding> accepted,
-            WorkspaceTree saved,List<Node> nodes,ulong stamp,CancellationToken cancel)
+            Dictionary<ulong,Binding> target,WorkspaceTree saved,List<Node> nodes,ulong stamp,CancellationToken cancel)
         {
-            Revision? plan=null;
+            var plan=new Revision(current,stamp,cancel);
+            var names=plan.Reconcile(accepted,target,nodes);
             var changed=new HashSet<ulong>();
+            long budget=(long)current.FreePages*B;
             foreach(var n in nodes)
             {
                 cancel.ThrowIfCancellationRequested();
-                var before=accepted[n.Key];
-                if(WorkspaceProjection.Same(before.Info,n.Info) || !changed.Add(before.File))continue;
-                Need(!n.Folder && n.Info.Attributes is WorkspaceTree.Archive or WorkspaceTree.Normal &&
-                    n.Length>=0 && n.Length<=(long)current.FreePages*B,"unsupported edit or capacity");
-                plan??=new(current,stamp,cancel);
-                var data=new byte[checked((int)n.Length)];
-                for(int at=0;at<data.Length;at+=65536)
+                var b=target[n.Key];
+                accepted.TryGetValue(n.Key,out var before);
+                if(!names.Contains(n.Key) && before!=null && WorkspaceProjection.Same(before.Info,n.Info))continue;
+                if(!changed.Add(b.File))continue;
+                Need(n.Folder?(n.Info.Attributes&~WorkspaceTree.Archive)==WorkspaceTree.Directory:
+                    n.Info.Attributes is WorkspaceTree.Archive or WorkspaceTree.Normal,"unsupported attribute change");
+                bool data=before==null?n.Length!=0:!WorkspaceProjection.Same(n.Info with{Data=before.Info.Data},n.Info);
+                if(n.Folder)
                 {
-                    cancel.ThrowIfCancellationRequested();
-                    var part=data.AsSpan(at,Math.Min(65536,data.Length-at));
-                    Need(saved.Read(n,at,part)==part.Length,"short committed workspace data");
+                    if(!names.Contains(n.Key))plan.TouchDirectory(b.File,0);
                 }
-                plan.Replace(before.File,data);
-                plan.CopyTimes(before.File,n);
+                else if(data || !names.Contains(n.Key))
+                {
+                    Need(n.Length>=0 && n.Length<=budget,"edited payload exceeds capacity");
+                    budget-=n.Length;
+                    var bytes=new byte[(int)n.Length];
+                    for(int at=0;at<bytes.Length;at+=65536)
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        var part=bytes.AsSpan(at,Math.Min(65536,bytes.Length-at));
+                        Need(saved.Read(n,at,part)==part.Length,"short committed workspace data");
+                    }
+                    plan.Replace(b.File,bytes);
+                }
+                plan.CopyTimes(b.File,n);
             }
-            return plan;
+            return changed.Count==0 && names.Count==0?null:plan;
         }
 
         void CopyTimes(ulong id,Node n)
