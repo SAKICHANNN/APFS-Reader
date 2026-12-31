@@ -16,7 +16,9 @@ internal sealed partial class ExistingVolume
             int Read(PublicationStage stage,long at,Span<byte> bytes);
             int Write(PublicationStage stage,long at,ReadOnlySpan<byte> bytes);
             void Flush(PublicationStage stage);
-            (Publication.IChangeStore Record,Publication.IChangeStore Pin) Begin(ulong xid);
+            (Publication.IChangeStore Record,Publication.IChangeStore Pin,Publication.IChangeStore Intent) Begin(ulong xid);
+            // The owner must retain this anchor independently or throw.
+            void Anchor(ulong xid,string digest);
         }
 
         internal sealed record RecordedStep(ulong Xid,long Generation,long JournalBytes,string JournalSha256,
@@ -29,7 +31,9 @@ internal sealed partial class ExistingVolume
             readonly Editor editor;
             readonly Admission admission;
             readonly IRecordedMedia media;
-            readonly List<(RecordedStep Step,Publication.IChangeStore Record,Publication.IChangeStore Pin)> history=[];
+            sealed record Saved(RecordedIntent Plan,Publication.IChangeStore Record,
+                Publication.IChangeStore Pin,Publication.IChangeStore Intent);
+            readonly List<Saved> history=[];
             int phase=1;
             string image;
             internal ulong Xid=>editor.Xid;
@@ -57,7 +61,7 @@ internal sealed partial class ExistingVolume
             internal RecordedStep[] Receipts()
             {
                 Need(Volatile.Read(ref phase)==2,"recorded session not drained");
-                return history.Select(item=>item.Step).ToArray();
+                return history.Select(item=>item.Plan.Expected).ToArray();
             }
 
             void Ready()
@@ -100,8 +104,9 @@ internal sealed partial class ExistingVolume
             {
                 Ready();
                 cancel.ThrowIfCancellationRequested();
-                var (step,record,pin)=history[index];
-                var receipt=step.Transfer;
+                var (plan,record,pin,intent)=history[index];
+                plan.Verify(intent);
+                var receipt=plan.Expected.Transfer;
                 int size=checked(B+receipt.Pages*(8+2*B));
                 string digest=receipt.RecordSha256;
                 Need(size<=Publication.MaxRecordBytes && record.Length==size && pin.Length==32,"missing change history");
@@ -127,6 +132,7 @@ internal sealed partial class ExistingVolume
                     ChunkVerify.PrepareReadback(expected,hash);
                     Need(pin.Read(0,hash)==32 && hash.SequenceEqual(expected) && pin.Length==32,
                         "changed digest during history read");
+                    plan.Verify(intent);
                     Ready();
                 }
                 finally{Array.Clear(buffer);}
@@ -145,15 +151,56 @@ internal sealed partial class ExistingVolume
                 var log=editor.log;
                 string digest=log.Fingerprint??throw new InvalidDataException("Missing workspace fingerprint.");
                 long revision=log.Generation,bytes=log.FileBytes;
-                var (record,pin)=media.Begin(updated.Checkpoint.Xid);
+                Need(history.Count<128,"recorded history limit");
+                ulong xid=updated.Checkpoint.Xid;
+                var (record,pin,intent)=media.Begin(xid);
                 Ready();
+                Need(intent!=null && !ReferenceEquals(record,intent) && !ReferenceEquals(pin,intent) &&
+                    intent.Length==0,"fresh intent store required");
+                bool Reused(Publication.IChangeStore store)=>ReferenceEquals(store,record) ||
+                    ReferenceEquals(store,pin) || ReferenceEquals(store,intent);
                 foreach(var item in history)
-                    Need(!ReferenceEquals(record,item.Record) && !ReferenceEquals(pin,item.Pin) &&
-                        !ReferenceEquals(record,item.Pin) && !ReferenceEquals(pin,item.Record),"reused history store");
+                    Need(!Reused(item.Record) && !Reused(item.Pin) && !Reused(item.Intent),"reused history store");
                 if(history.Count>0)Check(history.Count-1,cancel);
-                var receipt=new Publication.RecordedTarget(pending).Apply(updated.Length,Write,Sync,Read,record,pin,cancel);
-                Ready();
-                history.Add((new(updated.Checkpoint.Xid,revision,bytes,digest,image,receipt),record,pin));
+                RecordedIntent? plan=null;
+                void CheckReady(){cancel.ThrowIfCancellationRequested();Ready();}
+                void Prepare(Publication.Preparation step)
+                {
+                    CheckReady();
+                    Need(step.Opening==image,"changed opening image");
+                    var expected=new RecordedStep(xid,revision,bytes,digest,image,
+                        new(step.RecordSha256,step.Proposed,step.Pages));
+                    plan=new(expected,history.Count==0?null:history[^1].Plan.Sha256);
+                    plan.Persist(intent!,CheckReady);
+                    media.Anchor(xid,plan.Sha256);
+                    CheckReady();
+                    plan.Verify(intent!);
+                    if(history.Count>0)Check(history.Count-1,cancel);
+                    editor.Stable(revision,digest,cancel);
+                }
+                void Bound()
+                {
+                    CheckReady();
+                    Need(plan!=null,"missing prepared intent");
+                    plan!.Verify(intent!);
+                    CheckReady();
+                }
+                int Put(PublicationStage stage,long at,ReadOnlySpan<byte> data)
+                {
+                    Bound();
+                    return Write(stage,at,data);
+                }
+                void Barrier(PublicationStage stage)
+                {
+                    Sync(stage);
+                    Bound();
+                }
+                var receipt=new Publication.RecordedTarget(pending).Apply(updated.Length,Put,Barrier,Read,
+                    record,pin,cancel,Prepare);
+                CheckReady();
+                Need(plan?.Expected.Transfer==receipt,"transfer differs from prepared intent");
+                plan!.Verify(intent!);
+                history.Add(new(plan,record,pin,intent!));
                 image=receipt.ImageSha256;
             }
 

@@ -1124,9 +1124,9 @@ A lab adapter attaches the recorded transfer to the existing workspace
 barrier. It requires a detached 4 MiB image and the matching exclusive
 journal. The workspace still performs ordinary name, data, attribute
 and space admission. It replays and validates the pending generation
-before handing any change to the adapter. Each changed flush takes a
-new pair of stores and completes the native primary header before
-returning. An unchanged flush compares the whole image without issuing
+before handing any change to the adapter. Each changed flush uses new stores for the
+record, its digest and a prepared intent. It verifies the new native
+primary header before returning. An unchanged flush compares the whole image without issuing
 a transfer. Every step binds the journal generation, length and fingerprint to
 the opening image digest, APFS transaction number and transfer receipt.
 
@@ -1136,6 +1136,26 @@ and current image before releasing receipts. Reentry, failed storage
 or cancellation retires the session. The caller retains all stores
 until shutdown. This adapter has no device opener, drive letter or
 public switch. Normal copy sessions keep their existing staged drain.
+
+### Preparing an interrupted session for verification
+
+The lab session accepts up to 128 native changes. Each has a 256-byte
+intent stored separately from the change record and its digest. The
+intent binds the APFS transaction number, journal generation and
+length, page count, image hashes, journal and record hashes, and
+the preceding intent hash. The owner must retain the latest hash
+independently before image writes begin. The application can refuse
+the handoff by throwing. A prepared intent does not establish that
+any pages were written or that a Windows save was acknowledged.
+
+After storing, flushing and reading the intent back, the session hands
+its hash to the owner and rechecks the journal and recovery stores.
+It checks the intent again before each image transfer and after each
+image flush. The read-only verifier follows the digests back to the
+first transaction. A missing link, a different order, a discontinuous
+image or an older final hash fails verification. The test owner keeps
+the last hash outside the target. A real deployment would need its own
+durable, independent place to retain that value.
 
 ### Reconstructing an ordered window of changes
 

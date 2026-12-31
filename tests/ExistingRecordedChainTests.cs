@@ -29,6 +29,12 @@ internal static partial class Suite
             readonly SafeFileHandle live;
             readonly List<SafeFileHandle> retained=[];
             internal int Writes,Headers,Barriers;
+            internal string? AnchorHash;
+            public void Anchor(ulong xid,string digest)
+            {
+                Require(xid==(ulong)Headers+3 && Barriers==Headers*7,"independent anchor before changing bytes");
+                AnchorHash=digest;
+            }
             public long Length=>RandomAccess.GetLength(live);
 
             internal ChainFile(InputPath folder,byte[] seed)
@@ -59,7 +65,7 @@ internal static partial class Suite
                 RandomAccess.FlushToDisk(live);
                 Barriers++;
             }
-            public (Publication.IChangeStore,Publication.IChangeStore) Begin(ulong xid)
+            public (Publication.IChangeStore,Publication.IChangeStore,Publication.IChangeStore) Begin(ulong xid)
             {
                 Require(xid==(ulong)Headers+3 && Headers<8,"next recorded file version");
                 FileChangeStore Add(string suffix)
@@ -68,7 +74,7 @@ internal static partial class Suite
                     retained.Add(handle);
                     return new(handle);
                 }
-                return (Add(".changes"),Add(".pin"));
+                return (Add(".changes"),Add(".pin"),Add(".intent"));
             }
             public void Dispose()
             {
@@ -82,12 +88,17 @@ internal static partial class Suite
             using var folder=RecordedDirectory();
             var seed=HoleSource();
             Editor.RecordedStep[] steps;
+            string anchor;
             using(var file=new ChainFile(folder,seed))
             {
                 steps=WorkspaceCalls.ChainEdits(new ExistingVolume(seed),file,folder.Folder);
+                anchor=file.AnchorHash??throw new InvalidDataException("Missing saved intent.");
                 Require(steps.Length==8 && file.Headers==8 && file.Barriers==56 &&
                     file.Writes==steps.Sum(s=>s.Transfer.Pages),"all transfers went to one generated image");
             }
+            var intents=Editor.RecordedIntent.Read(10,8,anchor,
+                xid=>ReadRecorded(folder,xid+".intent",Editor.RecordedIntent.Size));
+            Require(intents.Select(i=>i.Expected).SequenceEqual(steps),"every intent matched its transfer");
             var data=ReadRecorded(folder,"live.apfs",seed.Length);
             byte[] journal=ReadRecorded(folder,"changes.apfswork",checked((int)steps[^1].JournalBytes));
             string first=RecordHash(seed);
@@ -141,7 +152,7 @@ internal static partial class Suite
                 Require(rebuilt.JournalPages==0 && RecordImage(rebuilt).SequenceEqual(data) &&
                     !log.FailureObserved,"journal alone regenerates every recorded checkpoint");
             }
-            Console.WriteLine($"CHAIN  {Path.GetFileName(folder.Folder)} {first} {last}");
+            Console.WriteLine($"CHAIN  {Path.GetFileName(folder.Folder)} {first} {last} {anchor}");
             foreach(var step in steps)
                 Console.WriteLine($"STEP  {step.Xid} {step.Generation} {step.JournalBytes} {step.JournalSha256} "+
                     $"{step.Transfer.Pages} {step.Transfer.RecordSha256} {step.Transfer.ImageSha256}");

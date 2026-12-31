@@ -557,8 +557,9 @@ eight native transactions. It covers sparse writes, truncation,
 rename, replacement, append, removal and a new file. Each flush verifies
 the new primary header before returning. The test closes the image,
 journal and independent change stores before reading back the results.
-The Python check walks all eleven workspace commit seals, matches
-the eight flush receipts to journal prefixes and checks the current
+The Python check verifies eight linked intents, walks all eleven
+workspace commit seals, matches the eight flush receipts to journal
+prefixes and checks the current
 and retained file contents. It reconstructs older images in memory.
 The managed test also reproduces all eight native transactions from
 only the reconstructed starting image and the closed workspace journal.

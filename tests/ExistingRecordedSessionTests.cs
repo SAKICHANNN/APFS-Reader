@@ -16,17 +16,32 @@ internal static partial class Suite
         internal readonly List<(ulong Xid,ChangeMemory Record,ChangeMemory Pin)> Saved=[];
         internal Action<ChangeMemory,ChangeMemory>? OnBegin;
         internal int Size=seed.Length;
+        internal readonly List<ChangeMemory> Plans=[];
+        internal readonly List<string> Anchors=[];
+        internal Action<ChangeMemory>? OnPlan;
+        internal Action? OnAnchor;
+        public void Anchor(ulong xid,string digest)
+        {
+            Require(Saved.Last().Xid==xid && Plans.Last().ReadBack && RecordHash(Plans.Last().Bytes)==digest &&
+                Saved.Last().Record.ReadBack && Saved.Last().Pin.ReadBack && Anchors.Count==Saved.Count-1 &&
+                File.Flushes.Count==Anchors.Count*7,"persisted intent before any new image flush");
+            OnAnchor?.Invoke();
+            Anchors.Add(digest);
+        }
         public long Length=>Size;
         public int Read(Stage stage,long at,Span<byte> bytes)=>File.Read(stage,at,bytes);
         public int Write(Stage stage,long at,ReadOnlySpan<byte> bytes)=>File.Write(stage,at,bytes);
         public void Flush(Stage stage)=>File.Flush(stage);
-        public (NativePublication.IChangeStore,NativePublication.IChangeStore) Begin(ulong xid)
+        public (NativePublication.IChangeStore,NativePublication.IChangeStore,NativePublication.IChangeStore) Begin(ulong xid)
         {
             var log=new ChangeMemory("record",[]);
             var pin=new ChangeMemory("pin",[]);
             Saved.Add((xid,log,pin));
             OnBegin?.Invoke(log,pin);
-            return (log,pin);
+            var plan=new ChangeMemory("intent",[]);
+            Plans.Add(plan);
+            OnPlan?.Invoke(plan);
+            return (log,pin,plan);
         }
     }
 
@@ -104,6 +119,28 @@ internal static partial class Suite
                     Commit((ulong)i,i==18);
                 }
                 var receipts=session.Receipts();
+                string anchor=media.Anchors.Last();
+                byte[] Load(ulong xid)=>media.Plans[(int)xid-3].Bytes;
+                var intents=Editor.RecordedIntent.Read(18,16,anchor,Load);
+                Require(intents.Select(p=>p.Expected).SequenceEqual(receipts),"anchored intended steps");
+                Reject<InvalidDataException>(()=>Editor.RecordedIntent.Read(18,15,anchor,Load),"untrusted suffix");
+                Reject<InvalidDataException>(()=>Editor.RecordedIntent.Read(18,16,media.Anchors[0],Load),"older anchor");
+                Reject<InvalidDataException>(()=>Editor.RecordedIntent.Read(18,16,anchor,
+                    xid=>Load(xid==6?7:xid)),"substituted intermediate step");
+                Reject<InvalidDataException>(()=>Editor.RecordedIntent.Read(18,16,anchor,
+                    xid=>Load(xid)[..^1]),"short intent");
+                foreach(int offset in new[]{0,8,16,24,32,36,40,72,104,136,168,200,255})
+                {
+                    byte[] damaged=Load(18).ToArray();
+                    damaged[offset]^=1;
+                    Reject<InvalidDataException>(()=>Editor.RecordedIntent.Read(18,16,anchor,
+                        xid=>xid==18?damaged:Load(xid)),"changed intent");
+                    if(offset is 0 or 8 or 36 or 40 or 168 or 200 or 255)
+                        Reject<InvalidDataException>(()=>Editor.RecordedIntent.Read(18,16,RecordHash(damaged),
+                            xid=>xid==18?damaged:Load(xid)),"inconsistent freshly hashed intent");
+                }
+                Reject<OperationCanceledException>(()=>Editor.RecordedIntent.Read(18,16,anchor,Load,new(true)),
+                    "cancel intent verification");
                 var result=new ExistingVolume(media.File.Bytes);
                 Require(receipts.Length==16 && lab.Stops==0 && result.View.Find("a.bin")==null &&
                     Contents(result.View,"draft.bin").SequenceEqual(expected),"final recorded namespace");
@@ -124,7 +161,8 @@ internal static partial class Suite
             }
 
             int failures=0;
-            foreach(string fault in new[]{"pin","record","tail","old","pin-read","lost","size","media","short","journal","nested","cut","cancel"})
+            foreach(string fault in new[]{"pin","record","tail","old","pin-read","lost","size","media","short",
+                "journal","nested","cut","cancel","marker","begin","anchor","post","mid","readback","confirm"})
             {
                 using var lab=Start(fault);
                 var media=new RecordedMedium(seed);
@@ -138,7 +176,8 @@ internal static partial class Suite
                 int writes=file.Writes.Count;
                 var (_,record,pin)=media.Saved.Last();
                 var previous=file.Bytes.ToArray();
-                if(fault is "lost" or "nested" or "cut" or "short" or "journal" or "pin" or "size")
+                if(fault is "lost" or "nested" or "cut" or "short" or "journal" or "pin" or "size" or
+                    "begin" or "anchor" or "post" or "mid" or "readback" or "confirm")
                     Require(lab.Put(h,[55],100)==0,"pending third transaction");
                 switch(fault)
                 {
@@ -149,6 +188,13 @@ internal static partial class Suite
                     case "tail":record.Bytes=[..record.Bytes,0];break;
                     case "old":media.Saved[0].Record.Bytes[^1]^=1;break;
                     case "size":media.Size--;break;
+                    case "marker":media.Plans[^1].Bytes[168]^=1;break;
+                    case "begin":media.OnPlan=item=>item.OnAppend=n=>n-1;break;
+                    case "anchor":media.OnAnchor=()=>throw new IOException();break;
+                    case "post":media.OnAnchor=()=>media.Plans[^1].Bytes[8]^=1;break;
+                    case "confirm":media.OnAnchor=()=>media.Saved[^1].Pin.Bytes[5]^=1;break;
+                    case "readback":media.OnPlan=item=>item.OnRead=n=>-n;break;
+                    case "mid":file.OnFlush=_=>media.Plans[^1].Bytes[168]^=1;break;
                     case "media":file.Bytes[^1]^=1;break;
                     case "short":media.OnBegin=(r,_)=>r.OnAppend=n=>n-1;break;
                     case "journal":lab.File.FailRead=true;break;
@@ -176,6 +222,9 @@ internal static partial class Suite
                         RecordImage(pair.Original).SequenceEqual(previous) && !pair.AtRevised &&
                         pair.Revised.Checkpoint.Xid==5,"interrupted next edit");
                 }
+                else if(fault=="mid")
+                    Require(file.Writes.Count>writes && file.Writes.Last().Stage==Stage.Retired &&
+                        file.Flushes.Last()==Stage.Retired,"intent loss stops at the first flush");
                 else Require(file.Writes.Count==writes,"no extra page writes after "+fault);
                 if(fault!="old")lab.Close(h);
                 failures++;

@@ -20,6 +20,7 @@ internal sealed partial class ExistingVolume
                 int Read(long offset,Span<byte> bytes);
             }
 
+            internal sealed record Preparation(string Opening,string Proposed,string RecordSha256,int Pages);
             internal sealed record TransferReceipt(string RecordSha256,string ImageSha256,int Pages);
 
             // The one-shot path requires an immutable original in memory.
@@ -36,7 +37,8 @@ internal sealed partial class ExistingVolume
                 }
 
                 internal TransferReceipt Apply(long length,ChunkWrite write,Action<PublicationStage> flush,
-                    ChunkRead read,IChangeStore record,IChangeStore receipt,CancellationToken cancel=default)
+                    ChunkRead read,IChangeStore record,IChangeStore receipt,CancellationToken cancel=default,
+                    Action<Preparation>? prepare=null)
                 {
                     try
                     {
@@ -45,7 +47,7 @@ internal sealed partial class ExistingVolume
                         using var both=token.CanBeCanceled && cancel.CanBeCanceled && token!=cancel
                             ?CancellationTokenSource.CreateLinkedTokenSource(token,cancel):null;
                         var work=both?.Token??(cancel.CanBeCanceled?cancel:token);
-                        var saved=Transfer(length,write,flush,read,record,receipt,work);
+                        var saved=Transfer(length,write,flush,read,record,receipt,work,prepare);
                         Ready(work);
                         Need(Interlocked.CompareExchange(ref state,2,1)==1,"interrupted recorded target");
                         return saved;
@@ -54,7 +56,8 @@ internal sealed partial class ExistingVolume
                 }
 
                 TransferReceipt Transfer(long length,ChunkWrite write,Action<PublicationStage> flush,
-                    ChunkRead read,IChangeStore record,IChangeStore receipt,CancellationToken cancel)
+                    ChunkRead read,IChangeStore record,IChangeStore receipt,CancellationToken cancel,
+                    Action<Preparation>? prepare)
                 {
                     Ready(cancel);
                     ArgumentNullException.ThrowIfNull(write);
@@ -83,6 +86,13 @@ internal sealed partial class ExistingVolume
                         CheckBoth();
                         var validated=Recover(operation.Snapshot(PublicationStage.Blank),saved.Bytes,saved.Sha256,cancel);
                         Need(validated.AtOriginal && !validated.AtRevised,"invalid recovery endpoints");
+                        if(prepare!=null)
+                        {
+                            Ready(cancel);
+                            prepare(new(Convert.ToHexString(saved.Bytes.AsSpan(56,32)),
+                                Convert.ToHexString(saved.Bytes.AsSpan(88,32)),saved.Sha256,operation.plan.writes.Count));
+                            CheckBoth();
+                        }
                         target.Advance(operation,cancel);
                         target.Finish(operation.Verified,cancel);
                         Need(index==operation.plan.writes.Count,"incomplete recorded transfer");
