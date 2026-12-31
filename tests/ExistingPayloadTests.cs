@@ -225,6 +225,9 @@ internal static partial class Suite
             CheckPayload(replay,true,cumulative);
             Require(CopyHash(input)==original && CopyHash(output)==sha && CopyHash(replay)==result.Sha256 &&
                 CopyHash(journal)==seal,"reopened digests");
+            if(cumulative)
+                Require(Allocated(output)<48L*MiB && Allocated(replay)<48L*MiB,
+                    "zero bands remain unallocated in both published files");
             using var process=Process.GetCurrentProcess();
             Console.WriteLine($"USAGE  {Allocated(output)} {Allocated(replay)} {process.PeakWorkingSet64}");
             Console.WriteLine($"PAYLOAD  {Path.GetFileName(root)} {original} {seal} {sha} {result.Sha256}");

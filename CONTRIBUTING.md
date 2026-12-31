@@ -483,7 +483,9 @@ The optional `existing-growth --synthetic-only` case uses a 1 GiB
 sparse file in the same offline environment. It checks exact space
 and one byte short, a repeated allocation in a partly used band,
 misdirected and incomplete writes, and all three stored checkpoints.
-It leaves the original and edited copy in a new scratch folder.
+A second plan checks untouched zero bands, a band with a single nonzero
+byte and refusal of unexpected data in a planned hole. It leaves the
+original and edited copy in a new scratch folder.
 
 ### Check a full 256 MiB edit
 
@@ -509,7 +511,8 @@ To test recovery across flushes, replace `existing-payload` with
 two saves, checks that shrinking returns space, and fills the recovery
 allowance. The final length is 512 MiB less one 4 KiB name allowance.
 An idle flush must leave zero space for growth. The test uses zero-filled
-ranges and six markers. Check the output with the same Python script.
+ranges and six markers. Both saved files must use less than 48 MiB
+each on NTFS. Check the output with the same Python script.
 It verifies the seam at 256 MiB in both saved views and the rebuilt copy.
 
 ### Large-file readback without reserving 64 GiB

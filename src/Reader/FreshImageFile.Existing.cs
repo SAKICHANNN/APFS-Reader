@@ -123,7 +123,10 @@ internal sealed partial class FreshImageFile
             Expect(part);
             CheckRevision(bytes.Length==PageBytes && at%PageBytes==0 &&
                 (part==PublicationStage.Clean)==(at==0) && !wrotePrimary);
-            if(part!=PublicationStage.Clean)growth?.Accept(part,at);
+            // The target compared the previous page and will independently
+            // read back this offset after the barrier even if it stays sparse.
+            if(part!=PublicationStage.Clean && growth!=null && !growth.Accept(part,at,bytes))
+                return bytes.Length;
             var stream=file.guard.Stream;
             stream.Position=file.Position(at,bytes.Length);
             stream.Write(bytes);

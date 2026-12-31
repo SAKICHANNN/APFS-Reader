@@ -650,11 +650,17 @@ It withholds the same growth allowance from local journal writes.
 
 For a private active copy the guard starts tracking growth only after
 the seed has been sealed, read back and inspected. It uses the ordered
-addresses in the next verified publication. Every touched band that was
-empty in the seed costs another full 4 MiB in the preflight, including
-bands partly written by an earlier change. The guard continues checking
-a hole until the first planned write actually reaches it. Other holes
-remain unallocated through release. Other processes can still consume
+addresses in the next verified publication. The preflight reserves 4 MiB
+for each band that started empty and needs storage in this update. This
+includes partially used bands on every later visit.
+
+A band can stay empty if it has never been written and every proposed
+page in it is an inline zero data page. One nonzero byte, journal reference
+or metadata page requires storage for the band. At each skipped offset
+the worker still checks the old bytes, transfer order and proposed bytes,
+flushes at the normal barrier and reads back the result. The guard keeps
+checking the allocation map of every retained hole through release.
+No existing storage is deallocated. Other processes can still consume
 space after this check. If space runs out during I/O the copy stays
 private and the journal is still needed.
 

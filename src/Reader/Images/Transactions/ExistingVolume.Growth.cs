@@ -11,6 +11,7 @@ internal sealed partial class ExistingVolume
         internal sealed class Growth(CopyLayout layout)
         {
             readonly bool[] touched=new bool[layout.hashes.Length];
+            readonly bool[] required=new bool[layout.hashes.Length];
             ExistingVolume current=layout.source;
             Publication? pending;
             (PublicationStage Stage,int Block)[] order=[];
@@ -29,18 +30,25 @@ internal sealed partial class ExistingVolume
                         change.Verified.Length==layout.Length,"wrong sparse copy generation");
                     order=change.Transfers();
                     Need(order.Length>0 && order[^1]==(PublicationStage.Clean,0),"missing final primary");
-                    var bands=new HashSet<int>();
-                    foreach(var (stage,block) in order)
+                    Array.Clear(required);
+                    int bands=0;
+                    for(int i=0;i<order.Length;i++)
                     {
                         cancel.ThrowIfCancellationRequested();
+                        var (stage,block)=order[i];
                         Need((stage==PublicationStage.Clean)==(block==0) && block>=0 && block<current.BlockCount,
                             "copy transfer bounds");
                         int band=block/(Unit/B);
-                        // A previous update can have written just one page
-                        // in a hole. Charge the full band again on each visit.
-                        if(layout.hashes[band]==null)bands.Add(band);
+                        if(layout.hashes[band]!=null || required[band])continue;
+                        // An unallocated band remains a hole only if every
+                        // proposed page in it is an inline zero payload. A
+                        // single other write charges the entire band. A
+                        // previous write may have left it partly allocated.
+                        if(!touched[band] && change.ZeroPayload(i))continue;
+                        required[band]=true;
+                        bands++;
                     }
-                    Reserved=checked((long)bands.Count*Unit);
+                    Reserved=checked((long)bands*Unit);
                     FreshImageFile.RequireRoom(available,Reserved);
                     index=0;
                     pending=change;
@@ -51,15 +59,20 @@ internal sealed partial class ExistingVolume
             // Relax the hole check only as the verified transfer reaches
             // this precise offset. Block zero already owns storage and
             // remains exclusively the final drain's responsibility.
-            internal void Accept(PublicationStage stage,long at)
+            internal bool Accept(PublicationStage stage,long at,ReadOnlySpan<byte> page)
             {
                 try
                 {
-                    Need(!failed && pending!=null && index<order.Length-1 &&
+                    Need(!failed && pending!=null && index<order.Length-1 && page.Length==B &&
                         order[index].Stage==stage && (long)order[index].Block*B==at,
                         "out-of-order sparse copy transfer");
-                    touched[at/Unit]=true;
+                    int band=checked((int)(at/Unit));
+                    bool store=layout.hashes[band]!=null || required[band];
+                    if(store)touched[band]=true;
+                    else Need(!touched[band] && pending!.ZeroPayload(index) && !page.ContainsAnyExcept((byte)0),
+                        "unexpected data in a retained hole");
                     index++;
+                    return store;
                 }
                 catch{failed=true;throw;}
             }

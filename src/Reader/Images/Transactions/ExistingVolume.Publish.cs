@@ -32,6 +32,12 @@ internal sealed partial class ExistingVolume
             internal (PublicationStage Stage,int Block)[] Transfers()=>
                 plan.writes.Select(w=>(w.Stage,w.At)).ToArray();
 
+            // Only a canonical inline zero page has no journal dependency.
+            // A transfer backed by a record must still read that record.
+            internal bool ZeroPayload(int index)=>
+                plan.writes[index].Stage==PublicationStage.Payload &&
+                ReferenceEquals(plan.writes[index].Page.Bytes,EmptyPage);
+
             internal int[] Pages(PublicationStage stage)=>
                 plan.writes.Where(p=>p.Stage==stage).Select(p=>p.At).ToArray();
 
