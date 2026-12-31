@@ -228,6 +228,11 @@ if(args is ["existing-hole-session","--synthetic-only"])
     try{Suite.ExistingHoleSession();return 0;}
     catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
 }
+if(args is ["existing-ranges","--synthetic-only"])
+{
+    try{Suite.ExistingRanges();return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-holes","--synthetic-only"])
 {
     try{Suite.ExistingHoles();return 0;}

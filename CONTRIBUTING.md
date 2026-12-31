@@ -475,6 +475,23 @@ the remaining hint. The reader checks six views and six hashes per
 format, including both journals. The `existing-hints` negative cases
 cover extra records, invalid labels and nonstandard attribute flags.
 
+### Check physical ownership across extent boundaries
+
+Run this test in the same offline checkout. The two files occupy
+adjacent ranges. The test splits the first file in the catalog, the
+physical reference tree or both, and changes the order of its pages.
+
+```powershell
+$report = & .\tests\bin\Release\net10.0-windows\Apfs.Tests.exe existing-ranges --synthetic-only
+if ($LASTEXITCODE -ne 0) { throw "Range test failed" }
+$report | & $python -I -B -X utf8 tools/check-existing-ranges.py
+```
+
+The independent check compares the file mappings from libfsapfs with
+physical references read from the matching volume tree. It checks all
+20 views, including the earlier file after removal. Missing records,
+a second owner or a range crossing into the next file must stop edits.
+
 ### Check edits to sparse APFS files
 
 Use the same optional Python environment. The test builds a file with

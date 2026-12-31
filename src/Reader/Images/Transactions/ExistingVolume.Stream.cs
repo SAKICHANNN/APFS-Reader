@@ -235,18 +235,46 @@ internal sealed partial class ExistingVolume
                 }
                 else
                 {
-                    int first=source.Address(v.U64(8));
-                    Need(refs.Remove(first,out var match) && U(match.Value)==((1UL<<60)|(ulong)(uint)count) &&
-                        U(match.Value,8)==id && ReadUInt32LittleEndian(match.Value.AsSpan(16))==1,
-                        "extent ownership");
-                    AppendRun(previous,first,count);
+                    AppendRun(previous,source.Address(v.U64(8)),count);
                 }
                 logical+=v.U64(0);
             }
             Need(logical==stream.U64(8) && logical==(stream.U64(0)+B-1)/B*B &&
                 holes==SparseBytes(Inode(id).Value),"stream extent coverage");
+            DetachOwners(id,previous);
             rows.RemoveAll(r=>Id(r)==id && Type(r) is 6 or 8);
             return previous;
+        }
+
+        // The catalog and physical tree can divide the same pages at
+        // different boundaries. Walk only this stream's real pages in
+        // physical order. A reference may cross a file-extent boundary,
+        // but never a gap, a neighbor or the end of this stream.
+        void DetachOwners(ulong id,List<Extent> logical)
+        {
+            int fileEnd=0,ownerEnd=0;
+            foreach(var range in logical.Where(r=>r.First!=0).OrderBy(r=>r.First))
+            {
+                cancel.ThrowIfCancellationRequested();
+                Need(range.First>=fileEnd && range.Count<=source.BlockCount-range.First,"physical coverage");
+                if(range.First!=fileEnd)
+                {
+                    Need(ownerEnd==fileEnd,"physical reference crosses a gap");
+                    ownerEnd=range.First;
+                }
+                fileEnd=range.First+range.Count;
+                while(ownerEnd<fileEnd)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    Need(refs.Remove(ownerEnd,out var match) && U(match.Value,8)==id &&
+                        ReadUInt32LittleEndian(match.Value.AsSpan(16))==1,"extent ownership");
+                    ulong packed=U(match!.Value),blocks=packed&Mask;
+                    Need(packed>>60==1 && blocks>0 && blocks<=(ulong)(source.BlockCount-ownerEnd),
+                        "physical reference length");
+                    ownerEnd+=(int)blocks;
+                }
+            }
+            Need(ownerEnd==fileEnd,"physical reference exceeds the stream");
         }
 
         // A bounded, in-file overwrite. Resizing is a distinct operation.

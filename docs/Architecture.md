@@ -484,6 +484,14 @@ compares all 4 KiB of each affected page, including zero padding. A small
 patch can fit even if a second copy of the file would not. It still needs
 room for changed pages, trees and checkpoint metadata.
 
+A file can have different boundaries in the catalog and the
+[physical extent tree](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=102).
+The editor preserves the logical order and checks physical coverage
+separately. A reference can span consecutive pages of the same file.
+Each page needs exactly one reference with that file's private ID and
+a reference count of one. Missing coverage, overlapping ranges, a
+different owner or an extra tail beyond the file prevents the change.
+
 A supported sparse file can contain holes before, between or after its
 data pages. The editor requires the sparse flag, a matching
 [sparse byte count](https://developer.apple.com/support/downloads/Apple-File-System-Reference.pdf#page=112)
