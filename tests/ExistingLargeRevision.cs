@@ -129,8 +129,19 @@ internal static partial class Suite
             Require(check==CopyHash(edits),"sealed journal bytes");
             string last="";
             long written=0;
+            int reads=0;
+            long seen=-1;
             var watch=new RevisionWatch(update=>
             {
+                if(update.Step is "Checking the complete GPT image" or "Rechecking the complete GPT image")
+                {
+                    Require(disk!=null && update.Total==disk.DiskBytes && reads<2 &&
+                        update.Step==(reads==0?"Checking the complete GPT image":"Rechecking the complete GPT image") &&
+                        (seen<0?update.Count==0:update.Count==Math.Min(seen+16L*MiB,update.Total.Value)),
+                        "bounded disk read progress in the right phase");
+                    seen=update.Count;
+                    if(seen==update.Total){reads++;seen=-1;}
+                }
                 if(update.Step!=last)
                 {
                     last=update.Step;
@@ -157,7 +168,7 @@ internal static partial class Suite
                 }
                 var resultDisk=NativeImages.SaveDiskRevision(path,edits,output,check,progress:watch);
                 var layout=resultDisk.Layout;
-                Require(resultDisk.SourceSha256==whole && resultDisk.SourcePartitionSha256==digest &&
+                Require(reads==2 && resultDisk.SourceSha256==whole && resultDisk.SourcePartitionSha256==digest &&
                     resultDisk.WorkspaceSha256==check && resultDisk.Bytes==g.Length+2*MiB &&
                     resultDisk.Files==2 && resultDisk.Folders==0 && resultDisk.DataBytes==body.Length+note.Length &&
                     written==g.Length-CopyLayout.Unit && layout.SectorBytes==sector && layout.DiskId!=disk.DiskId &&

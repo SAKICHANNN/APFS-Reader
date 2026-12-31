@@ -44,7 +44,7 @@ internal sealed partial class FreshImageFile
 
     // Requested only after the final APFS check. Freeze the revision chain,
     // then repeat this read before the non-replacing publish.
-    internal string FinalDiskDigest(CancellationToken cancel=default)
+    internal string FinalDiskDigest(CancellationToken cancel=default,IProgress<ScanProgress>? progress=null)
     {
         lock(gate)
         {
@@ -55,10 +55,20 @@ internal sealed partial class FreshImageFile
                     throw new InvalidOperationException("请先核对 GPT 分区内的完整 APFS 卷。");
                 cancel.ThrowIfCancellationRequested();
                 guard.VerifyStage();
-                string result=envelope.Digest(guard.Stream,hash,cancel);
+                // A synchronous reporter can reenter this lock. Reject a
+                // nested read or publish even when it catches the exception.
+                string label=diskSha256==null?"Checking the complete GPT image":"Rechecking the complete GPT image";
+                stage=Stage.CheckingDisk;
+                string result=envelope.Digest(guard.Stream,hash,cancel,(at,total)=>
+                {
+                    progress?.Report(new(label,at,total));
+                    Require(Stage.CheckingDisk);
+                });
+                Require(Stage.CheckingDisk);
                 guard.VerifyStage();
                 cancel.ThrowIfCancellationRequested();
                 CheckRevision(diskSha256==null || diskSha256==result);
+                stage=Stage.Sealed;
                 return diskSha256=result;
             }
             catch{Fail();throw;}

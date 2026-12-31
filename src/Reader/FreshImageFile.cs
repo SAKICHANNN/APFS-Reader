@@ -10,7 +10,7 @@ namespace Apfs.Reader;
 // 失败或取消后保留随机 .partial，不删除、不覆盖、不尝试重新打开。
 internal sealed partial class FreshImageFile:IDisposable
 {
-    enum Stage { Writing,Sealing,Sealed,Revising,Published,Faulted,Closed }
+    enum Stage { Writing,Sealing,Sealed,CheckingDisk,Revising,Published,Faulted,Closed }
     readonly object gate=new();
     readonly WorkspaceFileGuard guard;
     readonly IncrementalHash digest=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -237,7 +237,7 @@ internal sealed partial class FreshImageFile:IDisposable
         Monitor.IsEntered(gate) && stage==Stage.Sealed && inspected && (chunkToken==null || confirmingChunk) &&
         (envelope==null || diskSha256!=null);
 
-    internal void Commit(CancellationToken cancel=default)
+    internal void Commit(CancellationToken cancel=default,IProgress<ScanProgress>? diskProgress=null)
     {
         lock(gate)
         {
@@ -250,7 +250,7 @@ internal sealed partial class FreshImageFile:IDisposable
                 if(envelope!=null)
                 {
                     if(diskSha256==null)throw new InvalidOperationException("请先核对完整磁盘镜像的摘要。");
-                    _=FinalDiskDigest(cancel);
+                    _=FinalDiskDigest(cancel,diskProgress);
                 }
                 guard.PublishStage(this,cancel);
                 stage=Stage.Published;

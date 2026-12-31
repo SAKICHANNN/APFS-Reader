@@ -76,8 +76,7 @@ public static partial class NativeImages
             FreshImageFile.CreateDiskCopy(destination,plan,copy);
         return PublishRevision<DiskRevisionResult>(draft,destination,stage,cancel,progress,result=>
         {
-            Report(progress,cancel,"Checking the complete GPT image");
-            if(stage.FinalDiskDigest(cancel)!=whole)
+            if(stage.FinalDiskDigest(cancel,progress)!=whole)
                 throw new InvalidDataException("The complete disk differs from the planned revision.");
             return new(destination,result.Label,plan.DiskBytes,whole,plan,result.ContainerId,result.VolumeId,
                 result.Files,result.Folders,result.DataBytes,result.FreeBytes,source,

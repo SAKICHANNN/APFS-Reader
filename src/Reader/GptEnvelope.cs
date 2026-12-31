@@ -160,15 +160,24 @@ internal sealed class GptEnvelope
         }
     }
 
-    internal string Digest(FileStream file,string partitionSha256,CancellationToken cancel)
+    internal string Digest(FileStream file,string partitionSha256,CancellationToken cancel,
+        Action<long,long>? progress=null)
     {
         Verify(file);
         using var whole=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var part=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] buf=new byte[Pad];
         file.Position=0;
+        void Report(long at)
+        {
+            cancel.ThrowIfCancellationRequested();
+            progress?.Invoke(at,plan.DiskBytes);
+            cancel.ThrowIfCancellationRequested();
+            if(file.Position!=at || file.Length!=plan.DiskBytes)throw Invalid();
+        }
         try
         {
+            Report(0);
             for(long pos=0;pos<plan.DiskBytes;pos+=buf.Length)
             {
                 cancel.ThrowIfCancellationRequested();
@@ -179,10 +188,14 @@ internal sealed class GptEnvelope
                 }
                 else part.AppendData(buf);
                 whole.AppendData(buf);
+                long end=pos+buf.Length;
+                if(end<plan.DiskBytes && end%(16*Pad)==0)Report(end);
             }
             if(file.Position!=plan.DiskBytes || file.Length!=plan.DiskBytes ||
                 Convert.ToHexString(part.GetHashAndReset())!=partitionSha256)throw Invalid();
-            return Convert.ToHexString(whole.GetHashAndReset());
+            string digest=Convert.ToHexString(whole.GetHashAndReset());
+            Report(plan.DiskBytes);
+            return digest;
         }
         finally{Array.Clear(buf);}
     }

@@ -218,7 +218,13 @@ public static class LocalDriveText
     }
     internal static string ImageStep(string step)=>!En?step switch
     {
-        "Checking the original APFS image and saved edits"=>"正在核对原镜像和改动",
+        "Checking the original APFS image and saved edits" or "Checking the original GPT disk and saved edits"=>
+            "正在核对原镜像和改动",
+        "Checking original disk bytes"=>"正在核对整盘内容",
+        "Applying the saved edits to the APFS partition"=>"正在合并 APFS 分区的改动",
+        "Checking planned disk bytes"=>"正在核对计划保存的整盘内容",
+        "Checking the complete GPT image"=>"正在核对完整磁盘镜像",
+        "Rechecking the complete GPT image"=>"正在复核磁盘镜像，即将完成",
         "Checking original image bytes"=>"正在核对原镜像内容",
         "Applying the saved edits to a private copy"=>"正在合并保存的改动",
         "Checking planned copy bytes"=>"正在核对副本内容",

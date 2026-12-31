@@ -146,6 +146,29 @@ internal static partial class Suite
             Reject<InvalidOperationException>(()=>stage.Commit(),"no retry after changed disk");
             Require(!File.Exists(changed),"changed disk withheld");
         }
+        foreach(bool duringCommit in new[]{false,true})
+        {
+            string target=Name($"nested-{duringCommit}.img");
+            using var stage=FreshImageFile.CreatePartition(target,plan);
+            stage.Append(File.ReadAllBytes(seed.Path));
+            using var checkedImage=stage.Seal();
+            checkedImage.Read(0,new byte[4096]);
+            if(duringCommit)_=stage.FinalDiskDigest();
+            int nested=0;
+            var progress=new RevisionWatch(update=>
+            {
+                if(update.Count!=update.Total)return;
+                nested++;
+                Reject<InvalidOperationException>(()=>stage.Commit(),"no nested publication");
+            });
+            Reject<InvalidOperationException>(()=>
+            {
+                if(duringCommit)stage.Commit(default,progress);
+                else stage.FinalDiskDigest(default,progress);
+            },"reject a caught nested publish");
+            Require(nested==1 && !File.Exists(target),"callback cannot publish or restore a faulted stage");
+            Reject<InvalidOperationException>(()=>stage.Commit(),"aborted disk cannot retry");
+        }
         string collision=Name("late-collision.img");
         using(var stage=FreshImageFile.CreatePartition(collision,plan))
         {

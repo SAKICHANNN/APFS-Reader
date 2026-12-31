@@ -111,7 +111,7 @@ public static partial class NativeImages
 
             var verified=check(result);
             recheck();
-            stage.Commit(cancel);
+            stage.Commit(cancel,progress);
             return verified;
         }
         catch(OperationCanceledException error) when(cancel.IsCancellationRequested)

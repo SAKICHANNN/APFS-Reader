@@ -189,12 +189,13 @@ internal static partial class Suite
                 Reject<InvalidDataException>(()=>NativeImages.SaveDiskRevision(bad,journal,unused,expected),
                     "unknown data in the alignment gap");
                 foreach(string phase in new[]{"Writing the edited copy","Checking the complete GPT image",
-                    "Rechecking both originals"})
+                    "Rechecking both originals","Rechecking the complete GPT image"})
                 {
                     using var stop=new CancellationTokenSource();
                     Reject<OperationCanceledException>(()=>Save(unused,stop.Token,new(update=>
                     {
-                        if(update.Step==phase && (phase!="Writing the edited copy" || update.Count>0))
+                        if(update.Step==phase && (phase!="Writing the edited copy" || update.Count>0) &&
+                            (phase!="Rechecking the complete GPT image" || update.Count==disk.Length))
                             stop.Cancel();
                     })),"cancel at "+phase);
                     Require(stop.IsCancellationRequested && !File.Exists(unused),"no final name after cancellation");
