@@ -12,6 +12,7 @@ internal sealed partial class ExistingVolume
     {
         readonly ISource basis;
         public long Length=>basis.Length;
+        internal bool Detached=>basis is Memory && JournalPages==0;
         internal Pages(ISource basis):this(basis,[],0){}
         Pages(ISource basis,Slot[]?[] groups,int count)
         {

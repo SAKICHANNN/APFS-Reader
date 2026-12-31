@@ -178,6 +178,11 @@ if(args is ["existing-flat"]){Suite.ExistingFlat();return 0;}
 if(args is ["existing-callbacks"]){Suite.ExistingCallbacks();return 0;}
 if(args is ["existing-move"]){Suite.ExistingMoveTests();return 0;}
 if(args is ["existing-create"]){Suite.ExistingCreateTests();return 0;}
+if(args is ["existing-recorded"])
+{
+    try{Suite.ExistingRecorded();return 0;}
+    catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+}
 if(args is ["existing-change-record"])
 {
     try{Suite.ExistingChangeRecord();return 0;}

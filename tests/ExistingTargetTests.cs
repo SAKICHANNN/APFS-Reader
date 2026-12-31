@@ -18,14 +18,14 @@ internal static partial class Suite
 
         internal Target Start(ExistingVolume initial)=>
             new(initial,Bytes.Length,Write,Flush,Read);
-        int Read(Stage stage,long at,Span<byte> data)
+        internal int Read(Stage stage,long at,Span<byte> data)
         {
             if(stage==Stage.Payload)PayloadReads.Add((at,data.Length));
             int n=OnRead?.Invoke(stage,data.Length)??data.Length;
             if(n>=0)Bytes.AsSpan((int)at,n).CopyTo(data);
             return Math.Abs(n);
         }
-        int Write(Stage stage,long at,ReadOnlySpan<byte> data)
+        internal int Write(Stage stage,long at,ReadOnlySpan<byte> data)
         {
             Require(at%4096==0 && data.Length>0 && data.Length%4096==0 && (at==0)==(stage==Stage.Clean) &&
                 (stage==Stage.Payload?at%(1<<20)+data.Length<=1<<20:data.Length==4096),"exact aligned transfer");
@@ -35,7 +35,7 @@ internal static partial class Suite
             data[..n].CopyTo(Bytes.AsSpan((int)at));
             return n;
         }
-        void Flush(Stage stage)
+        internal void Flush(Stage stage)
         {
             Flushes.Add(stage);
             OnFlush?.Invoke(stage);

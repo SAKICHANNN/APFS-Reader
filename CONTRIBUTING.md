@@ -151,6 +151,14 @@ missing transfers and mismatched records. It checks every byte of both
 views and modifies the caller's buffers afterwards to detect aliasing.
 The test accepts no path or drive letter.
 
+Run `existing-recorded` to exercise the single-use transfer with
+in-memory storage callbacks. Each record and its separate checksum must
+survive a flush and full readback before any image write. The test
+injects short reads and writes, changed bytes, a shared store, a
+swallowed reentrant call, cancellation and errors at every barrier.
+After an interruption with both records intact it reconstructs both
+images without retrying the writer.
+
 ### Small appends to a large file
 
 Use `local-append` with the same test executable. The profile seeds a

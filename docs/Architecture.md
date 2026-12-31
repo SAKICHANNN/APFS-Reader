@@ -1099,6 +1099,25 @@ either complete image is already present.
 The record is experimental and private. It provides no path to a device,
 no repair command and no authority to overwrite an observed file.
 
+### Ordering the recovery record before data
+
+The internal single-use target requires a detached original, a detached
+revision, an exact opening copy and two empty stores. It appends, flushes
+and reads back the change record before saving the separate 32-byte
+digest in the same way. Before any page changes it also exercises
+reconstruction on the original. It checks both stores at the start
+of each nonempty stage and after each image flush. Each transfer must
+match the next recorded stage, offset and bytes, even when adjacent
+payload pages travel together. A successful result includes the digest
+of a final sequential read of the entire image.
+
+A failed or reentered operation retires the target. An error can leave
+changed pages, even a complete new image if the last check failed.
+Recovery requires the exact surviving record and an independently
+trusted digest. The caller must keep all three stores exclusive,
+distinct and stable. The callback interface cannot establish physical
+independence, device flush behavior or protection from a power loss.
+
 ### Keeping file contents stable during a native write
 
 A multi-chunk transaction can read its proposed file and its expected
