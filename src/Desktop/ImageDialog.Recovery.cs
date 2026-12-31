@@ -8,7 +8,21 @@ namespace Apfs.Desktop;
 
 public partial class ImageDialog
 {
-    NativeRevisionReview? recovery;
+    sealed record RecoveryPreview(int Files,int Folders,long Generation,long ImageBytes,
+        long MinimumFreeBytes,string ReviewId);
+
+    static RecoveryPreview ReviewInputs(ImageInputs pair,CancellationToken cancel,IProgress<ScanProgress> progress)
+    {
+        if(pair.Disk)
+        {
+            var disk=NativeImages.ReviewDiskRevision(pair.Image,pair.Workspace,cancel,progress);
+            return new(disk.Files,disk.Folders,disk.Generation,disk.ImageBytes,disk.MinimumFreeBytes,disk.ReviewId);
+        }
+        var image=NativeImages.ReviewRevision(pair.Image,pair.Workspace,cancel,progress);
+        return new(image.Files,image.Folders,image.Generation,image.ImageBytes,image.MinimumFreeBytes,image.ReviewId);
+    }
+
+    RecoveryPreview? recovery;
     bool checkedAttempt;
     internal bool RecoverySaved {get;private set;}
     bool CanReview=>Preserving && !checkedAttempt && inputs!.Expected==null &&
@@ -70,8 +84,8 @@ public partial class ImageDialog
         var progress=ImageProgress(cancel);
         try
         {
-            var plan=await Task.Run(()=>NativeImages.ReviewRevision(inputs!.Image,inputs.Workspace,
-                cancel.Token,progress),cancel.Token);
+            var pair=inputs!;
+            var plan=await Task.Run(()=>ReviewInputs(pair,cancel.Token,progress),cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
             if(!CanReview)throw new InvalidDataException();
             recovery=plan;

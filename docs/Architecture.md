@@ -915,6 +915,13 @@ The save receipt adds the digest of the actual disk file. As with
 [flat image recovery](#recovery-without-a-disconnect-check), the journal
 may be older than the last edits. A retained check takes precedence.
 
+In the desktop app, **Save disk image** opens a fixed-size dialog for
+a single closed `.img` and its changes file. The app does not offer a
+flat export or a resize in this dialog. The review includes both GPT
+regions in the space estimate. The final file size and SHA-256 cover
+the entire new image. A different destination cancels consent. A failed
+check never enables recovery as a fallback.
+
 The same `--preview` and `--review-id` steps apply here. Use `.img`
 for both filenames. JSON output marks disk operations with `diskImage`.
 Compare `review.plannedPartitionSha256` with `result.partitionSha256`.

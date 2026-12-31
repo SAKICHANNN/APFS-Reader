@@ -1,4 +1,4 @@
-"""Check the fixed existing-disk fixtures and optionally save new CLI copies. No mounts."""
+"""Check the fixed existing-disk fixtures and optionally save CLI or desktop copies. No mounts."""
 from hashlib import sha256
 import json
 import os
@@ -159,7 +159,47 @@ def commands(root, rows, ids):
     print("PASS  4 read-only previews, 8 CLI disk copies, 40 distinct GPT IDs and 19 refusals")
 
 
-def verify(reader, report, cli=False):
+def dialogs(root, rows, ids):
+    """Run the isolated WPF dialog in both languages without opening a drive."""
+    exe = FILES["ROOT"] / "checks/bin/Release/net10.0-windows/Apfs.DesktopTests.exe"
+    for path in (exe, exe.with_suffix(".dll"), FILES["ROOT"] / "artifacts/screens"):
+        FILES["ordinary"](path)
+    flag = "--disk-revision-dialog"
+    check(exe.is_file() and flag.encode("utf-16-le") in exe.with_suffix(".dll").read_bytes(),
+          "Build the current Release desktop tests first")
+    for language, row in zip(("en", "zh"), (rows[0], rows[3]), strict=True):
+        folder, pair, (source, _, journal, edited, saved, _, _) = row
+        sector = int(pair.split("-")[1])
+        before = set(root.iterdir())
+        child = subprocess.run([exe, flag, language, folder[-32:], source, journal, edited],
+                               cwd=FILES["ROOT"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               check=True, timeout=120)
+        line = child.stdout.decode("utf-8-sig").strip()
+        match = re.fullmatch(r"PASS  offline disk revision dialog " + language +
+                             r" (disk-dialog-[0-9a-f]{32})" + DIGEST * 2, line)
+        check(match, "Unexpected desktop result")
+        prefix, first, second = match.groups()
+        expected = read(root / (pair + "-saved.img"), saved, DISK)[PAD:-PAD]
+        extra = set()
+        for suffix, digest in ((".img", first), ("-review.img", second)):
+            target = root / (prefix + suffix)
+            data = read(target, digest, DISK)
+            check(len(data) == DISK and data[PAD:-PAD] == expected, "Desktop changed the planned partition")
+            ids.update(GPT["frame"](data[:PAD], data[-PAD:], sector, SIZE))
+            extra.add(target)
+        for phase in ("checked", "narrow", "review", "recovered"):
+            shot = root / (prefix + "-" + phase + ".png")
+            FILES["ordinary"](shot)
+            check(shot.is_file() and 0 < shot.stat().st_size < 4 << 20, "Missing desktop capture")
+            extra.add(shot)
+        check(not before.intersection(extra) and set(root.iterdir()) == before | extra, "Unexpected desktop output")
+        read(root / (pair + ".img"), source, DISK)
+        read(root / (pair + ".apfswork"), journal, SIZE)
+    check(len(ids) == 32, "Desktop reused a GPT ID")
+    print("PASS  2 languages, 4 disk copies, 32 distinct GPT IDs and 8 desktop captures")
+
+
+def verify(reader, report, cli=False, desktop=False):
     rows = list(parse(report))
     check(len({row[0] for row in rows}) == 1, "Mixed test runs")
     root = FILES["SCRATCH"] / rows[0][0]
@@ -193,11 +233,13 @@ def verify(reader, report, cli=False):
     print("PASS  12 GPT images, 24 distinct GPT IDs, 4 journals, 4 review IDs, 12 APFS views and 4 native inode maps")
     if cli:
         commands(root, rows, ids)
+    elif desktop:
+        dialogs(root, rows, ids)
 
 
 if __name__ == "__main__":
-    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--cli"]) or sys.stdin.isatty():
-        raise SystemExit("Pipe the existing-disk test output to python -I -B -X utf8 tools/check-existing-disk.py [--cli]")
+    if os.name != "nt" or not sys.flags.isolated or sys.argv[1:] not in ([], ["--cli"], ["--desktop"]) or sys.stdin.isatty():
+        raise SystemExit("Pipe the existing-disk test output to python -I -B -X utf8 tools/check-existing-disk.py [--cli|--desktop]")
     import pyfsapfs
     check(pyfsapfs.get_version() == "20261030", "Use tools/interop-requirements.txt")
-    verify(pyfsapfs, sys.stdin.buffer.read(4097), cli=bool(sys.argv[1:]))
+    verify(pyfsapfs, sys.stdin.buffer.read(4097), cli="--cli" in sys.argv, desktop="--desktop" in sys.argv)

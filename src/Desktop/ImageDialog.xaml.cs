@@ -13,7 +13,23 @@ using Microsoft.Win32;
 namespace Apfs.Desktop;
 
 internal sealed record ImageInputs(string Image,string Workspace,string? Expected=null,DriveStatus? Live=null,
-    bool ClosedLocal=false);
+    bool ClosedLocal=false)
+{
+    internal bool Disk=>Live==null && !ClosedLocal && Image.EndsWith(".img",StringComparison.OrdinalIgnoreCase);
+
+    internal static ImageInputs? ClosedImage(DriveRequest request,string workspace,string? expected)
+    {
+        if(request.Demo || request.Device!=null || request.Images is not [string image] ||
+            request.Snapshot!=null || request.Checkpoint is 0 or >int.MaxValue ||
+            request.ExpectedVolumeXid!=null && request.ExpectedVolumeXid!=request.Checkpoint ||
+            !Path.IsPathFullyQualified(image))return null;
+        var pair=new ImageInputs(image,workspace,expected);
+        if(pair.Disk)
+            return request.Partition is null or 1 && !request.LocalDrive && request.PartitionIndex==null &&
+                !request.AllowPartial && !request.ResourceStreams?pair:null;
+        return image.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase)?pair:null;
+    }
+}
 
 public partial class ImageDialog:Window
 {
@@ -25,7 +41,7 @@ public partial class ImageDialog:Window
     readonly ImageInputs? inputs;
     CancellationTokenSource? active;
     string? destination,pathWarning;
-    static string PathHint=>SetupText.PathHint;
+    string PathHint=>DiskCopy?SetupText.DiskCopyPath:SetupText.PathHint;
     bool loaded,closeAfterCancel;
     internal DetachedWorkspace? Detached {get;private set;}
     internal ImageResult? Result {get;private set;}
@@ -60,12 +76,18 @@ public partial class ImageDialog:Window
             NameField.Visibility=Visibility.Collapsed;
             Grid.SetColumn(SizeField,0);
             Grid.SetColumnSpan(SizeField,3);
-            if(CanPreserve)PreserveVolume.Visibility=Visibility.Visible;
+            if(DiskCopy)
+            {
+                Title=Heading.Text=SetupText.SaveDiskImage;
+                Destination.Text=PathHint;
+                AutomationProperties.SetHelpText(FullPath,PathHint);
+            }
+            else if(CanPreserve)PreserveVolume.Visibility=Visibility.Visible;
             if(!LocalExport)Capacity.Items.Add(new SizeChoice(null,SetupText.SameSize));
-            if(source.Live==null || LocalExport)Capacity.Items.Add(new SizeChoice(null,SetupText.FitSize,true));
+            if(!DiskCopy && (source.Live==null || LocalExport))Capacity.Items.Add(new SizeChoice(null,SetupText.FitSize,true));
             bool pinned=source.Expected!=null;
             Identity.Header=pinned?SetupText.BoundDigest:SetupText.VerifyDigest;
-            Identity.IsExpanded=!pinned && source.Live==null;
+            Identity.IsExpanded=!pinned && source.Live==null && !DiskCopy;
             HashHint.Text=pinned?SetupText.ChangeStops:
                 SetupText.WorkspaceHashHint;
             Expected.Text=source.Expected??"";
@@ -100,11 +122,11 @@ public partial class ImageDialog:Window
             Expected.IsReadOnly=true;
             if(ReviewOnly)Apply.Content=LocalDriveText.SaveReview;
         }
-        if(!LocalExport)
+        if(!LocalExport && !DiskCopy)
             foreach(int n in NativeImages.SizesMiB)
                 Capacity.Items.Add(new SizeChoice(n,n<1024?$"{n} MiB":$"{n/1024} GiB"));
         Capacity.SelectedIndex=blank?NativeImages.SizesMiB.TakeWhile(n=>n!=64).Count():0;
-        Loaded+=(_,_)=>{if(blank){VolumeLabel.Focus();VolumeLabel.SelectAll();}else if(LocalExport)FullPath.Focus();else Capacity.Focus();};
+        Loaded+=(_,_)=>{if(blank){VolumeLabel.Focus();VolumeLabel.SelectAll();}else if(LocalExport || DiskCopy)FullPath.Focus();else Capacity.Focus();};
         loaded=true;
         ValidateFields();
     }
@@ -166,9 +188,11 @@ public partial class ImageDialog:Window
             var dialog=new SaveFileDialog
             {
                 AddToRecent=false,DereferenceLinks=false,CreateTestFile=false,CreatePrompt=false,
-                OverwritePrompt=false,AddExtension=true,DefaultExt=".apfs",Filter=SetupText.ImageFilter,
+                OverwritePrompt=false,AddExtension=true,DefaultExt=DiskCopy?".img":".apfs",
+                Filter=DiskCopy?SetupText.DiskFilter:SetupText.ImageFilter,
                 FileName=inputs==null?SetupText.BlankName:
-                    Path.GetFileNameWithoutExtension(LocalExport?inputs.Workspace:inputs.Image)+SetupText.ExportSuffix,
+                    Path.GetFileNameWithoutExtension(LocalExport?inputs.Workspace:inputs.Image)+
+                    (DiskCopy?" · "+SetupText.RevisionDisk:SetupText.ExportSuffix),
                 Title=SetupText.ChooseNew
             };
             if(dialog.ShowDialog(this)==true)SetDestination(dialog.FileName);
@@ -189,7 +213,7 @@ public partial class ImageDialog:Window
     {
         if(active!=null || Result!=null)throw new InvalidOperationException();
         FullPath.Text=path;
-        if(destination!=path)throw new IOException(pathWarning??SetupText.NewFile);
+        if(destination!=path)throw new IOException(pathWarning??(DiskCopy?SetupText.NewDiskName:SetupText.NewFile));
     }
 
     void PathChanged(object sender,TextChangedEventArgs args)
@@ -202,7 +226,13 @@ public partial class ImageDialog:Window
         {
             try
             {
-                NativeImages.ValidateTargetPath(path);
+                if(DiskCopy)
+                {
+                    if(!path.EndsWith(".img",StringComparison.OrdinalIgnoreCase))
+                        throw new IOException(SetupText.NewDiskName);
+                    NativeVolumes.CheckDiskPath(path);
+                }
+                else NativeImages.ValidateTargetPath(path);
                 if(path.Equals(inputs?.Image,StringComparison.OrdinalIgnoreCase) ||
                     path.Equals(Detached?.Image,StringComparison.OrdinalIgnoreCase))
                     throw new IOException(SetupText.ExportFile);
@@ -276,6 +306,14 @@ public partial class ImageDialog:Window
                     NativeImages.Create(target,choice.MiB!.Value,label,cancel.Token,progress);
                 if(inputs.ClosedLocal)
                     return NativeImages.SaveLocalCopy(inputs.Workspace,target,inputs.Expected,cancel.Token,progress);
+                if(inputs.Disk)
+                {
+                    var disk=reviewed!=null?
+                        NativeImages.RecoverDiskRevision(inputs.Image,inputs.Workspace,target,reviewed.ReviewId,
+                            cancel.Token,progress):
+                        NativeImages.SaveDiskRevision(inputs.Image,inputs.Workspace,target,expected!,cancel.Token,progress);
+                    return DiskSummary(disk);
+                }
                 if(reviewed!=null)return NativeImages.RecoverRevision(inputs.Image,inputs.Workspace,target,
                     reviewed.ReviewId,cancel.Token,progress);
                 if(preserve)return NativeImages.SaveRevision(inputs.Image,inputs.Workspace,target,expected!,

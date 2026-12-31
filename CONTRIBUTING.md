@@ -524,6 +524,16 @@ eight additional disk copies. The verifier checks all four previews,
 both receipt types and each new GPT identifier, then rereads the
 originals. Invalid combinations and existing files must block the save.
 
+To check the desktop instead, build the Release `checks` project and
+append `--desktop` to the Python command. Allow an extra 30 MiB. The
+isolated dialog runs in English on the 512-byte sector example and
+Chinese on the 4096-byte example. It checks filename errors, a failed
+check, cancellation, consent, name collisions and the final report.
+The reader compares all four new partitions with the earlier verified
+results and checks for distinct GPT IDs. The eight window captures stay
+with the generated files. This test needs an interactive Windows session.
+It never opens Drive Center or starts a filesystem host.
+
 ### Save an existing multi-chunk image
 
 Run `existing-flat` with the Release tests for an optional stored-file

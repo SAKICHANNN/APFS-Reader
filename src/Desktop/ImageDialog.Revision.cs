@@ -9,7 +9,14 @@ public partial class ImageDialog
 {
     string? selectedCheck;
     bool CanPreserve=>inputs is {Live:null,ClosedLocal:false};
-    bool Preserving=>CanPreserve && PreserveVolume.IsChecked==true;
+    bool DiskCopy=>inputs?.Disk==true;
+    bool Preserving=>CanPreserve && (DiskCopy || PreserveVolume.IsChecked==true);
+
+    // The desktop report is about the entire published file, including both GPTs.
+    static ImageResult DiskSummary(DiskRevisionResult disk)=>new(disk.Path,disk.Label,disk.Bytes,disk.Sha256,
+        disk.ContainerId,disk.VolumeId,disk.Files,disk.Folders,disk.DataBytes,disk.FreeBytes,
+        disk.SourceSha256,disk.WorkspaceSha256,disk.Generation);
+
     bool ValidCheck
     {
         get
@@ -26,7 +33,7 @@ public partial class ImageDialog
     {
         bool keep=Preserving;
         bool bound=inputs!.Expected!=null || selectedCheck!=null;
-        Explanation.Text=keep?SetupText.PrivateIntro:SetupText.ExportDescription;
+        Explanation.Text=DiskCopy?SetupText.DiskCopyIntro:keep?SetupText.PrivateIntro:SetupText.ExportDescription;
         Safety.Text=keep?SetupText.PrivateWarning:SetupText.ExportDetails;
         Apply.Content=keep?SetupText.PrivateAction:SetupText.CheckExport;
         SizeField.Visibility=SaveSpace.Visibility=keep?Visibility.Collapsed:Visibility.Visible;

@@ -2,6 +2,12 @@ namespace Apfs.Desktop;
 
 public static partial class SetupText
 {
+    internal static string SaveDiskImage=>UiLanguage.English?"Save disk image":"另存整盘镜像";
+    internal static string DiskCopyIntro=>UiLanguage.English?
+        "Save the whole disk image with your edits in a new .img file. Both originals stay unchanged.":
+        "将整盘镜像和改动另存为新的 .img 文件。原镜像和工作区保持不变。";
+    internal static string DiskCopyPath=>UiLanguage.English?
+        "Choose a new .img file or paste its full path":"选择新的 .img 文件或粘贴完整路径";
     public static string PrivateCopy=>UiLanguage.English?
         "Keep the original volume and its history":"保留原卷和历史版本";
     internal static string PrivateIntro=>UiLanguage.English?

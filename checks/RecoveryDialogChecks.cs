@@ -11,6 +11,21 @@ namespace Apfs.DesktopTests;
 
 internal static partial class Program
 {
+    static async Task CaptureReview(ImageDialog dialog,string output,string phase)
+    {
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var view=(FrameworkElement)dialog.Content;
+        Need(dialog.Viewport.ScrollableWidth==0 && dialog.Back.IsVisible && dialog.Apply.IsVisible &&
+            dialog.Apply.TranslatePoint(new(dialog.Apply.ActualWidth,dialog.Apply.ActualHeight),view).Y<=view.ActualHeight,
+            "recovery actions fit at "+phase);
+        var frame=new RenderTargetBitmap((int)view.ActualWidth,(int)view.ActualHeight,96,96,PixelFormats.Pbgra32);
+        frame.Render(view);
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(frame));
+        using var shot=new FileStream(output+"-"+phase+".png",FileMode.CreateNew,FileAccess.Write,FileShare.None);
+        png.Save(shot);
+    }
+
     static async Task RecoveryDialogChecks(string image,string workspace,string output,string proof,bool english)
     {
         string target=output+"-review.apfs";
@@ -22,20 +37,7 @@ internal static partial class Program
             ShowInTaskbar=false,ShowActivated=false,Opacity=0,
             WindowStartupLocation=WindowStartupLocation.Manual,Left=-32000,Top=-32000
         };
-        async Task Capture(string phase)
-        {
-            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            var view=(FrameworkElement)dialog.Content;
-            Need(dialog.Viewport.ScrollableWidth==0 && dialog.Back.IsVisible && dialog.Apply.IsVisible &&
-                dialog.Apply.TranslatePoint(new(dialog.Apply.ActualWidth,dialog.Apply.ActualHeight),view).Y<=view.ActualHeight,
-                "recovery actions fit at "+phase);
-            var frame=new RenderTargetBitmap((int)view.ActualWidth,(int)view.ActualHeight,96,96,PixelFormats.Pbgra32);
-            frame.Render(view);
-            var png=new PngBitmapEncoder();
-            png.Frames.Add(BitmapFrame.Create(frame));
-            using var shot=new FileStream(output+"-"+phase+".png",FileMode.CreateNew,FileAccess.Write,FileShare.None);
-            png.Save(shot);
-        }
+        Task Capture(string phase)=>CaptureReview(dialog,output,phase);
         try
         {
             dialog.Show();

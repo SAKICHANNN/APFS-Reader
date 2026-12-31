@@ -30,15 +30,8 @@ public partial class DriveCenter
     internal ImageInputs? CurrentImage()
     {
         if(Sources.SelectedItem is not DriveChoice {Review:false,Request:var request} ||
-            request.Demo || request.Device!=null || request.Images.Length!=1 || request.Snapshot!=null ||
-            request.Checkpoint is 0 or >int.MaxValue ||
-            request.ExpectedVolumeXid!=null && request.ExpectedVolumeXid!=request.Checkpoint ||
-            createLog || logPath==null || LocalChanges.IsChecked!=true)
-            return null;
-        string image=request.Images[0];
-        if(!Path.IsPathFullyQualified(image) || !image.EndsWith(".apfs",StringComparison.OrdinalIgnoreCase))
-            return null;
-        return new(image,logPath,ExpectedEdits);
+            createLog || logPath==null || LocalChanges.IsChecked!=true)return null;
+        return ImageInputs.ClosedImage(request,logPath,ExpectedEdits);
     }
 
     // A verified journal includes the source identity. A rename of the
@@ -69,10 +62,11 @@ public partial class DriveCenter
     {
         var pair=CurrentImage();
         RefreshCheckSelection();
-        EarlierLog.Visibility=SaveImage.Visibility=pair==null?Visibility.Collapsed:Visibility.Visible;
-        SaveImage.ToolTip=pair?.Expected==null?
-            DriveText.ExportHintDisconnected:
-            DriveText.ExportDigest;
+        EarlierLog.Visibility=pair is {Disk:false}?Visibility.Visible:Visibility.Collapsed;
+        SaveImage.Visibility=pair==null?Visibility.Collapsed:Visibility.Visible;
+        SaveImage.Content=pair?.Disk==true?SetupText.SaveDiskImage:DriveText.SaveImage;
+        SaveImage.ToolTip=pair?.Expected!=null?DriveText.ExportDigest:
+            pair?.Disk==true?SetupText.DiskCopyIntro:DriveText.ExportHintDisconnected;
     }
 
     internal void StartedImage(DriveStatus status,ConnectionPlan plan,bool remember=false)
@@ -103,7 +97,7 @@ public partial class DriveCenter
 
     internal HistoryDialog? EarlierDialog()
     {
-        if(closing || running!=null || pendingRecovery!=null || CurrentImage() is not {} inputs ||
+        if(closing || running!=null || pendingRecovery!=null || CurrentImage() is not {Disk:false} inputs ||
             Sources.SelectedItem is not DriveChoice selected || !RecoverySource(selected,inputs.Workspace))return null;
         return new(selected.Request,inputs,()=>!closing && running==null && pendingRecovery==null &&
             RecoverySource(selected,inputs.Workspace) && CurrentImage()==inputs);

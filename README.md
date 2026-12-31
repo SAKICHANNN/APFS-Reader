@@ -168,16 +168,22 @@ across the entire session.
 Above 512 MiB, choose an uncompressed, unencrypted NTFS folder. Empty
 ranges can save space here. Copying the result elsewhere may use its full size.
 
-The command line also accepts [single-partition GPT disk images](docs/Architecture.md#saving-a-gpt-disk-copy).
-Use `.img` for both filenames and keep `--preserve-volume`. The copy has
-new disk and partition IDs but keeps the same APFS identities. Open one
-version at a time.
+For a [supported disk image](docs/Architecture.md#saving-a-gpt-disk-copy),
+select the original `.img` and its existing changes file in advanced setup.
+Choose **Save disk image**, use the saved check and pick a new `.img`
+filename. The app keeps the partition size and verifies the entire disk
+file. On the command line, use `.img` for both files and include
+`--preserve-volume`. For partitions of 192 MiB or more, choose an
+uncompressed, unencrypted NTFS folder. New disk and partition IDs
+keep the two files distinct. They share the APFS identifiers, so open
+one version at a time.
 
 ### Interrupted before you saved the check?
 
 Keep the original image, the `.apfswork` file and any unfinished copy.
-If you have a check from disconnect, use it. If none was saved, you can
-choose **Keep the original volume and its history**, then **Preview recovery**.
+If you have a check from disconnect, use it. If none was saved, choose
+**Preview recovery**. For a flat `.apfs` image, first select **Keep the
+original volume and its history**.
 The app shows how many files it found and how much space the copy needs.
 Choose a new name, acknowledge that **the edits may be out of date** and
 select **Save for review**. Inspect the copy before relying on it.
