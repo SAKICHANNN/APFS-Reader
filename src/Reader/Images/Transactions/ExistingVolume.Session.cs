@@ -13,6 +13,11 @@ internal sealed partial class ExistingVolume
             if(publication!=null)stage.Advance(publication,cancel);
             else if(!final)stage.Inspect(updated,cancel);
             if(final)stage.Finish(updated,cancel);
+            Stable(revision,digest,cancel);
+        }
+
+        void Stable(long revision,string digest,CancellationToken cancel)
+        {
             log.VerifyCommitted(cancel,digest);
             Need(!live.Failed && !live.Catalog.Faulted && revision==log.Generation &&
                 digest==log.Fingerprint,"workspace changed during APFS flush");

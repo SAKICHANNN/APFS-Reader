@@ -188,11 +188,13 @@ internal sealed partial class ExistingVolume
 
         internal void Flush(bool final,CancellationToken cancel)=>Apply(final,cancel,null);
 
-        void Apply(bool final,CancellationToken cancel,FreshImageFile.ExistingStage? target,bool borrow=false)
+        void Apply(bool final,CancellationToken cancel,FreshImageFile.ExistingStage? target,bool borrow=false,
+            Action<Revision.Publication?,ExistingVolume,CancellationToken>? record=null)
         {
             lock(gate)
             {
                 cancel.ThrowIfCancellationRequested();
+                Need(record==null || target==null && !borrow,"exclusive recorded publication");
                 long revision=log.Generation;
                 string digest=log.Fingerprint??throw new InvalidDataException("Missing journal fingerprint.");
                 Need(!live.Failed && revision>=generation && (revision!=generation || seal==digest),
@@ -203,6 +205,11 @@ internal sealed partial class ExistingVolume
                 if(revision==generation)
                 {
                     if(target!=null)Persist(target,null,current,final,revision,digest,cancel);
+                    if(record!=null)
+                    {
+                        record(null,current,cancel);
+                        Stable(revision,digest,cancel);
+                    }
                     return;
                 }
                 var state=BindNames(nodes);
@@ -217,6 +224,11 @@ internal sealed partial class ExistingVolume
                 Need(!live.Failed && revision==log.Generation && digest==log.Fingerprint,"unstable journal");
                 cancel.ThrowIfCancellationRequested();
                 if(target!=null)Persist(target,publication,updated,final,revision,digest,cancel);
+                if(record!=null)
+                {
+                    record(publication,updated,cancel);
+                    Stable(revision,digest,cancel);
+                }
                 current=updated;
                 accepted=state;
                 generation=revision;

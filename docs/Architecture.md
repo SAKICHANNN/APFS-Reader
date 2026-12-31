@@ -1118,6 +1118,25 @@ trusted digest. The caller must keep all three stores exclusive,
 distinct and stable. The callback interface cannot establish physical
 independence, device flush behavior or protection from a power loss.
 
+### Repeated recorded flushes
+
+A lab adapter attaches the recorded transfer to the existing workspace
+barrier. It requires a detached 4 MiB image and the matching exclusive
+journal. The workspace still performs ordinary name, data, attribute
+and space admission. It replays and validates the pending generation
+before handing any change to the adapter. Each changed flush takes a
+new pair of stores and completes the native primary header before
+returning. An unchanged flush compares the whole image without issuing
+a transfer. Every step binds its journal generation and fingerprint,
+opening image digest, APFS transaction number and transfer receipt.
+
+Before continuing, the adapter verifies the last stored change and
+its separate digest. A final drain verifies the full retained history
+and current image before releasing receipts. Reentry, failed storage
+or cancellation retires the session. The caller retains all stores
+until shutdown. This adapter has no device opener, drive letter or
+public switch. Normal copy sessions keep their existing staged drain.
+
 ### Keeping file contents stable during a native write
 
 A multi-chunk transaction can read its proposed file and its expected

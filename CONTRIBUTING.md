@@ -159,6 +159,14 @@ swallowed reentrant call, cancellation and errors at every barrier.
 After an interruption with both records intact it reconstructs both
 images without retrying the writer.
 
+Run `existing-recorded-session --synthetic-only` in the offline test
+checkout to exercise repeated Windows callbacks against a memory-backed
+image with a real workspace journal. The test edits across a sparse
+window, truncates, renames, creates, unlinks and rewrites a file. It
+checks clean native versions at each flush and reconstructs the first
+image in reverse across repeated checkpoint slot reuse. It also injects
+faults in recent and older history, the journal and the target.
+
 ### Small appends to a large file
 
 Use `local-append` with the same test executable. The profile seeds a
